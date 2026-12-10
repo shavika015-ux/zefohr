@@ -1368,7 +1368,7 @@ export class CoreService {
         if(upload.bytes.length>Number(documentType.max_size_mb)*1024*1024)
           throw new BadRequestException(`Choose a document no larger than ${documentType.max_size_mb} MB.`);
         objectKey=`hrms/${tenantId}/employees/${id}/${randomUUID()}`;
-        await this.documentStorage.upload(objectKey,upload.bytes);
+        objectKey=await this.documentStorage.upload(objectKey,upload.bytes,upload.mediaType)||objectKey;
         const result=await client.query(
           `INSERT INTO core_employee_documents
              (tenant_id,employee_id,document_type_id,object_key,file_name,media_type,byte_size,uploaded_by)

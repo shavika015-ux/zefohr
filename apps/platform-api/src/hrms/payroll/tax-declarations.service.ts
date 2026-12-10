@@ -175,8 +175,8 @@ export class TaxDeclarationsService {
       return linked;
     });
 
-    const objectKey = `hrms/${tenantId}/employees/${employee.id}/tax-declarations/${declarationId}/${randomUUID()}`;
-    await this.documentStorage.upload(objectKey, upload.bytes);
+    let objectKey = `hrms/${tenantId}/employees/${employee.id}/tax-declarations/${declarationId}/${randomUUID()}`;
+    objectKey = await this.documentStorage.upload(objectKey, upload.bytes, upload.mediaType) || objectKey;
     try {
       const document = await this.tenantDb.withTenantTransaction(async (client) => {
         await this.requireSchema(client);

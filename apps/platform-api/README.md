@@ -63,6 +63,11 @@ Required for database-backed development:
 - `PLATFORM_API_URL`: the internal website-to-platform API address.
 - `WEBSITE_PUBLIC_URL`: trusted public website base URL for password-setup links.
 - Captcha verification configuration before public signup.
+- Optional `IMAGEKIT_PRIVATE_KEY` and `IMAGEKIT_URL_ENDPOINT`: when both are
+  configured, new private HRMS documents and logos use ImageKit. Store the
+  private key only in the server environment, never in browser code. Existing
+  Replit Object Storage files keep their legacy references and need an explicit
+  copy/mapping step before moving those records to a non-Replit host.
 
 The development email provider prints messages to the **server console**. It
 never returns OTPs in HTTP responses. Production requires the SMTP settings in

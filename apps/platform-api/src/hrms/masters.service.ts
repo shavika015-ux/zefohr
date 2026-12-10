@@ -407,7 +407,7 @@ export class MastersService {
       const before=await this.row(client,definition,tenantId,id,true);
       const bytes=await validatedLogo(body,name,type);
       uploadedKey=`${this.logoKey(user,key,id)}${randomUUID()}.png`;
-      await this.storage.upload(uploadedKey,bytes);
+      uploadedKey=await this.storage.upload(uploadedKey,bytes,"image/png")||uploadedKey;
       const after=(await client.query<MasterRow>(`UPDATE ${definition.table} SET logo_object_key=$3,updated_at=clock_timestamp()
         WHERE tenant_id=$1 AND id=$2 RETURNING *`,[tenantId,id,uploadedKey])).rows[0]!;
       await this.audit(client,user,definition,"logo_uploaded",before,after);return safeMaster(definition,after);
