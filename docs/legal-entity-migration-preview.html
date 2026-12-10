@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZefoHR legal-entity migration preview</title><style>
+body{font:16px/1.6 Arial,sans-serif;color:#18304d;background:#f4f7fc;margin:0;padding:28px}main{max-width:960px;margin:auto;background:white;border:1px solid #dce5ef;border-radius:12px;padding:32px}h1,h2{color:#07347b;line-height:1.25}h2{margin-top:30px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:10px;border:1px solid #dce5ef}th{background:#edf5ff}.notice{padding:16px;border-left:4px solid #029fd2;background:#eefaff}code{overflow-wrap:anywhere;font-size:13px}li{margin:8px 0}@media(max-width:650px){body{padding:10px}main{padding:18px}}
+</style></head><body><main>
+<p>ZefoHR · Phase 1 foundation · 18 November 2026</p>
+<h1>Legal-entity migration preview</h1>
+<p class="notice"><strong>Historical pre-approval preview.</strong> The user subsequently approved migrations 013/014, which were applied on 19 November 2026 (Asia/Kolkata) during Company Master implementation. The existing employee's data was preserved and no company seed or mapping ran. The proposal below records the original foundation snapshot; see <code>docs/company-master-controls.md</code> for current status.</p>
+<h2>Read-only trial findings</h2>
+<table><tr><th>Records</th><th>Existing</th><th>Company assigned</th></tr><tr><td>Employees</td><td>1</td><td>0</td></tr><tr><td>Departments</td><td>0</td><td>0</td></tr><tr><td>Designations</td><td>0</td><td>0</td></tr><tr><td>Work locations</td><td>0</td><td>0</td></tr><tr><td>Legal entities</td><td>0</td><td>Not applicable</td></tr></table>
+<h2>Proposed schema change</h2>
+<ul><li>One legal-entity table with company code, legal/trade names, registrations, registered address, logo storage reference, financial year, currency, date format, timezone, validity dates and draft/active/inactive status.</li>
+<li>Nullable company links on employees, departments, designations and work locations. Existing links remain unassigned.</li>
+<li>Tenant-aware company references and same-company department/designation/location/manager/parent constraints once a source is assigned.</li>
+<li>Forced tenant row-level security on the new table. The migration runner grants only read/create/update access, not company deletion, to the restricted application role.</li>
+<li>No old table, route, column or unique constraint is removed or renamed. Existing tenant-wide identifier uniqueness remains stricter than future company-scoped master codes.</li></ul>
+<h2>What is not included</h2>
+<p>No company-management UI, seeds, employee mapping, company-scoped user authorization, new role system, payroll changes, login changes or billing changes. The company screen and remaining organisation masters are separate planned work.</p>
+<h2>Draft and activation rules</h2>
+<p>A company starts as an unverified draft. Activation requires a legal name, registered address/country, financial-year start, currency, date format, timezone and explicit legal-detail confirmation. Indian entities also require PAN as a product readiness rule. Registration format checks do not prove government registration or legal compliance.</p>
+<p>Unknown legal details remain blank. Neither a company name nor a subsidiary relationship is inferred from the website brand, account profile or employee email. Any future seed or mapping proposal needs its own review and approval.</p>
+<h2>Compatibility rule to review</h2>
+<p>An unassigned employee retains existing tenant-valid links. Once mapped to a company, all linked masters and the manager must also be mapped to that same company. An approved complete relationship graph can be mapped in one transaction. NULL does not mean “shared across all companies.”</p>
+<h2>Verification completed</h2>
+<ul><li>9 isolated PostgreSQL verification groups passed, including two migration runs, full synthetic legacy-record preservation, forced RLS, restricted runtime privileges, activation validation and cross-tenant/cross-company denial.</li>
+<li>100 API tests passed, including existing employee, attendance, leave, payroll and access-control regression tests.</li>
+<li>API TypeScript build passed.</li>
+<li>All database write tests ran in a disposable local PostgreSQL cluster; no external database credentials were used by the integration test.</li></ul>
+<h2>Approval boundary</h2>
+<p><strong>Applying the shared migration is still a separate approval.</strong> Approval of the schema does not authorize company seeding, legal-name assumptions or employee-company assignments. Until approved and applied, the shared database remains on its existing schema.</p>
+<p>Migration: <code>013_hrms_legal_entity_boundaries</code></p>
+<p>Full implementation contract and operator instructions: <code>docs/legal-entity-boundaries.md</code>. The read-only preview command reports the current migration-file hash and counts without writing records.</p>
+</main></body></html>

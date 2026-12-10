@@ -1,0 +1,91 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
+
+:root {
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  color: #18334c;
+  background: #eff5f6;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  --navy: #102e49;
+  --ink: #17344e;
+  --muted: #60798b;
+  --line: #dce8e9;
+  --cyan: #148a8d;
+  --paper: #f8fbf9;
+  --sea: #e8f3f1;
+  --coral: #c66b50;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+h1, h2, h3, p { margin: 0; }
+a { color: inherit; text-decoration: none; }
+
+.employee-home {
+  display: grid;
+  gap: 15px;
+  min-height: 100vh;
+  padding: 30px;
+  background: #eff5f6;
+}
+.page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 8px; }
+.page-heading p { margin-top: 10px; color: #627b8f; font-size: 13px; line-height: 1.7; }
+.page-heading h1 { color: var(--ink); font-size: 34px; font-weight: 650; letter-spacing: -.045em; line-height: 1.2; }
+.page-heading h1 span { color: #17aebe; }
+.today { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: #648095; font-size: 10px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
+.panel { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: #fbfdfe; padding: 25px; }
+dt { color: #647c91; font-size: 10px; }
+dd { margin: 6px 0 0; color: #38526a; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+
+.employee-home-welcome { display: grid; grid-template-columns: auto minmax(0,1fr) minmax(300px,1.3fr); align-items: center; gap: 16px; padding: 18px; background: linear-gradient(115deg,#fff 0%,#f5fbfd 100%); }
+.employee-home-avatar { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: #fff; background: linear-gradient(135deg,#0e6387,#25a6bd); font-size: 15px; font-weight: 800; }
+.employee-home-welcome-copy { min-width: 0; }
+.employee-home-eyebrow { color: #7192a0; font-size: 8px; font-weight: 800; letter-spacing: .11em; }
+.employee-home-welcome h2 { margin: 5px 0 2px; color: #31536a; font-size: 16px; }
+.employee-home-welcome p { margin: 0; color: #7a909d; font-size: 9px; }
+.employee-home-profile { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin: 0; }
+.employee-home-profile div { min-width: 0; padding: 9px; border: 1px solid #e5edf1; border-radius: 8px; background: #fff; }
+.employee-home-profile dt { color: #78909e; font-size: 8px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.employee-home-profile dd { margin: 5px 0 0; color: #36566b; font-size: 9px; }
+.employee-home-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.employee-home-card { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 16px; }
+.employee-home-card-heading { display: flex; align-items: center; gap: 10px; }
+.employee-home-card-heading > div { min-width: 0; }
+.employee-home-card-heading h2 { margin: 0; color: #36586f; font-size: 12px; }
+.employee-home-card-heading p { margin: 4px 0 0; color: #8598a4; font-size: 8px; }
+.employee-home-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; }
+.employee-home-icon.attendance { color: #147692; background: #e8f6fa; }
+.employee-home-icon.leave { color: #7656c7; background: #f0edfc; }
+.employee-home-icon.onboarding { color: #258562; background: #eaf7f0; }
+.employee-home-icon.payroll { color: #b27a18; background: #fff5df; }
+.employee-home-highlight { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 7px; padding: 10px 11px; border-radius: 8px; background: #f7fafb; }
+.employee-home-highlight strong { color: #335971; font-size: 12px; }
+.employee-home-highlight span { color: #81939e; font-size: 8px; }
+.employee-home-muted { margin: 2px 0; color: #8495a0; font-size: 9px; line-height: 1.7; }
+.employee-home-subline { margin: 0; color: #748a98; font-size: 8px; }
+.employee-home-link { display: inline-flex; align-items: center; justify-self: start; gap: 5px; margin-top: 1px; color: #087c9a; font-size: 9px; font-weight: 700; }
+.employee-home-list, .employee-home-payroll-list { display: grid; gap: 6px; }
+.employee-home-list > div, .employee-home-payroll-list > div { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 5px 8px; padding: 8px 9px; border: 1px solid #e9eff2; border-radius: 7px; }
+.employee-home-list strong { overflow: hidden; color: #436277; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.employee-home-list span, .employee-home-payroll-list span { color: #81939f; font-size: 8px; }
+.employee-home-list small { grid-column: 1/-1; justify-self: start; border-radius: 99px; background: #f5efdc; padding: 3px 7px; color: #917336; font-size: 7px; }
+.employee-home-payroll-list { gap: 7px; }
+.employee-home-payroll-list strong { color: #335971; font-size: 10px; }
+.employee-home-payroll-list small { grid-column: 1/-1; color: #8798a2; font-size: 7px; }
+.employee-home-private { display: inline-flex; align-items: center; gap: 5px; color: #8899a3; font-size: 7px; }
+.employee-home-next { display: grid; gap: 9px; padding: 15px 16px; }
+.employee-home-next-item { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid #edf1f3; padding: 8px 0; color: #506d80; font-size: 9px; }
+.employee-home-next-item strong { color: #718b99; font-size: 8px; white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .employee-home { padding: 18px; }
+  .employee-home-welcome { grid-template-columns: auto minmax(0,1fr); }
+  .employee-home-profile { grid-column: 1/-1; }
+  .employee-home-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .employee-home { padding: 12px; }
+  .employee-home-welcome { padding: 13px; gap: 10px; }
+  .employee-home-profile { grid-template-columns: 1fr 1fr; }
+  .employee-home-profile div:last-child { grid-column: 1/-1; }
+}

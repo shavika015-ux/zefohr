@@ -1,0 +1,50 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap");
+
+:root {
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  color: #18334c;
+  background: #eff5f6;
+  --navy: #102e49;
+  --ink: #17344e;
+  --muted: #60798b;
+  --line: #dce8e9;
+  --cyan: #148a8d;
+  --paper: #f8fbf9;
+  --sea: #e8f3f1;
+  --coral: #c66b50;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.nav-extract { min-height: 100dvh; display:flex; background:#eff5f6; }
+.nav-extract .sidebar { position:sticky; top:0; display:flex; flex-direction:column; width:280px; height:100dvh; max-height:100dvh; overflow-y:auto; overscroll-behavior:contain; flex-shrink:0; padding:26px 16px 18px; background:var(--navy); color:white; }
+.nav-extract .brand { display:flex; flex-direction:column; align-items:flex-start; gap:9px; padding:0 8px; }
+.nav-extract .brand-image { display:block; width:160px; padding:6px 10px; border-radius:8px; background:white; }
+.nav-extract .brand-image img { display:block; width:100%; height:40px; object-fit:contain; }
+.nav-extract .brand-tagline { color:#a8bdcf; font-size:8px; letter-spacing:.08em; white-space:nowrap; }
+.nav-extract .nav-heading { margin:38px 12px 13px; color:#8ba2b8; font-size:10px; font-weight:700; letter-spacing:.15em; text-transform:uppercase; }
+.nav-extract nav { display:grid; gap:4px; }
+.nav-extract .nav-link { display:flex; align-items:center; gap:11px; min-height:42px; width:100%; padding:10px 11px; border:0; border-radius:10px; background:transparent; color:#b3c5d5; font-size:12px; text-align:left; }
+.nav-extract .nav-link svg { color:#91afc6; }
+.nav-extract .nav-link.selected { color:white; background:#1e4264; box-shadow:inset 3px 0 #42d3df; }
+.nav-extract .nav-link.selected svg { color:#48d3df; }
+.nav-extract .nav-link:hover { background:#183956; color:white; }
+.nav-extract .nav-module-toggle { display:flex; align-items:center; gap:11px; width:100%; margin:3px 0; padding:11px; border:0; border-radius:10px; background:#ffffff08; color:#dce9f3; font-size:12px; font-weight:650; text-align:left; }
+.nav-extract .nav-module-toggle span { flex:1; }
+.nav-extract .nav-module-toggle > svg:last-child { transform:rotate(-90deg); transition:transform .18s; }
+.nav-extract .nav-module-toggle > svg.expanded { transform:rotate(0); }
+.nav-extract .nav-submodule-links { display:grid; padding-left:13px; margin-left:19px; border-left:1px solid #ffffff24; }
+.nav-extract .nav-submodule-links .nav-link { min-height:34px; padding:8px 9px; border-radius:8px; font-size:10px; }
+.nav-extract .sidebar-bottom { margin-top:auto; padding-top:30px; }
+.nav-extract .help-card { padding:14px; border:1px solid #ffffff1a; border-radius:14px; background:#183957; }
+.nav-extract .help-title { display:flex; justify-content:space-between; color:#c3d6e4; font-size:11px; font-weight:600; }
+.nav-extract .help-title svg { color:#56d2de; }
+.nav-extract .help-card p { margin:8px 0 0; color:#a8bed0; font-size:11px; line-height:1.6; }
+.nav-extract .help-card a { display:inline-flex; align-items:center; gap:6px; margin-top:10px; color:#72dce5; font-size:10px; font-weight:600; }
+.nav-extract .sidebar-profile { display:flex; align-items:center; gap:10px; margin-top:18px; padding:15px 6px 4px; border-top:1px solid #ffffff1a; }
+.nav-extract .avatar { display:grid; place-items:center; width:34px; height:34px; flex-shrink:0; border-radius:50%; background:#e2f4f6; color:#12607b; font-size:11px; font-weight:700; }
+.nav-extract .sidebar-profile strong { display:block; font-size:11px; }
+.nav-extract .sidebar-profile small { display:block; margin-top:3px; color:#a0b6c9; font-size:9px; }
+.nav-extract .nav-group-label { margin:13px 10px 3px; color:#85a2b8; font-size:8px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.nav-extract .menu-tip { padding:22px; color:#668093; font-size:11px; line-height:1.7; }
+@media(max-width:380px) { .nav-extract .sidebar { width:100%; } }

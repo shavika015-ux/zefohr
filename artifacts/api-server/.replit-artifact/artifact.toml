@@ -1,0 +1,44 @@
+kind = "api"
+previewPath = "/api"
+title = "API Server"
+version = "1.0.0"
+id = "3B4_FFSkEVBkAeYMFRJ2e"
+
+[[services]]
+localPort = 8080
+name = "API Server"
+paths = ["/api"]
+
+[services.development]
+run = "npm run dev --workspace=@workspace/api-server"
+
+[services.production.build]
+args = ["npm", "run", "build", "--workspace=@workspace/api-server"]
+[services.production.build.env]
+NODE_ENV = "production"
+[services.production.run]
+args = ["node", "--enable-source-maps", "artifacts/api-server/dist/index.mjs"]
+[services.production.run.env]
+PORT = "8080"
+NODE_ENV = "production"
+[services.production.health.startup]
+path = "/api/healthz"
+
+[[services]]
+name = "Platform API"
+paths = ["/platform-api"]
+localPort = 8000
+[services.development]
+run = "cd ../.. && npm run dev:platform-api"
+[services.production.build]
+args = ["npm", "run", "build", "--workspace=@workspace/platform-api"]
+[services.production.build.env]
+NODE_ENV = "production"
+[services.production.run]
+args = ["npm", "run", "start", "--workspace=@workspace/platform-api"]
+[services.production.run.env]
+NODE_ENV = "production"
+PORT = "8000"
+PLATFORM_API_ROUTE_PREFIX = "platform-api"
+[services.production.health.startup]
+path = "/platform-api/api/v1/readyz"

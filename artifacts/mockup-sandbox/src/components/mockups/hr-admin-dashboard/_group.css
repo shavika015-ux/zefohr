@@ -1,0 +1,49 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
+
+:root {
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  color: #18334c;
+  background: #eff5f6;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: inherit; text-decoration: none; }
+
+.current-overview-shell { min-height: 100vh; padding: 24px; background: #eff5f6; }
+.workspace-hero {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 16px;
+  padding: 24px 28px;
+  border-radius: 22px;
+  color: white;
+  background: #123653;
+  box-shadow: 0 14px 34px #1336531c;
+}
+.hero-circles {
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  top: -92px;
+  right: -34px;
+  border: 1px solid #4acbda26;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.hero-body { position: relative; }
+.hero-topline { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.hero-status { color: #d7e9ec; font-size: 11px; }
+.hero-manage-button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 8px; color: white; background: #bd6650; font-size: 10px; font-weight: 700; }
+.workspace-hero h1 { margin: 16px 0 0; color: white; font: 650 27px/1.25 "Outfit", sans-serif; letter-spacing: -.04em; }
+.workspace-hero p { margin: 7px 0 0; color: #b6c9d6; font-size: 12px; line-height: 1.7; }
+.hero-facts { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 16px; color: #c5d4df; font-size: 11px; }
+
+@media (max-width: 760px) {
+  .current-overview-shell { padding: 12px; }
+  .workspace-hero { padding: 20px; }
+  .workspace-hero h1 { font-size: 24px; }
+  .hero-topline { align-items: flex-start; flex-direction: column; }
+}

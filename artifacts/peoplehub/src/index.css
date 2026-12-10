@@ -1,0 +1,724 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-white: var(--ph-ink);
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-card-border: hsl(var(--card-border));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-popover-border: hsl(var(--popover-border));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-border: var(--primary-border);
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-secondary-border: var(--secondary-border);
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-muted-border: var(--muted-border);
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-accent-border: var(--accent-border);
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-destructive-border: var(--destructive-border);
+
+  --color-chart-1: hsl(var(--chart-1));
+  --color-chart-2: hsl(var(--chart-2));
+  --color-chart-3: hsl(var(--chart-3));
+  --color-chart-4: hsl(var(--chart-4));
+  --color-chart-5: hsl(var(--chart-5));
+
+  --color-sidebar: hsl(var(--sidebar));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+  --color-sidebar-primary-border: var(--sidebar-primary-border);
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --color-sidebar-accent-border: var(--sidebar-accent-border);
+  --color-sidebar-ring: hsl(var(--sidebar-ring));
+
+  --font-sans: var(--app-font-sans);
+  --font-serif: var(--app-font-serif);
+  --font-mono: var(--app-font-mono);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* LIGHT MODE */
+:root {
+  --button-outline: rgba(0, 0, 0, 0.1);
+  --badge-outline: rgba(0, 0, 0, 0.05);
+
+  /* Automatic computation of border around primary / danger buttons */
+  --opaque-button-border-intensity: -8; /* In terms of percentages */
+
+  /* Backgrounds applied on top of other backgrounds when hovered/active */
+  --elevate-1: rgba(0, 0, 0, 0.03);
+  --elevate-2: rgba(0, 0, 0, 0.08);
+
+  --background: 232 47% 5%;
+
+  --foreground: 226 40% 94%;
+
+  --border: 232 30% 18%;
+
+  --card: 232 40% 9%;
+
+  --card-foreground: 226 40% 94%;
+
+  --card-border: 232 30% 18%;
+
+  --sidebar: 232 45% 7%;
+
+  --sidebar-foreground: 226 30% 88%;
+
+  --sidebar-border: 232 30% 15%;
+
+  --sidebar-primary: 243 85% 67%;
+
+  --sidebar-primary-foreground: 0 0% 100%;
+
+  --sidebar-accent: 232 35% 14%;
+
+  --sidebar-accent-foreground: 226 40% 94%;
+
+  --sidebar-ring: 243 85% 67%;
+
+  --popover: 232 42% 9%;
+
+  --popover-foreground: 226 40% 94%;
+
+  --popover-border: 232 30% 20%;
+
+  --primary: 243 85% 67%;
+
+  --primary-foreground: 240 60% 99%;
+
+  --secondary: 232 32% 15%;
+
+  --secondary-foreground: 226 40% 94%;
+
+  --muted: 232 30% 13%;
+
+  --muted-foreground: 228 18% 66%;
+
+  --accent: 189 85% 52%;
+
+  --accent-foreground: 232 47% 6%;
+
+  --destructive: 350 80% 60%;
+
+  --destructive-foreground: 0 0% 100%;
+
+  --input: 232 28% 24%;
+  --ring: 243 85% 67%;
+  --chart-1: 243 85% 67%;
+  --chart-2: 189 85% 52%;
+  --chart-3: 330 85% 65%;
+  --chart-4: 40 95% 62%;
+  --chart-5: 160 70% 50%;
+
+  --app-font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --app-font-serif: 'Bricolage Grotesque', 'Geist', sans-serif;
+  --app-font-mono: 'Geist Mono', ui-monospace, monospace;
+  --radius: 0.85rem; /* 8px */
+  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
+  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
+  --shadow-sm:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-md:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-lg:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-xl:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+
+  /* Automatically computed borders - intensity can be controlled by the user by the --opaque-button-border-intensity setting */
+
+  /* Fallback for older browsers */
+  --sidebar-primary-border: hsl(var(--sidebar-primary));
+  --sidebar-primary-border: hsl(
+    from hsl(var(--sidebar-primary)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --sidebar-accent-border: hsl(var(--sidebar-accent));
+  --sidebar-accent-border: hsl(
+    from hsl(var(--sidebar-accent)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --primary-border: hsl(var(--primary));
+  --primary-border: hsl(
+    from hsl(var(--primary)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --secondary-border: hsl(var(--secondary));
+  --secondary-border: hsl(
+    from hsl(var(--secondary)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --muted-border: hsl(var(--muted));
+  --muted-border: hsl(
+    from hsl(var(--muted)) h s calc(l + var(--opaque-button-border-intensity)) /
+      alpha
+  );
+
+  /* Fallback for older browsers */
+  --accent-border: hsl(var(--accent));
+  --accent-border: hsl(
+    from hsl(var(--accent)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --destructive-border: hsl(var(--destructive));
+  --destructive-border: hsl(
+    from hsl(var(--destructive)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+}
+
+.dark {
+  --button-outline: rgba(255, 255, 255, 0.1);
+  --badge-outline: rgba(255, 255, 255, 0.05);
+
+  --opaque-button-border-intensity: 9; /* In terms of percentages */
+
+  /* Backgrounds applied on top of other backgrounds when hovered/active */
+  --elevate-1: rgba(255, 255, 255, 0.04);
+  --elevate-2: rgba(255, 255, 255, 0.09);
+
+  --background: 232 47% 5%;
+
+  --foreground: 226 40% 94%;
+
+  --border: 232 30% 18%;
+
+  --card: 232 40% 9%;
+
+  --card-foreground: 226 40% 94%;
+
+  --card-border: 232 30% 18%;
+
+  --sidebar: 232 45% 7%;
+
+  --sidebar-foreground: 226 30% 88%;
+
+  --sidebar-border: 232 30% 15%;
+
+  --sidebar-primary: 243 85% 67%;
+
+  --sidebar-primary-foreground: 0 0% 100%;
+
+  --sidebar-accent: 232 35% 14%;
+
+  --sidebar-accent-foreground: 226 40% 94%;
+
+  --sidebar-ring: 243 85% 67%;
+
+  --popover: 232 42% 9%;
+
+  --popover-foreground: 226 40% 94%;
+
+  --popover-border: 232 30% 20%;
+
+  --primary: 243 85% 67%;
+
+  --primary-foreground: 240 60% 99%;
+
+  --secondary: 232 32% 15%;
+
+  --secondary-foreground: 226 40% 94%;
+
+  --muted: 232 30% 13%;
+
+  --muted-foreground: 228 18% 66%;
+
+  --accent: 189 85% 52%;
+
+  --accent-foreground: 232 47% 6%;
+
+  --destructive: 350 80% 60%;
+
+  --destructive-foreground: 0 0% 100%;
+
+  /* Used as the border around inputs. Dark mode: Should be a border that is light enough to have high contrast when rendered on a --card background. More contrast than standard --border */
+  --input: 232 28% 24%;
+  --ring: 243 85% 67%;
+  --chart-1: 243 85% 67%;
+  --chart-2: 189 85% 52%;
+  --chart-3: 330 85% 65%;
+  --chart-4: 40 95% 62%;
+  --chart-5: 160 70% 50%;
+
+  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-sm:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-md:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-lg:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-xl:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+}
+
+/**
+ * Using the elevate system.
+ * Automatic contrast adjustment.
+ *
+ * <element className="hover-elevate" />
+ * <element className="active-elevate-2" />
+ *
+ * // Using the tailwind utility when a data attribute is "on"
+ * <element className="toggle-elevate data-[state=on]:toggle-elevated" />
+ * // Or manually controlling the toggle state
+ * <element className="toggle-elevate toggle-elevated" />
+ *
+ * Elevation systems have to handle many states.
+ * - not-hovered, vs. hovered vs. active  (three mutually exclusive states)
+ * - toggled or not
+ * - focused or not (this is not handled with these utilities)
+ *
+ * Even without handling focused or not, this is six possible combinations that
+ * need to be distinguished from eachother visually.
+ */
+@layer utilities {
+  /* Hide ugly search cancel button in Chrome until we can style it properly */
+  input[type='search']::-webkit-search-cancel-button {
+    @apply hidden;
+  }
+
+  /* Placeholder styling for contentEditable div */
+  [contenteditable][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: hsl(var(--muted-foreground));
+    pointer-events: none;
+  }
+
+  /* .no-default-hover-elevate/no-default-active-elevate is an escape hatch so consumers of
+   * buttons/badges can remove the automatic brightness adjustment on interactions
+   * and program their own. */
+  .no-default-hover-elevate {
+  }
+
+  .no-default-active-elevate {
+  }
+
+  /**
+   * Toggleable backgrounds go behind the content. Hoverable/active goes on top.
+   * This way they can stack/compound. Both will overlap the parent's borders!
+   * So borders will be automatically adjusted both on toggle, and hover/active,
+   * and they will be compounded.
+   */
+  .toggle-elevate::before,
+  .toggle-elevate-2::before {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0px;
+    /*border-radius: inherit;   match rounded corners */
+    border-radius: inherit;
+    z-index: -1;
+    /* sits behind content but above backdrop */
+  }
+
+  .toggle-elevate.toggle-elevated::before {
+    background-color: var(--elevate-2);
+  }
+
+  /* If there's a 1px border, adjust the inset so that it covers that parent's border */
+  .border.toggle-elevate::before {
+    inset: -1px;
+  }
+
+  /* Does not work on elements with overflow:hidden! */
+  .hover-elevate:not(.no-default-hover-elevate),
+  .active-elevate:not(.no-default-active-elevate),
+  .hover-elevate-2:not(.no-default-hover-elevate),
+  .active-elevate-2:not(.no-default-active-elevate) {
+    position: relative;
+    z-index: 0;
+  }
+
+  .hover-elevate:not(.no-default-hover-elevate)::after,
+  .active-elevate:not(.no-default-active-elevate)::after,
+  .hover-elevate-2:not(.no-default-hover-elevate)::after,
+  .active-elevate-2:not(.no-default-active-elevate)::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0px;
+    /*border-radius: inherit;   match rounded corners */
+    border-radius: inherit;
+    z-index: 999;
+    /* sits in front of content */
+  }
+
+  .hover-elevate:hover:not(.no-default-hover-elevate)::after,
+  .active-elevate:active:not(.no-default-active-elevate)::after {
+    background-color: var(--elevate-1);
+  }
+
+  .hover-elevate-2:hover:not(.no-default-hover-elevate)::after,
+  .active-elevate-2:active:not(.no-default-active-elevate)::after {
+    background-color: var(--elevate-2);
+  }
+
+  /* If there's a 1px border, adjust the inset so that it covers that parent's border */
+  .border.hover-elevate:not(.no-hover-interaction-elevate)::after,
+  .border.active-elevate:not(.no-active-interaction-elevate)::after,
+  .border.hover-elevate-2:not(.no-hover-interaction-elevate)::after,
+  .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
+  .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
+    inset: -1px;
+  }
+}
+
+/* ---------- ZefoHR aurora system ---------- */
+:root {
+  --ph-indigo: #6d6cf6;
+  --ph-cyan: #22d3ee;
+  --ph-pink: #f472b6;
+  --ph-bg: #060816;
+  --ph-ink: #ffffff;
+  --ph-on-brand: #fdfcff;
+  --ph-glass-rgb: 255,255,255;
+  --ph-shadow-rgb: 3,4,20;
+  --ph-strong: rgba(12,15,38,.72);
+  color-scheme: dark;
+}
+.light { color-scheme: light; }
+.dark { color-scheme: dark; }
+@utility text-on-brand { color: var(--ph-on-brand); }
+@utility bg-on-brand { background-color: var(--ph-on-brand); }
+html { scroll-behavior: smooth; }
+body { background: var(--ph-bg); }
+.font-display { font-family: 'Bricolage Grotesque', 'Geist', sans-serif; letter-spacing: -0.035em; }
+.font-mono { font-family: 'Geist Mono', ui-monospace, monospace; }
+.grain::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 60; opacity: .05; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.text-gradient {
+  background: linear-gradient(100deg, hsl(var(--foreground)) 0%, color-mix(in oklab, var(--ph-indigo) 70%, hsl(var(--foreground))) 35%, var(--ph-cyan) 62%, var(--ph-pink) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.bg-brand { background: linear-gradient(110deg, var(--ph-indigo), color-mix(in oklab, var(--ph-indigo) 50%, var(--ph-pink)) 55%, var(--ph-pink)); }
+.border-gradient { position: relative; }
+.border-gradient::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(140deg, color-mix(in oklab, var(--ph-indigo) 80%, transparent), transparent 40%, transparent 60%, color-mix(in oklab, var(--ph-cyan) 70%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.glass {
+  background: linear-gradient(160deg, rgba(var(--ph-glass-rgb),.065), rgba(var(--ph-glass-rgb),.018));
+  border: 1px solid rgba(var(--ph-glass-rgb),.08);
+  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 1px 0 rgba(var(--ph-glass-rgb),.06) inset, 0 24px 60px -30px rgba(var(--ph-shadow-rgb),.9);
+}
+.glass-strong { background: var(--ph-strong); border: 1px solid rgba(var(--ph-glass-rgb),.09); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+.grid-lines {
+  background-image: linear-gradient(rgba(var(--ph-glass-rgb),.04) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--ph-glass-rgb),.04) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 70%);
+}
+.aurora-blob { position: absolute; border-radius: 9999px; filter: blur(80px); opacity: .55; will-change: transform; }
+@keyframes aurora-a { 0%,100% { transform: translate3d(0,0,0) scale(1); } 33% { transform: translate3d(8%,-6%,0) scale(1.15); } 66% { transform: translate3d(-6%,8%,0) scale(.92); } }
+@keyframes aurora-b { 0%,100% { transform: translate3d(0,0,0) scale(1.05); } 50% { transform: translate3d(-12%,-4%,0) scale(.9); } }
+@keyframes aurora-c { 0%,100% { transform: translate3d(0,0,0) rotate(0deg); } 50% { transform: translate3d(10%,6%,0) rotate(30deg); } }
+.anim-a { animation: aurora-a 18s ease-in-out infinite; }
+.anim-b { animation: aurora-b 22s ease-in-out infinite; }
+.anim-c { animation: aurora-c 26s ease-in-out infinite; }
+@keyframes marquee { from { transform: translate3d(0,0,0); } to { transform: translate3d(-50%,0,0); } }
+.marquee-track { animation: marquee 38s linear infinite; }
+.marquee-wrap:hover .marquee-track { animation-play-state: paused; }
+@keyframes float-y { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+.float-1 { animation: float-y 6s ease-in-out infinite; }
+.float-2 { animation: float-y 7.5s ease-in-out -2s infinite; }
+.float-3 { animation: float-y 8s ease-in-out -4s infinite; }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.orbit-spin { animation: spin-slow 40s linear infinite; }
+.orbit-spin-rev { animation: spin-slow 60s linear infinite reverse; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.draw-check { stroke-dasharray: 60; stroke-dashoffset: 60; animation: draw .8s .25s ease-out forwards; }
+@keyframes pop-ring { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.8); opacity: 0; } }
+.pop-ring { animation: pop-ring 1.6s ease-out infinite; }
+[data-reveal] { transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); transition-delay: var(--d, 0ms); }
+[data-reveal='hidden'] { opacity: 0; transform: translate3d(0, 28px, 0); }
+.tilt { transition: transform .4s cubic-bezier(.2,.7,.2,1), border-color .3s; transform-style: preserve-3d; }
+.glow-follow { background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(109,108,246,.16), transparent 45%); }
+.scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(var(--ph-glass-rgb),.16); border-radius: 9px; }
+.prose-ph { color: hsl(var(--muted-foreground)); line-height: 1.75; }
+.prose-ph h2 { color: hsl(var(--foreground)); font-family: 'Bricolage Grotesque', sans-serif; font-size: 1.6rem; margin: 2rem 0 .75rem; letter-spacing: -.02em; }
+.prose-ph h3 { color: hsl(var(--foreground)); font-size: 1.2rem; font-weight: 600; margin: 1.5rem 0 .5rem; }
+.prose-ph p { margin: 0 0 1rem; }
+.prose-ph ul { list-style: disc; padding-left: 1.25rem; margin-bottom: 1rem; }
+.prose-ph ol { list-style: decimal; padding-left: 1.25rem; margin-bottom: 1rem; }
+.prose-ph a { color: var(--ph-cyan); text-decoration: underline; text-underline-offset: 3px; }
+.prose-ph strong { color: hsl(var(--foreground)); }
+.prose-ph code { font-family: 'Geist Mono', monospace; background: rgba(var(--ph-glass-rgb),.07); padding: .1rem .35rem; border-radius: .35rem; font-size: .9em; }
+.prose-ph blockquote { border-left: 2px solid var(--ph-pink); padding-left: 1rem; font-style: italic; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  [data-reveal='hidden'] { opacity: 1; transform: none; }
+}
+
+/* ---------- Light mode refinements ---------- */
+.light {
+  --ph-glass-rgb: 20,24,60;
+  --ph-shadow-rgb: 15,23,42;
+}
+.light .glass { background: hsl(var(--card)); border-color: hsl(var(--border)); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 4px 18px -10px rgba(var(--ph-shadow-rgb),.12); }
+.light .glass-strong { background: hsl(var(--card)); border-color: hsl(var(--border)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.light .aurora-backdrop, .light .aurora-blob, .light .ambient-glow { display: none; }
+.light.grain::before, .light .grain::before { display: none; }
+.light .grid-lines { background-image: none; }
+.light .border-gradient::after { display: none; }
+.light .text-gradient { background: none; -webkit-background-clip: initial; background-clip: initial; color: hsl(var(--foreground)); }
+.light [data-testid="text-hero-title"] .text-gradient { color: color-mix(in oklab, var(--ph-indigo) 72%, #111827 28%); }
+.light .bg-brand { background: linear-gradient(110deg, var(--ph-indigo), color-mix(in oklab, var(--ph-indigo) 65%, var(--ph-pink)) 55%, var(--ph-pink)); }
+.light .brand-wordmark {
+  background: linear-gradient(105deg, var(--ph-indigo), var(--ph-pink));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.light .lucide { stroke: url(#peoplehub-icon-gradient); }
+.light .bg-brand .lucide { stroke: var(--ph-on-brand); }
+.light [role="alert"] .lucide { stroke: currentColor; }
+.light .whatsapp-float { background: linear-gradient(135deg, #15803d, #087f70); }
+.light .text-red-300, .light .text-red-200 { color: hsl(352 70% 40%); }
+.light .text-emerald-300, .light .text-emerald-200 { color: hsl(158 70% 26%); }
+.light .text-amber-300, .light .text-amber-200, .light .text-amber-100 { color: hsl(30 85% 32%); }
+.light input, .light textarea, .light select { color-scheme: light; }
+.light select option, .dark select option { background: hsl(var(--popover)); color: hsl(var(--popover-foreground)); }
+.mega-panel { transition: opacity .18s ease, transform .18s ease; }
+.mega-panel[data-open='false'] { opacity: 0; transform: translate3d(0,-6px,0); visibility: hidden; pointer-events: none; }
+.mega-panel[data-open='true'] { opacity: 1; transform: none; visibility: visible; }
+.mega-panel-surface {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(var(--ph-glass-rgb),.13);
+  background:
+    linear-gradient(145deg, rgba(var(--ph-glass-rgb),.075), transparent 48%),
+    var(--ph-strong);
+  box-shadow: 0 22px 56px -24px rgba(var(--ph-shadow-rgb),.72), 0 1px 0 rgba(var(--ph-glass-rgb),.08) inset;
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+.mega-panel-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0 12% auto;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ph-cyan) 42%, transparent), transparent);
+}
+.light .mega-panel-surface {
+  background: hsl(var(--card));
+  border-color: hsl(var(--border));
+  box-shadow: 0 18px 44px -24px rgba(var(--ph-shadow-rgb),.28), 0 1px 0 rgba(255,255,255,.8) inset;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.light .mega-panel-surface::before { background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ph-indigo) 28%, transparent), transparent); }
+.mega-group {
+  min-width: 0;
+}
+.mega-group-title {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 1.65rem;
+  padding: 0 .6rem .65rem;
+  border-bottom: 1px solid rgba(var(--ph-glass-rgb),.12);
+  color: hsl(var(--foreground) / .76);
+  font-family: 'Geist', ui-sans-serif, sans-serif;
+  font-size: .68rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: .105em;
+  text-transform: uppercase;
+}
+.mega-group-index {
+  display: inline-grid;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid color-mix(in oklab, var(--ph-pink) 42%, transparent);
+  border-radius: .45rem;
+  background: color-mix(in oklab, var(--ph-pink) 10%, transparent);
+  color: var(--ph-pink);
+  font-family: 'Geist', ui-sans-serif, sans-serif;
+  font-size: .58rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.mega-link {
+  position: relative;
+  align-items: flex-start;
+  border: 1px solid transparent;
+  color: hsl(var(--foreground));
+  text-decoration: none;
+}
+.mega-link:hover,
+.mega-link:focus-visible {
+  border-color: color-mix(in oklab, var(--ph-indigo) 26%, transparent);
+  background: color-mix(in oklab, var(--ph-indigo) 10%, rgba(var(--ph-glass-rgb),.035));
+}
+.mega-link[data-description="false"] {
+  align-items: center;
+}
+.mega-link-icon {
+  border: 1px solid color-mix(in oklab, var(--ph-cyan) 24%, rgba(var(--ph-glass-rgb),.08));
+  background: color-mix(in oklab, var(--ph-cyan) 8%, rgba(var(--ph-glass-rgb),.035));
+  transition: transform .2s ease, background-color .2s ease, border-color .2s ease;
+}
+.mega-link:hover .mega-link-icon,
+.mega-link:focus-visible .mega-link-icon {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklab, var(--ph-cyan) 48%, transparent);
+  background: color-mix(in oklab, var(--ph-cyan) 14%, rgba(var(--ph-glass-rgb),.04));
+}
+.mega-link-title {
+  color: hsl(var(--foreground) / .96);
+  font-family: 'Bricolage Grotesque', 'Geist', sans-serif;
+  font-size: .93rem;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.25;
+  transition: color .18s ease;
+}
+.mega-link:hover .mega-link-title,
+.mega-link:focus-visible .mega-link-title {
+  color: var(--ph-cyan);
+}
+.mega-link-description {
+  color: hsl(var(--muted-foreground) / .9);
+  font-family: 'Geist', ui-sans-serif, sans-serif;
+  font-size: .72rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.mega-link-arrow {
+  color: color-mix(in oklab, var(--ph-cyan) 72%, transparent);
+  opacity: 0;
+  transform: translate(-3px, 3px);
+  transition: opacity .18s ease, transform .18s ease;
+}
+.mega-link:hover .mega-link-arrow,
+.mega-link:focus-visible .mega-link-arrow {
+  opacity: .9;
+  transform: translate(0, 0);
+}
+.mega-panel-footer {
+  border-top: 1px solid rgba(var(--ph-glass-rgb),.12);
+}
+.mega-view-all {
+  border-radius: 999px;
+  padding: .55rem .8rem;
+  color: var(--ph-cyan);
+  font-family: 'Geist', ui-sans-serif, sans-serif;
+  font-size: .73rem;
+  font-weight: 650;
+  transition: color .18s ease, background-color .18s ease;
+}
+.mega-view-all:hover,
+.mega-view-all:focus-visible {
+  background: color-mix(in oklab, var(--ph-cyan) 10%, transparent);
+  color: hsl(var(--foreground));
+  outline: none;
+}
+.mobile-mega-link {
+  font-family: 'Bricolage Grotesque', 'Geist', sans-serif;
+  font-weight: 600;
+  letter-spacing: -.015em;
+}
+.light .mega-group-title { color: hsl(var(--foreground) / .7); }
+.light .mega-group-index {
+  background: color-mix(in oklab, var(--ph-pink) 8%, white);
+  border-color: color-mix(in oklab, var(--ph-pink) 34%, transparent);
+}
+.light .mega-link:hover,
+.light .mega-link:focus-visible {
+  border-color: color-mix(in oklab, var(--ph-indigo) 22%, transparent);
+  background: color-mix(in oklab, var(--ph-indigo) 7%, white);
+}
+.light .mega-link-title { color: hsl(var(--foreground) / .94); }
+.light .mega-link:hover .mega-link-title,
+.light .mega-link:focus-visible .mega-link-title { color: color-mix(in oklab, var(--ph-indigo) 76%, hsl(var(--foreground))); }
+.light .mega-link-description { color: hsl(var(--muted-foreground)); }
+.light .mega-link-icon {
+  border-color: color-mix(in oklab, var(--ph-cyan) 20%, hsl(var(--border)));
+  background: color-mix(in oklab, var(--ph-cyan) 7%, white);
+}
+.light .mega-panel-footer { border-color: hsl(var(--border)); }
+.light .mega-view-all:hover,
+.light .mega-view-all:focus-visible { background: color-mix(in oklab, var(--ph-cyan) 10%, white); }
+@keyframes wa-pulse { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(1.6); opacity: 0; } }
+.wa-pulse { animation: wa-pulse 2.4s ease-out infinite; }
+.solution-frame { position: relative; background: hsl(var(--muted)); isolation: isolate; box-shadow: 0 1px 2px rgba(var(--ph-shadow-rgb),.06), 0 14px 30px -24px rgba(var(--ph-shadow-rgb),.45); }
+.solution-frame::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(var(--ph-glass-rgb),.1); background: linear-gradient(180deg, transparent 62%, rgba(var(--ph-shadow-rgb),.12)); }
+.solution-photo { filter: saturate(.9) contrast(1.03); }
+.dark .solution-photo { filter: saturate(.85) brightness(.92); }
+.group:hover .solution-frame img, a:hover .solution-frame img { transform: scale(1.03); }

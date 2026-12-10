@@ -1,0 +1,75 @@
+{
+  "name": "workspace",
+  "version": "0.0.0",
+  "license": "MIT",
+  "scripts": {
+    "dev": "npm run dev --workspace=@workspace/peoplehub",
+    "start": "npm run start --workspace=@workspace/peoplehub",
+    "dev:platform-api": "npm run dev --workspace=@workspace/platform-api",
+    "dev:platform-web": "npm run dev --workspace=@workspace/platform-web",
+    "dev:platform-worker": "npm run dev:worker --workspace=@workspace/platform-api",
+    "start:platform-api": "npm run start --workspace=@workspace/platform-api",
+    "db:platform:migrate": "npm run db:migrate --workspace=@workspace/platform-api",
+    "db:platform:migrate:tenants": "npm run db:migrate:tenants --workspace=@workspace/platform-api",
+    "db:platform:migrate:queue": "npm run db:migrate:queue --workspace=@workspace/platform-api",
+    "db:platform:test-isolation": "npm run db:test:tenant-isolation --workspace=@workspace/platform-api",
+    "db:platform:seed": "npm run db:seed --workspace=@workspace/platform-api",
+    "db:platform:seed-mock-plans": "ENABLE_MOCK_PLAN_CATALOG=true npm run db:seed --workspace=@workspace/platform-api",
+    "account:platform:create-owner": "npm run account:create-owner --workspace=@workspace/platform-api --",
+    "db:migrate": "npm run db:migrate --workspace=@workspace/peoplehub-core",
+    "db:seed": "npm run db:seed --workspace=@workspace/peoplehub-core",
+    "db:setup": "npm run db:setup --workspace=@workspace/peoplehub-core",
+    "build": "npm run typecheck && npm run build --workspace=@workspace/platform-api && npm run build --workspace=@workspace/platform-web && npm run build --workspace=@workspace/api-server && npm run build --workspace=@workspace/peoplehub",
+    "typecheck:libs": "tsc --build",
+    "typecheck": "npm run typecheck:libs && npm run typecheck --workspaces --if-present"
+  },
+  "private": true,
+  "packageManager": "npm@11.19.1",
+  "workspaces": [
+    "apps/*",
+    "artifacts/*",
+    "lib/*",
+    "lib/integrations/*",
+    "modules/*/contracts",
+    "modules/*/backend",
+    "modules/*/frontend",
+    "packages/*",
+    "scripts"
+  ],
+  "overrides": {
+    "esbuild": "0.28.2",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "orval": {
+      "execa": "10.2.1"
+    }
+  },
+  "dependencies": {
+    "@fastify/helmet": "^13.2.0",
+    "@nestjs/common": "^11.2.10",
+    "@nestjs/core": "^11.2.10",
+    "@nestjs/event-emitter": "^3.1.0",
+    "@nestjs/platform-fastify": "^11.2.10",
+    "@nestjs/schedule": "^6.1.3",
+    "@node-rs/argon2": "^2.2.2",
+    "@playwright/test": "^1.65.1",
+    "@replit/connectors-sdk": "^0.4.3",
+    "@replit/object-storage": "^1.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
+    "@types/yauzl": "^3.4.0",
+    "exceljs": "^4.4.0",
+    "http-proxy-middleware": "^4.2.2",
+    "nodemailer": "^10.6.0",
+    "pdfkit": "^0.20.2",
+    "pg-boss": "^10.4.2",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "sharp": "^0.35.5",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.9.10",
+    "typescript": "~5.9.3"
+  }
+}

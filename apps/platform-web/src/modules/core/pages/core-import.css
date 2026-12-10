@@ -1,0 +1,147 @@
+.core-master-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.core-import-template,
+.core-import-picker,
+.core-import-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.core-import-template h2,
+.core-import-picker h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.core-import-template p,
+.core-import-picker p,
+.core-import-footer p {
+  margin: 6px 0 0;
+  color: var(--muted, #64748b);
+  font-size: .88rem;
+}
+
+.core-import-template-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.core-import-company-select {
+  display: grid;
+  gap: 5px;
+  min-width: 220px;
+  color: var(--muted, #64748b);
+  font-size: .8rem;
+}
+
+.core-import-company-select select {
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--border, #dbe3ec);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text, #172033);
+}
+
+.core-import-fields .table-scroll {
+  overflow-x: auto;
+}
+
+.core-import-fields code,
+.core-import-preview-table code {
+  white-space: nowrap;
+}
+
+.core-import-picker {
+  justify-content: flex-start;
+}
+
+.core-import-picker > div:nth-child(2) {
+  flex: 1;
+}
+
+.core-import-privacy {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border, #dbe3ec);
+  border-radius: 10px;
+  background: var(--surface-subtle, #f8fafc);
+  font-size: .88rem;
+  line-height: 1.5;
+}
+
+.core-import-empty {
+  margin-top: 14px;
+}
+
+.core-import-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 10px;
+}
+
+.core-import-preview-heading h2 {
+  margin: 4px 0;
+  font-size: 1.05rem;
+}
+
+.core-import-preview-heading p {
+  margin: 0;
+  color: var(--muted, #64748b);
+  font-size: .88rem;
+}
+
+.core-import-preview-table td:last-child {
+  min-width: 200px;
+}
+
+.core-import-footer {
+  margin-top: 12px;
+  align-items: flex-end;
+}
+
+.core-import-footer p {
+  max-width: 620px;
+}
+
+.core-import-footer .primary-button {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 680px) {
+  .core-import-template,
+  .core-import-picker,
+  .core-import-footer,
+  .core-import-preview-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .core-import-picker .upload-file-button {
+    align-self: flex-start;
+  }
+
+  .core-import-template-actions {
+    width: 100%;
+  }
+
+  .core-import-template-actions > button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .core-import-company-select {
+    width: 100%;
+  }
+}

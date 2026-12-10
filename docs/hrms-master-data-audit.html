@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZefoHR master-data audit</title><style>
+:root{font-family:Arial,sans-serif;color:#172c48;background:#f5f7fb;line-height:1.55}body{max-width:1240px;margin:auto;padding:36px}header,section{background:white;padding:28px;margin-bottom:22px;border:1px solid #dce3ee;border-radius:12px}h1{line-height:1.15;color:#07347b}h2{color:#07347b;margin-top:0}h3{margin-top:28px}table{border-collapse:collapse;width:100%;font-size:13px;margin:16px 0}th,td{border:1px solid #dce3ee;padding:10px;text-align:left;vertical-align:top}th{background:#edf3fc}code{background:#f0f3f8;padding:2px 4px;border-radius:3px;overflow-wrap:anywhere}.notice{border-left:4px solid #03a7d9;padding:14px;background:#eef9ff}.scroll{overflow-x:auto}.muted{color:#52657b}li{margin-bottom:6px}@media(max-width:700px){body{padding:10px}section,header{padding:18px}table{min-width:680px}}@media print{body{background:white;padding:0}header,section{break-inside:auto;border-radius:0}table{font-size:10px}th,td{padding:5px}}
+</style></head><body>
+<header><p class="muted">ZefoHR · Read-only audit · 18 November 2026</p><h1>Master-data coverage and extension audit</h1><p>Scope: the supplied six phases, inspected against the existing HRMS platform source and connected development/trial databases. This is an audit, not implementation approval.</p><p class="notice"><strong>No application screens, APIs, schema or seed data were changed.</strong> Database inspection used read-only transactions. No seeds, migrations, regression mutations or production queries were run.</p><p><strong>Protected:</strong> Login, Subscription, Payment history and payroll run review/approval/locking logic. Optional Recruitment, Performance and Learning modules require a separate “go” for each.</p></header>
+<section><h2>1. Stack in five lines</h2><ol>
+<li><strong>Frontend:</strong> React 19 + TypeScript, Vite 7 and Wouter; HRMS routes are under <code>/platform</code>.</li>
+<li><strong>UI and tables:</strong> custom CSS, native form controls, Lucide icons and native HTML tables/card lists; no shared data-table library in the platform app.</li>
+<li><strong>Forms and validation:</strong> React state + native HTML constraints/client checks; Zod 3 validates API input. No React Hook Form or generic form builder in the platform app.</li>
+<li><strong>Backend and data:</strong> NestJS 11 on Fastify, PostgreSQL via node-postgres; Drizzle is configured for the control plane, while HRMS services use parameterized SQL. Versioned SQL files and custom migration runners—not a Drizzle migration workflow—manage schema changes.</li>
+<li><strong>Auth and roles:</strong> existing custom JWT access sessions, refresh sessions, CSRF protection, Argon2 passwords and server-side role/module guards; tenant-scoped transactions and PostgreSQL forced RLS isolate HR data. npm workspaces are used.</li>
+</ol></section>
+<section><h2>2. Existing master screens: exact inventory</h2><p>All listed routes include the <code>/platform</code> prefix. Tables for HR data use <code>tenant_id</code>, not <code>company_id</code>. Control-plane users/roles live in the account database, not the tenant database. Internal IDs/timestamps are omitted below unless functionally relevant.</p>
+<div class="scroll"><table><thead><tr><th>Screen / route</th><th>Database table(s)</th><th>Current fields</th><th>Read-only database finding</th></tr></thead><tbody>
+<tr><td>Departments<br><code>/departments</code></td><td><code>core_departments</code></td><td>code, name, parent_id, archived_at; employee count and parent name in list</td><td>0 records; none of the requested 35 departments present.</td></tr>
+<tr><td>Designations<br><code>/designations</code></td><td><code>core_designations</code></td><td>name, level (free-text level/grade), archived_at; employee count</td><td>0 records; requested 80+ designation catalogue absent.</td></tr>
+<tr><td>Work Locations<br><code>/locations</code></td><td><code>core_locations</code></td><td>name, city, state, country_code, timezone, archived_at; employee count</td><td>0 records; all 10 requested locations absent.</td></tr>
+<tr><td>Work schedule<br><code>/work-schedule</code></td><td><code>core_work_settings</code><br><code>core_shifts</code><br><code>core_holidays</code></td><td>Settings: timezone, working_days, starts_at, ends_at, break_minutes, grace_minutes, half_day_hours, full_day_hours.<br>Shifts: name, starts_at, ends_at, working_days, break_minutes, grace_minutes, is_default, archive metadata.<br>Holidays: name, holiday_date, kind public/company/optional, archive metadata.</td><td>0 saved settings, 0 shifts, 0 holidays. The UI can show default schedule values without a persisted settings row. All 9 requested shift presets and 2026/2027 holiday catalogues absent.</td></tr>
+<tr><td>Leave policies<br><code>/leave-policies</code></td><td><code>core_leave_types</code><br><code>core_employee_leave_balances</code><br><code>core_leave_balance_adjustments</code></td><td>Type/policy: code, name, description, accrual_mode monthly/annual, accrual_amount, prorate_partial_periods, archive metadata.<br>Employee balance: employee/type, accrual_start_on, opening_balance.<br>Adjustment: effective_on, amount, reason.</td><td>0 leave types. Requested type catalogue absent. Entitlement amounts are intentionally not prefilled.</td></tr>
+<tr><td>Pay groups tab<br><code>/payroll-settings</code></td><td><code>core_pay_groups</code></td><td>code, name, description, currency_code, pay_frequency monthly/weekly/biweekly/semi_monthly, archive metadata</td><td>0 groups. No requested group presets specified beyond supported frequencies.</td></tr>
+<tr><td>Pay components tab<br><code>/payroll-settings</code></td><td><code>core_pay_components</code></td><td>code, name, description; component_type earning/deduction/employer_contribution; calculation_basis manual/fixed_amount/percent_of_gross; archive metadata</td><td>0 components; entire requested component catalogue absent. Basis is metadata, not a calculation engine.</td></tr>
+<tr><td>Team Access<br><code>/team</code></td><td>Control plane: <code>users</code>, <code>tenant_roles</code>, <code>tenant_user_roles</code>, <code>role_permissions</code>, <code>permissions</code></td><td>Screen: full_name, email, role, status, created_at, password-present flag; invite/resend, role change, deactivate/reactivate.<br>Database also has mfa_enabled and password_changed_at, but no user-management controls for MFA.</td><td>1 user and 1 tenant role. Permission catalogue: 0; role-permission mappings: 0. Requested role/permission seed set absent.</td></tr>
+</tbody></table></div>
+<h3>Existing behaviour matrix</h3><p><strong>Audit Y</strong> means change events are written to the central audit table. It does not mean an audit viewer, full before/after diff or atomic cross-database auditing exists.</p>
+<div class="scroll"><table><thead><tr><th>Screen</th><th>Search</th><th>Pagination / sorting</th><th>Edit</th><th>Activate/deactivate</th><th>Import / export</th><th>Audit</th><th>Effective dates</th><th>company_id</th></tr></thead><tbody>
+<tr><td>Departments</td><td>Server name/code</td><td>Server cursor + Load more; fixed order, no selectable sort</td><td>Y</td><td>Archive/restore; active child protection. Linked employees can remain attached.</td><td>No / No</td><td>Y, no viewer</td><td>No</td><td>No; tenant_id</td></tr>
+<tr><td>Designations</td><td>Server name/level</td><td>Server cursor + Load more; fixed order</td><td>Y</td><td>Archive/restore; preserves employee links</td><td>No / No</td><td>Y, no viewer</td><td>No</td><td>No; tenant_id</td></tr>
+<tr><td>Locations</td><td>Server name/city/state</td><td>Server cursor + Load more; fixed order</td><td>Y</td><td>Archive/restore; preserves employee links</td><td>No / No</td><td>Y, no viewer</td><td>No</td><td>No; tenant_id</td></tr>
+<tr><td>Work schedule</td><td>No</td><td>No pagination; fixed server order</td><td>Settings and shifts; no holiday edit form</td><td>Shifts/holidays archive/restore; settings not an active/inactive master</td><td>No / No</td><td>Y, no viewer</td><td>Holiday dates only; no policy validity range</td><td>No; tenant_id</td></tr>
+<tr><td>Leave policies</td><td>No type search</td><td>No type pagination; fixed order. Balance list is a separate concern.</td><td>Y</td><td>Archive/restore</td><td>No / No</td><td>Y, no viewer</td><td>Accrual start/adjustment dates, not effective_from/effective_to</td><td>No; tenant_id</td></tr>
+<tr><td>Pay groups</td><td>No</td><td>No pagination; fixed order</td><td>Y, active rows</td><td>Archive/restore</td><td>No / No</td><td>Y, no viewer</td><td>No</td><td>No; tenant_id</td></tr>
+<tr><td>Pay components</td><td>No</td><td>No pagination; fixed order</td><td>Y, active rows</td><td>Archive/restore</td><td>No / No</td><td>Y, no viewer</td><td>No</td><td>No; tenant_id</td></tr>
+<tr><td>Team Access</td><td>Server name/email/role</td><td>Server cursor + Load more; fixed order</td><td>Role/status only</td><td>Deactivate/reactivate and invitation cancellation; locked users lack unlock control</td><td>No / No</td><td>Y, no viewer</td><td>No</td><td>No; tenant_id + account_id</td></tr>
+</tbody></table></div>
+<p><strong>Seed provenance:</strong> row counts are not proof that rows were seeded. The existing HR seed script seeds module/plan catalogues, not these masters. This audit found no master seed pack. Current counts cover the one configured tenant reachable through the connected trial database, not production or future dedicated databases.</p>
+</section>
+<section><h2>3. Reusable patterns and cross-cutting findings</h2>
+<p><strong>Reuse exists at the primitive/convention level:</strong> PageHeading, EmptyState, LoadingState, API/CSRF helper, native controls, panel/card/list styles, pagination conventions, Zod schemas, Nest services and tenant transactions. <strong>No generic MasterPage, reusable master form drawer, shared data-table abstraction or generic CRUD API factory was found in the platform application.</strong> Existing master pages implement their own CRUD flows.</p>
+<p><strong>Deferred until approval:</strong> introduce a generic MasterPage/LookupMaster and an allowlisted CRUD API factory for new screens only. Do not migrate existing pages to that abstraction. Reuse existing security, tenant transactions and audit-writing patterns; never accept a client-supplied table name.</p>
+<div class="scroll"><table><tr><th>Item</th><th>Status</th><th>Finding / gap</th></tr>
+<tr><td>Audit table / viewer</td><td>PARTIAL</td><td>Central append-only <code>audit_log</code> exists, with tenant, actor, action, entity, before_value/after_value JSON, request/IP information and timestamp. Module names are encoded in action conventions, not a separate module column. 24 events observed. No HRMS audit viewer or general JSON-diff interface; JSON columns alone do not guarantee every event captures a complete before/after record.</td></tr>
+<tr><td>Role/permission matrix</td><td>PARTIAL</td><td>Built-in role checks and permission-table/guard infrastructure exist. No configurable screen/action/scope matrix; 0 permission records/mappings in connected control plane. A guard's existence is not evidence that every master has action permissions wired.</td></tr>
+<tr><td>Excel/CSV import/export</td><td>PARTIAL</td><td>Existing payroll statement/payment CSV exporters are specialized, not a master import/export framework. No generic Excel parser, templates, row error reports or import-history UI.</td></tr>
+<tr><td>Soft deletion / active status</td><td>PARTIAL</td><td>Many HR masters use archived_at, not is_active. Some department deletion remains available when unused. No uniform active/inactive filter, dependency report or block-if-used rule. Do not silently replace existing archive behaviour.</td></tr>
+<tr><td>Effective dating</td><td>PARTIAL</td><td>Employment history and leave adjustments have effective dates. No generic master validity/versioning model.</td></tr>
+<tr><td>Tenant/company isolation</td><td>PARTIAL</td><td>Tenant isolation EXISTS through tenant_id, composite relationships and forced RLS. Multiple legal entities within a tenant, company_id and company/location/department data scopes do not exist as the requested model.</td></tr>
+<tr><td>Seed scripts</td><td>PARTIAL</td><td>Platform module/plan seeds exist, but no requested HR catalogue seeds. Root has db:platform:seed and db:seed, not npm run seed. Existing module seed updates some catalogue fields, so it does not establish the requested “never overwrite user edits” guarantee for new masters.</td></tr>
+<tr><td>Universal new-master controls</td><td>MISSING as a shared capability</td><td>Need server sorting/search/pagination, active/inactive filter, dedicated view, clone, safe dependency-aware deactivation, import/template/error export, export, audit and per-action permissions. Existing edit controls alone are insufficient.</td></tr>
+</table></div>
+<p class="notice"><strong>Design decisions requiring confirmation before implementation:</strong> retain tenant_id as the security boundary and add legal-entity scope additively; define how existing tenant records acquire a company without inventing legal information. The newer request to block in-use deactivation differs from the established reversible-archive behaviour, so apply it to new masters first and explicitly approve any change to old screens. Phase 6 user-reset/MFA/system settings must not change protected Login behaviour without separate authorization.</p>
+</section>
+<section><h2>4. Gap report — all six phases</h2><p><strong>EXISTS</strong> = requested capability is present; <strong>PARTIAL</strong> = an existing screen/table or embedded capability can be extended; <strong>MISSING</strong> = requested master/configuration screen not found. These labels concern the target scope—not whether a current basic screen works. Optional modules remain excluded even when marked missing.</p><p><strong>Common gap for every PARTIAL master below:</strong> its existing screen does not meet the full universal new-master checklist. Use the behaviour matrix above rather than assuming clone, import/export, sortable columns, separate view, full action permissions or effective dating exist.</p>
+<h3>Phase 1 — Organisation structure</h3>
+<div class="scroll"><table><tr><th>Target</th><th>Status</th><th>Missing fields / capability and seed gap</th></tr>
+<tr><td>Departments</td><td>PARTIAL</td><td>Head, cost center, description, validity dates, tree toggle and company scope. Parent hierarchy already exists. No 35-department seed pack.</td></tr>
+<tr><td>Designations</td><td>PARTIAL</td><td>Code, grade FK, job family, department, reporting designation, managerial flag, company scope. Current level is text, not Grade master. No 80+ seed pack.</td></tr>
+<tr><td>Work Locations</td><td>PARTIAL</td><td>Code, street address, pincode, GST/PT state mapping, HO flag, coordinates, weekly-off/calendar links and contact details. State/city/timezone already exist. All 10 location seeds absent.</td></tr>
+<tr><td>Reporting Structure</td><td>PARTIAL</td><td>Existing manager_id supports one primary employee-manager relationship. Missing typed/multiple relationships and Reporting Type master; all five reporting-type seeds absent.</td></tr>
+<tr><td>Company / Legal Entity</td><td>MISSING</td><td>Existing account company_name is not a legal-entity master. All specified legal/statutory/profile fields and company/subsidiary records absent from this model. Never fabricate CIN/PAN/TAN/GSTIN/PF/ESI identifiers.</td></tr>
+<tr><td>Business Unit / Division</td><td>MISSING</td><td>Master and five requested division seeds absent.</td></tr>
+<tr><td>Cost Center</td><td>MISSING</td><td>Code/name/department/owner/budget/GL fields and 40 mapped seeds absent.</td></tr>
+<tr><td>Grade / Band</td><td>MISSING</td><td>Full grade/band policy model absent; G1–G12 and named band seeds absent. Company-specific benefits/CTC limits require configuration, not invented entitlements.</td></tr>
+<tr><td>Job Family</td><td>MISSING</td><td>Master and all 13 requested family seeds absent.</td></tr>
+<tr><td>Position Master (optional)</td><td>MISSING</td><td>Position/designation/department/location/headcount/budget/status model absent. Treat as optional.</td></tr>
+<tr><td>Assignment/master linking</td><td>PARTIAL</td><td>Employee department, designation, location and manager dropdowns exist. Grade, job family, cost center and business unit links absent in employee/department/designation forms; legacy values must remain valid.</td></tr>
+</table></div>
+<h3>Phase 2 — Employee lookups</h3><p>All rows below are <strong>MISSING as dedicated masters/routes/permissions</strong>. Employee fields or hardcoded options do not count as lookup masters. No requested seed catalogues exist for these targets.</p>
+<div class="scroll"><table><tr><th>Target screen(s)</th><th>Status</th><th>Existing foothold / missing scope</th></tr>
+<tr><td>Employee Type</td><td>MISSING</td><td>Existing fixed employment_type enum has full_time, part_time, contractor, intern; requested ten-value configurable catalogue and mappings absent.</td></tr>
+<tr><td>Employment Status</td><td>MISSING</td><td>Current employee status enum active/on_leave/terminated; requested detailed lifecycle catalogue absent. Transitions must preserve onboarding/offboarding behaviour.</td></tr>
+<tr><td>Gender</td><td>MISSING</td><td>Fixed validated options exist; no editable lookup.</td></tr>
+<tr><td>Marital Status</td><td>MISSING</td><td>Fixed options exist, including prefer_not_to_say; do not discard legacy values when adding separated.</td></tr>
+<tr><td>Blood Group</td><td>MISSING</td><td>Catalogue and employee linkage absent.</td></tr>
+<tr><td>Religion</td><td>MISSING</td><td>Catalogue and employee linkage absent.</td></tr>
+<tr><td>Category</td><td>MISSING</td><td>Catalogue and employee linkage absent.</td></tr>
+<tr><td>Country</td><td>MISSING</td><td>Country code text exists on addresses/locations; no full country catalogue.</td></tr>
+<tr><td>State / Union Territory</td><td>MISSING</td><td>Free-text state exists; no 28-state/8-UT catalogue with state/GST codes.</td></tr>
+<tr><td>City</td><td>MISSING</td><td>Free-text city exists; no 200-city district/pincode-prefix catalogue or dependent dropdowns.</td></tr>
+<tr><td>Education Level</td><td>MISSING</td><td>Master, education record linkage and requested level seeds absent.</td></tr>
+<tr><td>Qualification</td><td>MISSING</td><td>Degree/professional qualification catalogue and employee linkage absent.</td></tr>
+<tr><td>Specialisation</td><td>MISSING</td><td>Catalogue and qualification/employee links absent.</td></tr>
+<tr><td>University / Institute</td><td>MISSING</td><td>100-institute catalogue and linkage absent; source and naming normalization needed.</td></tr>
+<tr><td>Document Type</td><td>MISSING</td><td>Profile document upload/storage exists. Type, mandatory/expiry/type applicability/size/formats configuration and type assignment absent. Retain private storage and current validations.</td></tr>
+<tr><td>Relationship</td><td>MISSING</td><td>Emergency relationship currently text; no relationship master or family/nominee record workflow.</td></tr>
+<tr><td>Skill</td><td>MISSING</td><td>200+ categorized skill catalogue and employee links absent.</td></tr>
+<tr><td>Certification</td><td>MISSING</td><td>Certification catalogue and employee links absent.</td></tr>
+<tr><td>Language</td><td>MISSING</td><td>Language catalogue and employee links absent.</td></tr>
+<tr><td>Bank Master</td><td>MISSING</td><td>Bank/IFSC-prefix/advice-code master absent. Prefix does not validate a complete branch IFSC.</td></tr>
+<tr><td>Address Type</td><td>MISSING</td><td>Current/permanent address fields exist; configurable address types absent.</td></tr>
+<tr><td>Asset Type</td><td>MISSING</td><td>Type catalogue absent; no implied asset inventory/issuance module.</td></tr>
+</table></div>
+<h3>Phase 3 — Attendance and leave</h3>
+<div class="scroll"><table><tr><th>Target</th><th>Status</th><th>Missing fields / capability and seed gap</th></tr>
+<tr><td>Shift Master / Work schedule</td><td>PARTIAL</td><td>Shift master already exists inside work schedule. Break and arrival grace exist. Separate exit grace, per-shift full/half/min-present hours, night/flexible flags and overnight/split support absent. Current starts_at &lt; ends_at constraint blocks overnight shifts. All nine presets absent.</td></tr>
+<tr><td>Leave policies / accrual</td><td>PARTIAL</td><td>Monthly/annual intervals, configurable amount, employee start and partial-period pro-rata exist. Quarterly, on-joining grant, tenure tiers, configurable credit day/caps and explicit joiner/leaver policy behaviour absent. No seeded entitlements.</td></tr>
+<tr><td>Correction reasons linkage</td><td>PARTIAL</td><td>Correction screen uses free-text reason. Master FK, legacy fallback and selected-reason integration absent; no reason seeds.</td></tr>
+<tr><td>Weekly Off Pattern</td><td>PARTIAL</td><td>Weekly boolean arrays exist on work settings/shifts. No named master, alternate/2nd–4th Saturday/rotational rules or six pattern seeds.</td></tr>
+<tr><td>Holiday Calendar</td><td>PARTIAL</td><td>Tenant holiday list and public/company/optional kind exist; missing location/year calendar entities, regional variants, restricted holiday quota and Team leave calendar overlay. 2026/2027 seed dates absent; religious/festival dates require authoritative verification.</td></tr>
+<tr><td>Attendance Policy</td><td>PARTIAL</td><td>Global grace and full/half-day thresholds exist. Named policy, late/early penalties, auto-absent, missed-punch rules, monthly limits and WFH/on-duty configuration absent. No policy seed.</td></tr>
+<tr><td>Regularisation / On-Duty Reasons</td><td>MISSING</td><td>Reason master and seven supplied seeds absent.</td></tr>
+<tr><td>Overtime Rules</td><td>MISSING</td><td>Grade eligibility, multipliers, monthly caps, approval and comp-off configuration absent.</td></tr>
+<tr><td>Biometric / Device Mapping</td><td>MISSING</td><td>Device inventory/location/sync mapping absent. Last sync needs a real connector, not fabricated status.</td></tr>
+<tr><td>Leave Types</td><td>PARTIAL</td><td>Existing core_leave_types is the master; do not duplicate it. Paid flag, gender/type applicability, supporting documents, duration/date limits, half-day, clubbing and sandwich rules absent. Requested 15-type catalogue absent.</td></tr>
+<tr><td>Carry Forward / Encashment Rules</td><td>MISSING</td><td>Caps, lapse dates, settlement choices and formula configuration absent.</td></tr>
+<tr><td>Comp-off Rules</td><td>MISSING</td><td>Eligibility, expiry and minimum off-day hours absent.</td></tr>
+<tr><td>Leave Year / Cycle</td><td>MISSING</td><td>No named calendar/financial-year cycle master. Accrual start date is not a leave-year entity.</td></tr>
+</table></div>
+<h3>Phase 4 — Payroll configuration only</h3><p>No payroll calculation engine, payment execution or payslip generation is authorized in this phase. The requested salary-template breakup preview is a bounded configuration preview, not a change to payroll run computation or approval.</p>
+<div class="scroll"><table><tr><th>Target</th><th>Status</th><th>Missing fields / capability and seed gap</th></tr>
+<tr><td>Pay Components</td><td>PARTIAL</td><td>Code/name/description and three types/bases exist. Reimbursement/perquisite types, tax/PF/ESI/gross flags, Basic/CTC/formula/slab bases, formula, pro-rata, payslip visibility/order and GL code absent. Requested allowance/contribution/recovery catalogue entirely absent.</td></tr>
+<tr><td>Pay Groups</td><td>PARTIAL</td><td>Requested pay frequencies already supported; cut-off/payment dates, attendance-period boundaries and working-days basis absent. No configured groups.</td></tr>
+<tr><td>Payroll setup</td><td>PARTIAL</td><td>Existing container for Pay Groups and Pay Components, not a second settings domain. Extend these tabs/links without duplicating their tables.</td></tr>
+<tr><td>Salary Structure / Template</td><td>MISSING</td><td>Grade-linked component lines/formulas, bounded CTC preview and Employee Master Pay Structure link absent.</td></tr>
+<tr><td>PF Settings</td><td>MISSING</td><td>Effective-dated editable ceiling/rates/EPS/EDLI/admin/VPF/actual-vs-ceiling master absent.</td></tr>
+<tr><td>ESI Settings</td><td>MISSING</td><td>Editable effective-dated ceiling/rates/contribution periods absent.</td></tr>
+<tr><td>Professional Tax Slabs</td><td>MISSING</td><td>State/gender/frequency/February rules and dated slabs absent.</td></tr>
+<tr><td>Labour Welfare Fund Slabs</td><td>MISSING</td><td>State employee/employer amounts, applicability and deduction months absent.</td></tr>
+<tr><td>Income Tax Slabs / Regime</td><td>MISSING</td><td>FY/regime/age slabs, deduction/surcharge/cess/rebate configuration absent for all three requested financial years.</td></tr>
+<tr><td>Investment Declaration Sections</td><td>MISSING</td><td>Sections, regime applicability, limits and supporting configuration absent.</td></tr>
+<tr><td>Loan / Advance Types</td><td>MISSING</td><td>Types, eligibility/amount/interest/tenure/perquisite settings absent.</td></tr>
+<tr><td>Reimbursement Categories</td><td>MISSING</td><td>Category limits/bills/tax flags and requested category seeds absent.</td></tr>
+<tr><td>Bonus / Incentive / Gratuity Rules</td><td>MISSING</td><td>Eligibility, editable dated ceilings/rates/service rules and payout configuration absent.</td></tr>
+<tr><td>Arrears / FnF Settings</td><td>MISSING</td><td>Included components, recoveries, encashment, bonus, gratuity and settlement timeline configuration absent.</td></tr>
+<tr><td>Payslip Template</td><td>MISSING</td><td>Configurable layout/logo/component display template absent. Existing payroll statement export is not this template.</td></tr>
+<tr><td>Bank Advice Format</td><td>MISSING</td><td>Bank-specific field/order/file-format configuration absent; no payment execution included.</td></tr>
+</table></div>
+<p><strong>Statutory validation required before enabling seeds:</strong> all PF/EPS/EDLI/admin ceilings and rates; ESI eligibility/rates/periods; every state PT/LWF slab and applicability rule; each FY/regime income-tax slab, deduction, rebate, surcharge and cess; declaration-section eligibility/limits; bonus/gratuity eligibility, caps and formulas; maternity/other statutory leave conditions; and current holiday notifications. Numbers in the brief are requirements to review, not verified current law. This audit did not validate external statutory notifications. Bank advice specifications must be verified with each bank.</p>
+<h3>Phase 5 — Onboarding, exits and optional modules</h3>
+<div class="scroll"><table><tr><th>Target</th><th>Status</th><th>Missing fields / capability and seed gap</th></tr>
+<tr><td>Onboarding Checklist Templates</td><td>PARTIAL</td><td>Per-employee onboarding tasks and My Onboarding exist. Reusable type/department templates, owner-role rules and template application absent. No template seeds.</td></tr>
+<tr><td>Joining Kit Items</td><td>MISSING</td><td>Item master/template link absent.</td></tr>
+<tr><td>Probation Review Template</td><td>MISSING</td><td>Review template and process linkage absent; confirmation date field is not a review process.</td></tr>
+<tr><td>Exit Reasons</td><td>MISSING</td><td>Exit-reason lookup and all 11 supplied seeds absent; preserve existing exit-case fields.</td></tr>
+<tr><td>Clearance Checklist</td><td>PARTIAL</td><td>Offboarding cases/tasks exist. Reusable department templates, owner-role rules and six department defaults absent.</td></tr>
+<tr><td>Notice Period Rules</td><td>MISSING</td><td>Grade/type-based notice and buyout settings absent.</td></tr>
+<tr><td>Exit Interview Template</td><td>MISSING</td><td>Questionnaire template master absent.</td></tr>
+<tr><td>Experience Letter Template</td><td>MISSING</td><td>Merge-field template/configuration absent; share future letter engine with Phase 6.</td></tr>
+<tr><td>Relieving Letter Template</td><td>MISSING</td><td>Merge-field template/configuration absent; share future letter engine with Phase 6.</td></tr>
+<tr><td>Recruitment: Source</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go; seed catalogue absent.</td></tr>
+<tr><td>Recruitment: Interview Stages</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go; seed catalogue absent.</td></tr>
+<tr><td>Recruitment: Candidate Status</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go; seed catalogue absent.</td></tr>
+<tr><td>Recruitment: Offer Template</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go; can later reference common letter templates.</td></tr>
+<tr><td>Recruitment: Agency</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Recruitment: Rejection Reasons</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go; seed catalogue absent.</td></tr>
+<tr><td>Recruitment: Decline Reasons</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go; seed catalogue absent.</td></tr>
+<tr><td>Performance: Appraisal Cycle</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go; “Later” navigation is not a working module.</td></tr>
+<tr><td>Performance: Rating Scale</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Performance: KRA/KPI Library</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Performance: Competency Framework</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Performance: Increment Matrix</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Performance: Promotion Rules</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Learning: Training Category</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Learning: Training Catalogue</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Learning: Trainer Master</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go.</td></tr>
+<tr><td>Learning: Mandatory Training</td><td>MISSING · OPTIONAL</td><td>Excluded until explicit go; POSH/Code of Conduct/InfoSec seeds absent.</td></tr>
+</table></div>
+<h3>Phase 6 — System administration</h3>
+<div class="scroll"><table><tr><th>Target</th><th>Status</th><th>Missing fields / capability and seed gap</th></tr>
+<tr><td>User Management</td><td>PARTIAL</td><td>Owner-only Team Access invitations, role/status changes and session revocation exist. Employee linkage controls, admin reset/unlock, last-login display and MFA management absent. mfa_enabled column alone is not working MFA.</td></tr>
+<tr><td>Role and Permission Matrix</td><td>PARTIAL</td><td>RBAC tables/guard and fixed roles exist. No screen/action/scope editor, company/location/department scopes or requested seven-role seed pack. Preserve protected owner defaults and separate payroll preparer/reviewer.</td></tr>
+<tr><td>Approval Workflow Configuration</td><td>PARTIAL</td><td>Fixed leave/correction review flows exist. No configurable level/condition/escalation/delegation engine or seven workflow seeds. Must remain inert configuration until behaviour activation is explicitly approved; never change payroll approval logic.</td></tr>
+<tr><td>Notification Templates</td><td>PARTIAL</td><td>Code-defined email delivery/templates exist. No editable Email/SMS/In-app catalogue, event toggles or managed merge-field schema.</td></tr>
+<tr><td>Letter and Document Templates</td><td>MISSING</td><td>Rich text, merge-field registry, template permissions and PDF letter output absent. Existing invoice/PDF utilities are not this master. Consolidate shared experience/relieving templates from Phase 5.</td></tr>
+<tr><td>Audit Log Viewer</td><td>PARTIAL</td><td>Audit table and events exist; viewer with user/module/action/date filters, paging and safe JSON diff absent.</td></tr>
+<tr><td>Custom Fields</td><td>MISSING</td><td>Definitions, section/order/mandatory/visibility rules, values and secure file linkage absent.</td></tr>
+<tr><td>Number Series</td><td>MISSING</td><td>No HR employee/request numbering master, per-company/location rule or reset controls. Unrelated payment numbering is protected and not reusable by altering it.</td></tr>
+<tr><td>Integration Settings</td><td>PARTIAL</td><td>Environment-configured email infrastructure exists; no tenant integration settings/test-connection UI for biometric/accounting/SSO/SMTP/SMS. Secret values must never be returned in forms or exports.</td></tr>
+<tr><td>Data Import/Export Center</td><td>MISSING</td><td>Import jobs/history, templates, dry run and row-error downloads absent.</td></tr>
+<tr><td>System Settings</td><td>PARTIAL</td><td>Code-defined password/session protections and some locale/schedule configuration exist; no consolidated tenant policy/settings screen, IP allow-list or language/number-format management. Changes affecting protected login require separate approval.</td></tr>
+<tr><td>Backup and Archive Settings</td><td>MISSING</td><td>No tenant retention-by-table settings screen. Existing archives do not constitute retention policy or database backup. Any future design must respect external Neon/provider recovery, audit immutability, legal retention and explicit deletion approvals.</td></tr>
+</table></div>
+<h3>Final quality deliverables</h3>
+<div class="scroll"><table><tr><th>Target</th><th>Status</th><th>Gap / audit limitation</th></tr>
+<tr><td>Master Data Coverage screen</td><td>MISSING</td><td>No master catalogue with count, last-updated and coverage status.</td></tr>
+<tr><td>Universal screen acceptance checklist</td><td>MISSING</td><td>No automated conformance suite covering every new master and action.</td></tr>
+<tr><td>Seed twice without duplicates or overwritten edits</td><td>MISSING for requested catalogues</td><td>No npm run seed entry or master seed pack. Not executed: this audit must not mutate records.</td></tr>
+<tr><td>Regression quality pass</td><td>PARTIAL</td><td>Existing API and Playwright tests provide a foundation. No new full phase-wide regression run was performed during this read-only audit; do not treat historical passes as validation of future changes.</td></tr>
+<tr><td>TypeScript / console quality pass</td><td>PARTIAL</td><td>Existing typecheck/test scripts exist. No code changed or build rerun here. Observed pg SSL-mode compatibility warning needs dependency/config review; no claim that all console warnings are fixed.</td></tr>
+<tr><td>README screen/seed/ER documentation</td><td>PARTIAL</td><td>Existing platform documentation is a foundation; requested future master catalogue, seed instructions and master-table ER diagram still need completion alongside implementation.</td></tr>
+</table></div>
+</section>
+<section><h2>5. Confirmation boundary</h2><p>The audit is complete. No implementation has begun. Recommended first implementation scope after approval: agree legal-entity ownership and seed policy, build new-screen-only master primitives, then extend Phase 1 in small dependent tasks without rebuilding working screens.</p><ul><li>Preserve routes, tables, columns and current employee values; use additive migrations and nullable/defaulted new fields.</li><li>Use per-company unique codes once company scope is established. Seed inserts must be idempotent, detect existing names/codes and never overwrite user edits.</li><li>Do not fabricate statutory registrations, financial limits, company benefits or active regulatory rules. Keep such values unset/draft until validated.</li><li>Do not build optional modules or activate configurable approval flows without explicit approval.</li><li>The audit identified no fully compliant new-master framework; create it only after confirmation, and use it only for new screens.</li></ul><p class="muted">Evidence: apps/platform-web/src/app.tsx, pages and components; apps/platform-api/src/hrms schemas/controllers/services; security/authorization.ts; database control-plane and tenant SQL migrations; platform seed script; npm workspace manifests; read-only control-plane and trial-database schema/count queries. The marketing CMS and canvas prototypes were not counted as implemented HRMS masters.</p></section>
+</body></html>

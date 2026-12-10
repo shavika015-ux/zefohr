@@ -1,0 +1,290 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CirclePlus, ClipboardList, CreditCard, Download, Edit3, Eye, FileText, GraduationCap, History, Landmark, MapPin, Search, ShieldCheck, Trash2, Upload, UserCheck, UserRound, UsersRound, WalletCards, X } from "lucide-react";
+import { api, apiResponse, downloadBlob } from "../../../lib/api";
+import { masters, type MasterRecord } from "../../../lib/masters";
+import { EmptyState, LoadingState } from "../../../components/ui";
+import { PageHeading } from "../../../components/workspace-layout";
+import { EmployeeMasterWizard, type EmployeeMasterFormData } from "./employee-master-wizard";
+import { EmployeeDetailSectionEditor, type EmployeeDetailSectionKey } from "./employee-detail-section-editor";
+import { Link, useLocation } from "wouter";
+import { useSession } from "../../../lib/session";
+
+type Department={id:string;name:string;company_id:string|null};
+type Designation={id:string;name:string;level:string|null;company_id:string|null};
+type Location={id:string;name:string;city:string|null;country_code:string;timezone:string;company_id:string|null};
+type EmployeeCategory={id:string;name:string};
+type Employee=Omit<Partial<EmployeeMasterFormData>,"company_id"|"work_email"|"phone"|"hire_date"|"job_title"|"department_id"|"designation_id"|"location_id"|"manager_id">&{id:string;company_id:string|null;employee_code:string;full_name:string;work_email:string|null;phone:string|null;employment_type:"full_time"|"part_time"|"contractor"|"intern";status:"active"|"on_leave"|"terminated";hire_date:string|null;job_title:string|null;department_id:string|null;department_name:string|null;designation_id?:string|null;designation_name?:string|null;location_id?:string|null;location_name?:string|null;manager_id:string|null;manager_name:string|null;government_ids_saved?:boolean;pay_group_id?:string|null;pay_group_name?:string|null;tax_location_id?:string|null;tax_location_name?:string|null};
+type Page={items:Employee[];next_cursor:string|null;total?:number;page?:number;page_size?:number;total_pages?:number};
+type EmployeeSortKey="name"|"department"|"role"|"employment_type"|"status";
+type Summary={employees:number;active_employees:number;departments:number;employee_limit:number|null};
+type EmployeeHistory={id:string;change_type:string;effective_date:string;details:Record<string,unknown>;created_at:string;created_by_name:string|null};
+type EmployeeProfile={employee:Employee;history:EmployeeHistory[]};
+type EmployeeDocument={id:string;document_type_id:string|null;document_type_name:string|null;file_name:string;media_type:string;byte_size:number;created_at:string};
+type EmployeeDocumentType=MasterRecord&{name:string;allowed_formats:string;max_size_mb:number;applicable_employee_types:string};
+type HistoryForm={change_type:"promotion"|"transfer"|"status_change"|"manager_change"|"other";effective_date:string;details:string};
+const employmentNames={full_time:"Full time",part_time:"Part time",contractor:"Contractor",intern:"Intern"};
+const statusNames={active:"Active",on_leave:"On leave",terminated:"Terminated"};
+const historyNames:Record<string,string>={employee_created:"Employee record created",employment_status:"Employment status updated",manager_changed:"Reporting manager updated",work_assignment:"Work assignment updated",profile_updated:"Employee profile updated",promotion:"Promotion",transfer:"Transfer",status_change:"Status change",manager_change:"Manager change",other:"Other change"};
+const employeeDetailSections:{key:EmployeeDetailSectionKey;label:string;icon:typeof MapPin}[]=[
+  {key:"address",label:"Address",icon:MapPin},{key:"assignments",label:"Assignments",icon:BriefcaseBusiness},{key:"bank_details",label:"Bank Details",icon:CreditCard},
+  {key:"document",label:"Document",icon:FileText},{key:"family_details",label:"Family Details",icon:UsersRound},{key:"joining",label:"Joining",icon:CalendarDays},
+  {key:"leave_structure",label:"Leave Structure",icon:ClipboardList},{key:"nominee_details",label:"Nominee Details",icon:UserRound},{key:"pf_tax_location",label:"PF Tax Location",icon:Landmark},
+  {key:"pay_structure",label:"Pay Structure",icon:WalletCards},{key:"personal_info",label:"Personal Info",icon:UserRound},{key:"previous_details",label:"Previous Details",icon:History},
+  {key:"qualification_details",label:"Qualification Details",icon:GraduationCap},{key:"reporting_manager",label:"Reporting Manager",icon:UserCheck},{key:"statutory_info",label:"Statutory Info",icon:ShieldCheck},
+];
+
+async function fetchActiveManagers(){
+  const all:Employee[]=[];let cursor:string|null=null;
+  for(let page=0;page<200;page++){
+    const params=new URLSearchParams({limit:"100",status:"active"});
+    if(cursor)params.set("cursor",cursor);
+    const result=await api<Page>(`/hrms/core/employees?${params}`);
+    all.push(...result.items);
+    if(!result.next_cursor)return all;
+    cursor=result.next_cursor;
+  }
+  throw new Error("The active employee manager list exceeds 20,000 records.");
+}
+
+ export function EmployeesPage({createMode=false,detailsMode=false}:{createMode?:boolean;detailsMode?:boolean}){
+   const [,setLocation]=useLocation();
+   const session=useSession();
+   const visibleEmployeeDetailSections=employeeDetailSections.filter(({key})=>
+     (key!=="leave_structure"||session.user?.enabledModules?.includes("leave"))&&
+     (key!=="pay_structure"||session.user?.enabledModules?.includes("payroll")));
+    const [page,setPage]=useState<Page|null>(null);const [pageNumber,setPageNumber]=useState(1);const [pageSize,setPageSize]=useState(25);const [sortKey,setSortKey]=useState<EmployeeSortKey>("name");const [sortDirection,setSortDirection]=useState<"asc"|"desc">("asc");const [departments,setDepartments]=useState<Department[]>([]);const [designations,setDesignations]=useState<Designation[]>([]);const [locations,setLocations]=useState<Location[]>([]);const [managerCandidates,setManagerCandidates]=useState<Employee[]>([]);const [companies,setCompanies]=useState<MasterRecord[]>([]);const [employeeCategories,setEmployeeCategories]=useState<EmployeeCategory[]>([]);const [companyLoadError,setCompanyLoadError]=useState("");const [summary,setSummary]=useState<Summary|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [search,setSearch]=useState("");const [status,setStatus]=useState("");const [department,setDepartment]=useState("");const [employmentType,setEmploymentType]=useState("");const [editing,setEditing]=useState<Employee|null>(null);const [showForm,setShowForm]=useState(false);const [savedGovernmentIds,setSavedGovernmentIds]=useState(false);const [notice,setNotice]=useState("");const [profile,setProfile]=useState<EmployeeProfile|null>(null);const [profileBusy,setProfileBusy]=useState(false);const [profileError,setProfileError]=useState("");const [profileSection,setProfileSection]=useState<"overview"|"documents"|"history">("overview");const [historyForm,setHistoryForm]=useState<HistoryForm>({change_type:"other",effective_date:new Date().toISOString().slice(0,10),details:""});
+   const [employeeLookup,setEmployeeLookup]=useState("");const [employeeLookupResults,setEmployeeLookupResults]=useState<Employee[]>([]);const [employeeLookupBusy,setEmployeeLookupBusy]=useState(false);const [employeeLookupError,setEmployeeLookupError]=useState("");const [employeeLookupOpen,setEmployeeLookupOpen]=useState(false);const [employeeLookupIndex,setEmployeeLookupIndex]=useState(0);const [selectedEmployeeId,setSelectedEmployeeId]=useState<string|null>(null);
+   const [detailsSectionsExpanded,setDetailsSectionsExpanded]=useState(true);
+   const [detailEditor,setDetailEditor]=useState<EmployeeDetailSectionKey|null>(null);const [wizardInitialStep,setWizardInitialStep]=useState(0);
+    const [documents,setDocuments]=useState<EmployeeDocument[]>([]);const [documentTypes,setDocumentTypes]=useState<EmployeeDocumentType[]>([]);const [documentTypesBusy,setDocumentTypesBusy]=useState(false);const [documentTypesError,setDocumentTypesError]=useState("");const [documentBusy,setDocumentBusy]=useState(false);const [deletingDocument,setDeletingDocument]=useState<string|null>(null);const [documentError,setDocumentError]=useState("");const [documentNotice,setDocumentNotice]=useState("");const [documentTypeId,setDocumentTypeId]=useState("");const [selectedDocumentFile,setSelectedDocumentFile]=useState<File|null>(null);const [preview,setPreview]=useState<{url:string;blob:Blob;document:EmployeeDocument}|null>(null);const [previewBusy,setPreviewBusy]=useState<string|null>(null);
+  const managerCandidatesRequest=useRef<Promise<Employee[]>|null>(null);
+   const documentFileInput=useRef<HTMLInputElement|null>(null);
+  const wizardEmployee=useMemo(()=>editing?{...editing,work_email:editing.work_email??"",phone:editing.phone??"",hire_date:editing.hire_date??"",job_title:editing.job_title??"",department_id:editing.department_id??"",designation_id:editing.designation_id??"",location_id:editing.location_id??"",manager_id:editing.manager_id??""}:null,[editing]);
+  const getManagerCandidates=()=>{if(!managerCandidatesRequest.current)managerCandidatesRequest.current=fetchActiveManagers().catch(problem=>{managerCandidatesRequest.current=null;throw problem;});return managerCandidatesRequest.current;};
+    const load=async(targetPage=pageNumber,overrides:Partial<{pageSize:number;sort:EmployeeSortKey;direction:"asc"|"desc"}>={})=>{setBusy(true);setError("");try{const activePageSize=overrides.pageSize??pageSize;const activeSort=overrides.sort??sortKey;const activeDirection=overrides.direction??sortDirection;const params=new URLSearchParams({limit:String(activePageSize),page:String(targetPage),sort:activeSort,direction:activeDirection});if(search.trim())params.set("search",search.trim());if(status)params.set("status",status);if(department)params.set("department_id",department);if(employmentType)params.set("employment_type",employmentType);const companyParams=new URLSearchParams({page:"1",page_size:"100",status:"all",sort:"code",direction:"asc"});const activeMasterParams=new URLSearchParams({page:"1",page_size:"100",status:"active",sort:"name",direction:"asc"});const companyPagePromise=masters.list("companies",companyParams).catch(()=>null);const categoriesPromise=masters.list("employee-categories",activeMasterParams).catch(()=>null);const [employees,teams,roles,sites,managers,counts,companyPage,categoriesPage]=await Promise.all([api<Page>(`/hrms/core/employees?${params}`),api<{items:Department[]}>(`/hrms/core/departments?limit=100`),api<{items:Designation[]}>(`/hrms/core/designations?limit=100`),api<{items:Location[]}>(`/hrms/core/locations?limit=100`),getManagerCandidates(),api<Summary>("/hrms/core/summary"),companyPagePromise,categoriesPromise]);setPage(employees);setPageNumber(targetPage);setDepartments(teams.items);setDesignations(roles.items);setLocations(sites.items);setManagerCandidates(managers);setSummary(counts);setCompanies(companyPage?.items??[]);setEmployeeCategories((categoriesPage?.items??[]).flatMap(item=>item.id&&item.name?[{id:item.id,name:item.name}]:[]));setCompanyLoadError(companyPage?"":"Company assignment choices are unavailable; other employee profile fields remain available.");}catch(e){setError(e instanceof Error?e.message:"Could not load employees.");}finally{setBusy(false);}};
+   useEffect(()=>{void load(1);},[]);
+   const changeSort=(key:EmployeeSortKey)=>{
+     const nextDirection=sortKey===key&&sortDirection==="asc"?"desc":"asc";
+     setSortKey(key);setSortDirection(nextDirection);setPageNumber(1);
+     void load(1,{sort:key,direction:nextDirection});
+   };
+   const sortHeader=(label:string,key:EmployeeSortKey)=>{
+     const active=sortKey===key;
+     const SortIcon=active?(sortDirection==="asc"?ArrowUp:ArrowDown):ArrowUpDown;
+     const nextDirection=active&&sortDirection==="asc"?"desc":"asc";
+     return <th aria-sort={active?(sortDirection==="asc"?"ascending":"descending"):"none"}><button type="button" className="hr-sort-button" aria-label={`Sort by ${label} ${nextDirection}`} onClick={()=>changeSort(key)}>{label}<SortIcon size={12} aria-hidden="true"/></button></th>;
+   };
+   const totalPages=page?.total_pages??1;
+   const visiblePageNumbers=Array.from(new Set([1,pageNumber-1,pageNumber,pageNumber+1,totalPages]))
+     .filter(number=>number>=1&&number<=totalPages)
+     .sort((left,right)=>left-right);
+  useEffect(()=>{
+    const term=employeeLookup.trim();
+    if(!detailsMode||selectedEmployeeId||term.length<2){setEmployeeLookupResults([]);setEmployeeLookupBusy(false);return;}
+    let cancelled=false;
+    const timer=window.setTimeout(async()=>{
+      setEmployeeLookupBusy(true);setEmployeeLookupError("");
+      try{
+        const params=new URLSearchParams({limit:"20",search:term});
+        const result=await api<Page>(`/hrms/core/employees?${params}`);
+        if(!cancelled){setEmployeeLookupResults(result.items);setEmployeeLookupIndex(0);setEmployeeLookupOpen(true);}
+      }catch(problem){
+        if(!cancelled)setEmployeeLookupError(problem instanceof Error?problem.message:"Could not search employees.");
+      }finally{if(!cancelled)setEmployeeLookupBusy(false);}
+    },250);
+    return()=>{cancelled=true;window.clearTimeout(timer);};
+  },[detailsMode,employeeLookup,selectedEmployeeId]);
+   const start=async(employee?:Employee,initialStep=0)=>{setNotice("");setError("");setProfile(null);setWizardInitialStep(initialStep);if(!employee){setEditing(null);setSavedGovernmentIds(false);setShowForm(true);return;}setBusy(true);try{const result=await api<EmployeeProfile>(`/hrms/core/employees/${employee.id}`);setEditing(result.employee);setSavedGovernmentIds(Boolean(result.employee.government_ids_saved));setShowForm(true);}catch(e){setError(e instanceof Error?e.message:"Could not load this employee for editing.");}finally{setBusy(false);}};
+      const save=async(data:EmployeeMasterFormData)=>{
+        const savedEmployeeId=editing?.id;setBusy(true);setError("");
+        try{
+          const body={company_id:data.company_id||null,employee_code:data.employee_code.trim(),full_name:data.full_name.trim(),title:data.title.trim()||null,middle_name:data.middle_name.trim()||null,last_name:data.last_name.trim()||null,work_email:data.work_email.trim()||null,company_email:data.company_email.trim()||null,phone:data.phone.trim()||null,employment_type:data.employment_type,status:data.status,hire_date:data.hire_date||null,confirmation_date:data.confirmation_date||null,job_title:data.job_title.trim()||null,department_id:data.department_id||null,designation_id:data.designation_id||null,employee_category_id:data.employee_category_id||null,location_id:data.location_id||null,manager_id:data.manager_id||null,date_of_birth:data.date_of_birth||null,gender:data.gender||null,marital_status:data.marital_status||null,religion:data.religion.trim()||null,marriage_date:data.marriage_date||null,nationality:data.nationality.trim()||null,country_of_birth:data.country_of_birth.trim()||null,state_of_birth:data.state_of_birth.trim()||null,city_of_birth:data.city_of_birth.trim()||null,blood_group:data.blood_group||null,identification_mark:data.identification_mark.trim()||null,extra_activity:data.extra_activity.trim()||null,personal_email:data.personal_email.trim()||null,current_address:data.current_address.trim()||null,current_city:data.current_city.trim()||null,current_state:data.current_state.trim()||null,current_postal_code:data.current_postal_code.trim()||null,current_country_code:data.current_country_code.trim()||null,permanent_address:data.permanent_address.trim()||null,permanent_city:data.permanent_city.trim()||null,permanent_state:data.permanent_state.trim()||null,permanent_postal_code:data.permanent_postal_code.trim()||null,permanent_country_code:data.permanent_country_code.trim()||null,permanent_same_as_current:data.permanent_same_as_current,emergency_contact_name:data.emergency_contact_name.trim()||null,emergency_contact_phone:data.emergency_contact_phone.trim()||null,emergency_contact_relationship:data.emergency_contact_relationship.trim()||null,...(data.pan!==undefined?{pan:data.pan}:{}),...(data.aadhaar!==undefined?{aadhaar:data.aadhaar}:{})};
+          const result=await api<{login?:{email:string;status:"pending";setup_invitation_sent:false}}>(editing?`/hrms/core/employees/${editing.id}`:"/hrms/core/employees",{method:editing?"PATCH":"POST",body:JSON.stringify(body)});
+          setShowForm(false);setEditing(null);setSavedGovernmentIds(false);
+          setNotice(editing?"Employee record updated.":result.login
+            ?`Employee added. Login created for ${result.login.email} and is pending. No setup email was sent; a Super Admin can send it later.`
+            :"Employee added.");
+          managerCandidatesRequest.current=null;await load(1);
+          if(detailsMode&&savedEmployeeId){const [profileResult,files]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${savedEmployeeId}`),api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${savedEmployeeId}/documents`)]);setProfile(profileResult);setDocuments(files.items);}
+          if(createMode)setLocation("/employees");
+        }catch(e){throw new Error(e instanceof Error?e.message:"Could not save employee.");}
+        finally{setBusy(false);}
+      };
+     const openProfile=async(id:string)=>{setProfileBusy(true);setProfileError("");setDocumentError("");setDocumentNotice("");setDocuments([]);setDocumentTypeId("");setSelectedDocumentFile(null);if(documentFileInput.current)documentFileInput.current.value="";setPreview(current=>{if(current)URL.revokeObjectURL(current.url);return null;});setProfile(null);setProfileSection("overview");try{const [result,files]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${id}`),api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${id}/documents`)]);setProfile(result);setDocuments(files.items);setHistoryForm({change_type:"other",effective_date:new Date().toISOString().slice(0,10),details:""});}catch(e){setProfileError(e instanceof Error?e.message:"Could not load employee profile.");}finally{setProfileBusy(false);}};
+     const chooseDetailSection=(section:EmployeeDetailSectionKey)=>{setNotice("");setProfileError("");if(section==="document"){setProfileSection("documents");setDetailEditor(null);return;}setProfileSection("overview");setDetailEditor(section);};
+     const refreshSelectedProfile=async()=>{if(!profile)return;const id=profile.employee.id;managerCandidatesRequest.current=null;const [result,files,managers]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${id}`),api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${id}/documents`),fetchActiveManagers()]);setProfile(result);setDocuments(files.items);setManagerCandidates(managers);};
+     const chooseEmployee=(employee:Employee)=>{setDetailEditor(null);setSelectedEmployeeId(employee.id);setEmployeeLookup(`${employee.full_name} · ${employee.employee_code}`);setEmployeeLookupOpen(false);setEmployeeLookupError("");void openProfile(employee.id);};
+      const cancelWizard=()=>{const employeeId=editing?.id;setShowForm(false);setEditing(null);setSavedGovernmentIds(false);if(createMode)setLocation("/employees");else if(detailsMode&&employeeId)void openProfile(employeeId);};
+      useEffect(()=>{
+        if(!profile||profileSection!=="documents")return;
+        let active=true;
+        setDocumentTypesBusy(true);setDocumentTypesError("");
+        const query=new URLSearchParams({page:"1",page_size:"100",status:"active",sort:"name",direction:"asc"});
+        masters.list("document-types",query)
+          .then(result=>{if(active)setDocumentTypes(result.items as EmployeeDocumentType[]);})
+          .catch(problem=>{if(active){setDocumentTypes([]);setDocumentTypesError(problem instanceof Error?problem.message:"Could not load document types.");}})
+          .finally(()=>{if(active)setDocumentTypesBusy(false);});
+        return()=>{active=false;};
+      },[profile?.employee.id,profileSection]);
+      const applicableDocumentTypes=useMemo(()=>documentTypes.filter(type=>{
+        const today=new Date().toISOString().slice(0,10);
+        if(type.status!=="active"||(type.effective_from&&type.effective_from>today)||(type.effective_to&&type.effective_to<today))return false;
+        const values=type.applicable_employee_types.split(/[,\n;]/).map(value=>value.trim().toLowerCase()).filter(Boolean);
+        return !values.length||values.includes(profile?.employee.employment_type??"");
+      }),[documentTypes,profile?.employee.employment_type]);
+      const selectedDocumentType=documentTypes.find(type=>type.id===documentTypeId);
+      const documentFileAccept=selectedDocumentType?.allowed_formats.split(/[,\n;]/).map(value=>value.trim().toLowerCase()).filter(Boolean).map(format=>`.${format}`).join(",")||".pdf,.jpg,.jpeg,.png";
+      const uploadDocument=async()=>{
+        if(!profile)return;
+        const file=selectedDocumentFile;
+        const type=applicableDocumentTypes.find(item=>item.id===documentTypeId);
+        if(!type){setDocumentError("Choose an active document type for this employee.");return;}
+        if(!file){setDocumentError("Choose a document file.");return;}
+        if(file.size<1||file.size>Number(type.max_size_mb)*1024*1024){setDocumentError(`Choose a document no larger than ${type.max_size_mb} MB.`);return;}
+        setDocumentBusy(true);setDocumentError("");setDocumentNotice("");
+        try{
+          await apiResponse(`/hrms/core/employees/${profile.employee.id}/documents`,{
+            method:"POST",
+            headers:{"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name),"X-File-Media-Type":file.type,"X-Document-Type-Id":type.id},
+            body:file,
+          });
+          const result=await api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${profile.employee.id}/documents`);
+          setDocuments(result.items);setDocumentTypeId("");setSelectedDocumentFile(null);
+          if(documentFileInput.current)documentFileInput.current.value="";
+          setDocumentNotice("Employee document uploaded.");
+        }catch(e){setDocumentError(e instanceof Error?e.message:"Could not upload the employee document.");}
+        finally{setDocumentBusy(false);}
+      };
+      const deleteDocument=async(document:EmployeeDocument)=>{
+        if(!profile||!window.confirm(`Delete ${document.document_type_name??document.file_name}? This cannot be undone.`))return;
+        setDeletingDocument(document.id);setDocumentError("");setDocumentNotice("");
+        try{
+          await api(`/hrms/core/employees/${profile.employee.id}/documents/${document.id}`,{method:"DELETE"});
+          setDocuments(items=>items.filter(item=>item.id!==document.id));
+          setPreview(current=>{if(current?.document.id===document.id){URL.revokeObjectURL(current.url);return null;}return current;});
+          setDocumentNotice("Employee document deleted.");
+        }catch(e){setDocumentError(e instanceof Error?e.message:"Could not delete the employee document.");}
+        finally{setDeletingDocument(null);}
+      };
+   const showDocument=async(document:EmployeeDocument)=>{if(!profile)return;setPreviewBusy(document.id);setDocumentError("");try{const response=await apiResponse(`/hrms/core/employees/${profile.employee.id}/documents/${document.id}/content`);const blob=await response.blob();const url=URL.createObjectURL(blob);setPreview(current=>{if(current)URL.revokeObjectURL(current.url);return {url,blob,document};});}catch(e){setDocumentError(e instanceof Error?e.message:"Could not open the employee document.");}finally{setPreviewBusy(null);}};
+   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url);},[preview]);
+  const addHistory=async(event:FormEvent)=>{event.preventDefault();if(!profile)return;setBusy(true);setProfileError("");try{await api(`/hrms/core/employees/${profile.employee.id}/history`,{method:"POST",body:JSON.stringify(historyForm)});setProfile(await api<EmployeeProfile>(`/hrms/core/employees/${profile.employee.id}`));setHistoryForm({...historyForm,details:""});setNotice("Employment history added.");}catch(e){setProfileError(e instanceof Error?e.message:"Could not add employment history.");}finally{setBusy(false);}};
+    useEffect(()=>{if(createMode)void start();},[]);
+     return <>{!showForm&&<PageHeading title={detailsMode?"Employee Details":"Employee Master"} description={detailsMode?"Search for an employee to view or add profile details.":"Find employee records and manage their profile details."} action={detailsMode?undefined:<div className="core-master-actions">{session.user?.permissionCodes?.includes("hrms.employees.create")&&<Link className="secondary-button" href="/upload"><Upload size={14}/>Import employees</Link>}<button className="primary-button" onClick={()=>void start()}><CirclePlus size={16}/>Add employee</button></div>}/>}
+    {!detailsMode&&!showForm&&<div className="hr-directory-note"><UsersRound size={17}/><p>Government identifiers are encrypted and never shown in the directory. Compensation and bank details remain in separate payroll workflows.</p></div>}
+    {!detailsMode&&summary&&!showForm&&<div className="hr-stat-grid"><div className="hr-stat-card"><span>Employees{summary.employee_limit!==null?` · limit ${summary.employee_limit}`:""}</span><strong>{summary.employees}{summary.employee_limit!==null?` / ${summary.employee_limit}`:""}</strong></div><div className="hr-stat-card"><span>Active employees</span><strong>{summary.active_employees}</strong></div><div className="hr-stat-card"><span>Departments</span><strong>{summary.departments}</strong></div></div>}
+  {notice&&<p className="success-banner" role="status">{notice}</p>}{error&&<p className="error-banner" role="alert">{error}</p>}
+    {detailsMode&&!showForm&&<section className="panel employee-lookup-panel" aria-labelledby="employee-lookup-heading">
+      <div><h2 id="employee-lookup-heading">Find an employee</h2><p>Search by name, employee code, or work email.</p></div>
+      <div className="employee-lookup-field">
+        <label htmlFor="employee-lookup">Employee</label>
+        <div className="employee-lookup-input-wrap"><Search size={17}/><input id="employee-lookup" role="combobox" aria-autocomplete="list" aria-expanded={employeeLookupOpen&&!selectedEmployeeId} aria-controls="employee-lookup-options" aria-activedescendant={employeeLookupOpen&&employeeLookupResults[employeeLookupIndex]?`employee-lookup-option-${employeeLookupIndex}`:undefined} autoComplete="off" placeholder="Start typing a name, ID, or email" value={employeeLookup}
+          onFocus={()=>{if(!selectedEmployeeId&&employeeLookup.trim().length>=2)setEmployeeLookupOpen(true);}}
+          onChange={event=>{setEmployeeLookup(event.target.value);setSelectedEmployeeId(null);setProfile(null);setEmployeeLookupResults([]);setEmployeeLookupIndex(0);setEmployeeLookupOpen(true);setEmployeeLookupError("");}}
+          onKeyDown={event=>{if(event.key==="Escape"){setEmployeeLookupOpen(false);return;}if(event.key==="ArrowDown"&&employeeLookupResults.length){event.preventDefault();setEmployeeLookupIndex(index=>Math.min(employeeLookupResults.length-1,index+1));}if(event.key==="ArrowUp"&&employeeLookupResults.length){event.preventDefault();setEmployeeLookupIndex(index=>Math.max(0,index-1));}if(event.key==="Enter"&&employeeLookupOpen&&employeeLookupResults.length){event.preventDefault();chooseEmployee(employeeLookupResults[employeeLookupIndex]??employeeLookupResults[0]!);}}}/>
+        </div>
+        {employeeLookupOpen&&!selectedEmployeeId&&employeeLookup.trim().length>=2&&<div className="employee-lookup-results" id="employee-lookup-options" role="listbox" aria-label="Employee search results">
+          {employeeLookupBusy&&<div className="employee-lookup-message" role="status">Searching employees…</div>}
+          {!employeeLookupBusy&&employeeLookupResults.map((employee,index)=><button type="button" role="option" id={`employee-lookup-option-${index}`} aria-selected={index===employeeLookupIndex} key={employee.id} onClick={()=>chooseEmployee(employee)}>
+            <span><strong>{employee.full_name}</strong><small>{employee.employee_code}{employee.work_email?` · ${employee.work_email}`:""}</small></span><span className="employee-lookup-result-meta">{employee.department_name??"Employee"}</span>
+          </button>)}
+          {!employeeLookupBusy&&!employeeLookupResults.length&&!employeeLookupError&&<div className="employee-lookup-message">No matching employees found.</div>}
+        </div>}
+        {employeeLookupError&&<p className="error-banner" role="alert">{employeeLookupError}</p>}
+      </div>
+      <p className="employee-lookup-note">Select an employee to review their profile, upload documents, add employment history, or use <strong>Add details</strong> to update their profile.</p>
+    </section>}
+   {showForm&&companyLoadError&&<p className="hr-directory-note" role="note">{companyLoadError}</p>}
+      {showForm&&<EmployeeMasterWizard employee={wizardEmployee} submitting={busy} savedGovernmentIds={savedGovernmentIds} initialStep={wizardInitialStep} companies={companies} employeeCategories={employeeCategories}
+      departments={editing?.department_id&&!departments.some(item=>item.id===editing.department_id)?[...departments,{id:editing.department_id,name:`${editing.department_name??"Current department"} · current assignment`,company_id:editing.company_id??null}]:departments}
+      designations={editing?.designation_id&&!designations.some(item=>item.id===editing.designation_id)?[...designations,{id:editing.designation_id,name:`${editing.designation_name??"Current designation"} · current assignment`,level:null,company_id:editing.company_id??null}]:designations}
+      locations={editing?.location_id&&!locations.some(item=>item.id===editing.location_id)?[...locations,{id:editing.location_id,name:`${editing.location_name??"Current location"} · current assignment`,city:null,country_code:"",timezone:"",company_id:editing.company_id??null}]:locations}
+      managers={editing?.manager_id&&!managerCandidates.some(item=>item.id===editing.manager_id)?[...managerCandidates.filter(item=>item.id!==editing.id),{id:editing.manager_id,full_name:`${editing.manager_name??"Current manager"} · current assignment`,employee_code:""}]:managerCandidates.filter(item=>item.id!==editing?.id)}
+        onCancel={cancelWizard} onSubmit={save}/>}
+   {!showForm&&<>
+   {!detailsMode&&<div className="hr-toolbar">
+    <label className="hr-search"><Search size={16}/><input aria-label="Search employees" placeholder="Search name, ID or email" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){setPageNumber(1);void load(1);}}}/></label>
+   <label>Department<select value={department} onChange={e=>{setDepartment(e.target.value);}}><option value="">All departments</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+   <label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{Object.entries(statusNames).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+    <label>Employment type<select value={employmentType} onChange={e=>setEmploymentType(e.target.value)}><option value="">All employment types</option>{Object.entries(employmentNames).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+    <button className="secondary-button" onClick={()=>{setPageNumber(1);void load(1);}}>Apply filters</button>
+   </div>}
+   {profileBusy&&<LoadingState label="Loading employee profile…"/>}
+   {profileError&&<p className="error-banner" role="alert">{profileError}</p>}
+   {profile&&<section className="panel employee-profile-panel">
+       <div className="section-heading"><div><h2>{profile.employee.full_name}</h2><p>{profile.employee.employee_code} · {profile.employee.work_email??"No work email"}</p></div><button className="icon-button" aria-label="Close employee profile" onClick={()=>{setDetailEditor(null);if(preview)URL.revokeObjectURL(preview.url);setPreview(null);setProfile(null);if(detailsMode){setSelectedEmployeeId(null);setEmployeeLookup("");}}}><X size={17}/></button></div>
+       {detailsMode&&<section className="employee-legacy-details" aria-label="Employee detail sections">
+         <div className="employee-legacy-details-heading">
+           <span><ClipboardList size={14}/>Details</span>
+           <div className="employee-legacy-details-actions">
+             <button type="button" className="secondary-button compact-button" onClick={()=>void start(profile.employee)}><Edit3 size={13}/>Add details</button>
+             <button type="button" className="employee-legacy-collapse" aria-label={detailsSectionsExpanded?"Collapse details sections":"Expand details sections"} aria-expanded={detailsSectionsExpanded} aria-controls="employee-detail-section-grid" onClick={()=>setDetailsSectionsExpanded(value=>!value)}><ChevronDown size={15} className={detailsSectionsExpanded?"expanded":""}/></button>
+           </div>
+         </div>
+         {detailsSectionsExpanded&&<div className="employee-legacy-details-grid" id="employee-detail-section-grid">{visibleEmployeeDetailSections.map(({key,label,icon:Icon})=><button type="button" className="employee-legacy-section-card" key={key} onClick={()=>chooseDetailSection(key)}><Icon size={13}/><span>{label}</span></button>)}</div>}
+       </section>}
+       {!detailsMode&&<div className="employee-section-links" aria-label="Employee profile sections">
+        <button className={profileSection==="overview"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="overview"} onClick={()=>setProfileSection("overview")}>Profile &amp; assignments</button>
+        <button className={profileSection==="documents"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="documents"} onClick={()=>setProfileSection("documents")}>Documents</button>
+        <button className={profileSection==="history"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="history"} onClick={()=>setProfileSection("history")}>Employment history</button>
+          <button className="secondary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Modify employee</button>
+       </div>}
+      {profileSection==="overview"&&!detailsMode&&<>
+    <dl className="employee-profile-grid">
+     <div><dt>Employment</dt><dd>{employmentNames[profile.employee.employment_type]}</dd></div><div><dt>Status</dt><dd>{statusNames[profile.employee.status]}</dd></div><div><dt>Job title</dt><dd>{profile.employee.job_title??"Not set"}</dd></div><div><dt>Department</dt><dd>{profile.employee.department_name??"Not assigned"}</dd></div><div><dt>Designation</dt><dd>{profile.employee.designation_name??"Not assigned"}</dd></div><div><dt>Location</dt><dd>{profile.employee.location_name??"Not assigned"}</dd></div><div><dt>Manager</dt><dd>{profile.employee.manager_name??"Not assigned"}</dd></div><div><dt>Hire date</dt><dd>{profile.employee.hire_date??"Not recorded"}</dd></div>
+      <div><dt>Date of birth</dt><dd>{profile.employee.date_of_birth??"Not recorded"}</dd></div>
+      <div><dt>Personal email</dt><dd>{profile.employee.personal_email??"Not recorded"}</dd></div>
+      <div><dt>Nationality</dt><dd>{profile.employee.nationality??"Not recorded"}</dd></div>
+      <div><dt>Confirmation date</dt><dd>{profile.employee.confirmation_date??"Not recorded"}</dd></div>
+      <div><dt>Current address</dt><dd>{[profile.employee.current_address,profile.employee.current_city,profile.employee.current_state,profile.employee.current_postal_code,profile.employee.current_country_code].filter(Boolean).join(", ")||"Not recorded"}</dd></div>
+      <div><dt>Permanent address</dt><dd>{[profile.employee.permanent_address,profile.employee.permanent_city,profile.employee.permanent_state,profile.employee.permanent_postal_code,profile.employee.permanent_country_code].filter(Boolean).join(", ")||"Not recorded"}</dd></div>
+      <div><dt>Emergency contact</dt><dd>{[profile.employee.emergency_contact_name,profile.employee.emergency_contact_phone,profile.employee.emergency_contact_relationship].filter(Boolean).join(" · ")||"Not recorded"}</dd></div>
+      <div><dt>Government identifiers</dt><dd>{profile.employee.government_ids_saved?"Stored securely · values hidden":"Not recorded"}</dd></div>
+    </dl>
+     </>}
+       {profileSection==="documents"&&<section className="employee-documents-section" aria-labelledby="employee-documents-heading">
+        <div className="section-heading"><div><h3 id="employee-documents-heading">Employee documents</h3><p>Private files are visible only to authorized HR users.</p></div><Link className="secondary-button compact-button" href="/masters/document-types">Manage document types</Link></div>
+       <form className="employee-document-upload-form" onSubmit={event=>{event.preventDefault();void uploadDocument();}}>
+          <label><span>Document type <strong aria-hidden="true">*</strong></span><select required value={documentTypeId} disabled={documentTypesBusy||documentBusy||!applicableDocumentTypes.length} onChange={event=>setDocumentTypeId(event.target.value)}><option value="">{documentTypesBusy?"Loading document types…":"Select document type"}</option>{applicableDocumentTypes.map(type=><option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
+          <label><span>Choose file <strong aria-hidden="true">*</strong></span><input ref={documentFileInput} type="file" required accept={documentFileAccept} disabled={documentBusy||!documentTypeId} onChange={event=>setSelectedDocumentFile(event.currentTarget.files?.[0]??null)} /></label>
+          <button type="submit" className="primary-button" disabled={documentBusy||!documentTypeId||!selectedDocumentFile}><Upload size={14}/>{documentBusy?"Uploading…":"Upload document"}</button>
+       </form>
+       {documentTypesError&&<p className="error-banner" role="alert">{documentTypesError}</p>}
+       {!documentTypesBusy&&!documentTypesError&&!applicableDocumentTypes.length&&<p className="muted-copy">No active document types apply to this employee. Add standard types or create a type in Document Types.</p>}
+       {documentError&&<p className="error-banner" role="alert">{documentError}</p>}{documentNotice&&<p className="success-banner" role="status">{documentNotice}</p>}
+       {documents.length===0?<p className="muted-copy">No employee documents have been uploaded.</p>:<ul className="employee-document-list">{documents.map(document=><li key={document.id}><span className="employee-document-icon"><FileText size={17}/></span><span className="employee-document-name"><strong>{document.document_type_name??document.file_name}</strong><small>{document.file_name} · {document.media_type} · {(document.byte_size/1024).toFixed(0)} KB · {new Date(document.created_at).toLocaleDateString()}</small></span><button type="button" className="secondary-button compact-button" disabled={previewBusy===document.id||deletingDocument===document.id} onClick={()=>void showDocument(document)}><Eye size={14}/>{previewBusy===document.id?"Opening…":"Preview"}</button><button type="button" className="secondary-button compact-button" disabled={deletingDocument===document.id} onClick={()=>void deleteDocument(document)}><Trash2 size={14}/>{deletingDocument===document.id?"Deleting…":"Delete"}</button></li>)}</ul>}
+      </section>}
+     {preview&&<div className="employee-document-preview" role="dialog" aria-modal="true" aria-label={`Preview ${preview.document.file_name}`}><div className="employee-document-preview-heading"><strong>{preview.document.file_name}</strong><div><button className="secondary-button compact-button" onClick={()=>downloadBlob(preview.blob,preview.document.file_name)}><Download size={14}/>Download</button><button className="icon-button" aria-label="Close document preview" onClick={()=>{URL.revokeObjectURL(preview.url);setPreview(null);}}><X size={16}/></button></div></div>{preview.document.media_type.startsWith("image/")?<img src={preview.url} alt={`Preview of ${preview.document.file_name}`}/>:<iframe title={`Preview of ${preview.document.file_name}`} sandbox="" src={preview.url}/>}</div>}
+      {profileSection==="history"&&!detailsMode&&<><div className="employee-history-section"><h3>Employment history</h3>
+     {profile.history.length===0?<p className="muted-copy">No employment changes have been recorded.</p>:<ol className="employee-history-list">{profile.history.map(item=>{const after=item.details?.after&&typeof item.details.after==="object"?item.details.after as Record<string,unknown>:null;const detail=typeof item.details?.note==="string"?item.details.note:after?Object.entries(after).map(([key,value])=>`${key.replace(/_/g," ")}: ${String(value??"—")}`).join(" · "):typeof item.details?.employee_code==="string"?`Employee ID ${item.details.employee_code}`:"Record updated";return <li key={item.id}><div><strong>{historyNames[item.change_type]??"Employment update"}</strong><time dateTime={item.effective_date}>{item.effective_date}</time></div><p>{detail}</p>{item.created_by_name&&<small>Recorded by {item.created_by_name}</small>}</li>;})}</ol>}
+    </div>
+    <form className="history-entry-form" onSubmit={event=>void addHistory(event)}>
+     <h3>Add an employment change</h3>
+     <div className="hr-form-grid"><label>Change type<select value={historyForm.change_type} onChange={event=>setHistoryForm({...historyForm,change_type:event.target.value as HistoryForm["change_type"]})}><option value="promotion">Promotion</option><option value="transfer">Transfer</option><option value="status_change">Status change</option><option value="manager_change">Manager change</option><option value="other">Other</option></select></label><label>Effective date<input required type="date" value={historyForm.effective_date} onChange={event=>setHistoryForm({...historyForm,effective_date:event.target.value})}/></label><label className="history-details-field">Details<textarea required maxLength={2000} rows={3} value={historyForm.details} onChange={event=>setHistoryForm({...historyForm,details:event.target.value})}/></label></div>
+     <button className="secondary-button" disabled={busy}>Add history entry</button>
+     </form></>}
+    </section>}
+    {detailEditor&&profile&&<EmployeeDetailSectionEditor section={detailEditor} employee={profile.employee} departments={departments} designations={designations} locations={locations} managers={managerCandidates} onClose={()=>setDetailEditor(null)} onSaved={refreshSelectedProfile}/>}
+    {!detailsMode&&(busy&&!page?<LoadingState/>:!page?<section className="panel"><EmptyState title="Employees are unavailable">Check your connection and try loading the directory again.</EmptyState><button className="secondary-button" onClick={()=>void load()}>Try again</button></section>:page.items.length===0?<section className="panel"><EmptyState title={search||status||department||employmentType?"No matching employees":"Your directory is ready"}>{search||status||department||employmentType?"Adjust the filters or add a new employee.":"Add employee records here. No demo employees are inserted into your workspace."}</EmptyState><button className="primary-button" onClick={()=>void start()}><CirclePlus size={15}/>Add your first employee</button></section>:<>
+      <div className="hr-list-heading"><div><strong>{page.total??page.items.length} employees</strong><span> in this directory</span></div><label className="hr-mobile-sort">Sort by<select aria-label="Sort employees by" value={sortKey} onChange={event=>changeSort(event.target.value as EmployeeSortKey)}><option value="name">Employee</option><option value="department">Department</option><option value="role">Role</option><option value="employment_type">Employment</option><option value="status">Status</option></select></label></div>
+      <div className="employee-table-panel">
+        <div className="table-scroll hr-table-scroll"><table className="hr-table"><thead><tr>{sortHeader("Employee","name")}{sortHeader("Department","department")}{sortHeader("Role","role")}{sortHeader("Employment","employment_type")}{sortHeader("Status","status")}<th><span className="sr-only">Actions</span></th></tr></thead><tbody>{page.items.map(e=><tr key={e.id}><td><strong>{e.full_name}</strong><span>{e.employee_code}{e.work_email?` · ${e.work_email}`:""}</span></td><td>{e.department_name??"—"}</td><td>{e.job_title??"—"}</td><td>{employmentNames[e.employment_type]}</td><td><span className={`hr-status ${e.status}`}>{statusNames[e.status]}</span></td><td><div className="employee-row-actions"><button className="secondary-button compact-button" onClick={()=>void openProfile(e.id)}>Profile</button><button className="secondary-button compact-button" onClick={()=>start(e)}><Edit3 size={14}/>Edit</button></div></td></tr>)}</tbody></table></div>
+        <div className="employee-card-list">{page.items.map(e=><article className="employee-mobile-card" key={e.id}><div className="employee-mobile-heading"><div><strong>{e.full_name}</strong><span>{e.employee_code}</span></div><span className={`hr-status ${e.status}`}>{statusNames[e.status]}</span></div><dl><div><dt>Department</dt><dd>{e.department_name??"Not assigned"}</dd></div><div><dt>Job title</dt><dd>{e.job_title??"Not set"}</dd></div><div><dt>Employment</dt><dd>{employmentNames[e.employment_type]}</dd></div>{e.work_email&&<div><dt>Work email</dt><dd>{e.work_email}</dd></div>}</dl><div className="employee-row-actions"><button className="secondary-button compact-button" onClick={()=>void openProfile(e.id)}>View profile</button><button className="secondary-button compact-button" onClick={()=>start(e)}><Edit3 size={14}/>Edit employee</button></div></article>)}</div>
+        <div className="employee-table-footer">
+          <span>Showing {(pageNumber-1)*pageSize+1}–{Math.min(pageNumber*pageSize,page.total??page.items.length)} of {page.total??page.items.length}</span>
+          <div className="employee-table-footer-actions">
+            <label className="hr-page-size">Rows per page<select aria-label="Rows per page" value={pageSize} onChange={event=>{const nextSize=Number(event.target.value);setPageSize(nextSize);setPageNumber(1);void load(1,{pageSize:nextSize});}}><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option></select></label>
+            <nav className="hr-directory-pagination" aria-label="Employee pages">
+              <button type="button" className="secondary-button compact-button" aria-label="First page" title="First page" disabled={busy||pageNumber<=1} onClick={()=>void load(1)}><ChevronsLeft size={14}/><span className="pagination-button-text">First</span></button>
+              <button type="button" className="secondary-button compact-button" aria-label="Previous page" disabled={busy||pageNumber<=1} onClick={()=>void load(pageNumber-1)}><ChevronLeft size={14}/><span className="pagination-button-text">Previous</span></button>
+              {visiblePageNumbers.map((number,index)=><span className="hr-page-number-group" key={number}>{index>0&&number-visiblePageNumbers[index-1]!>1&&<span className="hr-page-ellipsis" aria-hidden="true">…</span>}<button type="button" className={`hr-page-number${number===pageNumber?" active":""}`} aria-label={`Page ${number}`} aria-current={number===pageNumber?"page":undefined} disabled={busy} onClick={()=>void load(number)}>{number}</button></span>)}
+              <button type="button" className="secondary-button compact-button" aria-label="Next page" disabled={busy||pageNumber>=totalPages} onClick={()=>void load(pageNumber+1)}><span className="pagination-button-text">Next</span><ChevronRight size={14}/></button>
+              <button type="button" className="secondary-button compact-button" aria-label="Last page" title="Last page" disabled={busy||pageNumber>=totalPages} onClick={()=>void load(totalPages)}><span className="pagination-button-text">Last</span><ChevronsRight size={14}/></button>
+            </nav>
+          </div>
+        </div>
+      </div>
+    </>)}
+   </>}
+ </>;
+}
