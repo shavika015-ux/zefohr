@@ -94,6 +94,35 @@ test("ImageKit storage rejects partial configuration before upload", async (cont
   );
 });
 
+test("ImageKit storage does not fall back to another provider when unconfigured", async (context) => {
+  const restore = setImageKitConfig();
+  context.after(restore);
+  delete process.env.IMAGEKIT_PRIVATE_KEY;
+  delete process.env.IMAGEKIT_URL_ENDPOINT;
+
+  const storage = new EmployeeDocumentStorage();
+  await assert.rejects(
+    () => storage.upload("hrms/tenant/document", Buffer.from("contents")),
+    ServiceUnavailableException,
+  );
+});
+
+test("legacy storage references cannot be downloaded or deleted through ImageKit", async (context) => {
+  const restore = setImageKitConfig();
+  context.after(restore);
+
+  const storage = new EmployeeDocumentStorage();
+  const legacyKey = "hrms/tenant/employees/employee/document";
+  await assert.rejects(
+    () => storage.download(legacyKey),
+    /legacy storage reference/,
+  );
+  await assert.rejects(
+    () => storage.remove(legacyKey),
+    /legacy storage reference/,
+  );
+});
+
 test("ImageKit storage deletes an uploaded file if it is not confirmed private", async (context) => {
   const restore = setImageKitConfig();
   context.after(restore);
