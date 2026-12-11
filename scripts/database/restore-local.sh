@@ -22,7 +22,7 @@ for command_name in pg_restore psql node; do
 done
 
 # This script is intended only for a computer-local PostgreSQL instance.
-# Reject remote URLs to prevent accidentally restoring into Replit or another
+# Reject remote URLs to prevent accidentally restoring into  
 # shared/production database.
 target_host="$(
   node -e '

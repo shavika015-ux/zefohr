@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${DATABASE_URL:?Run this script inside the Replit Shell with DATABASE_URL available.}"
+: "${DATABASE_URL:?Run this script inside the  Shell with DATABASE_URL available.}"
 
 if ! command -v pg_dump >/dev/null 2>&1; then
   echo "pg_dump is required. Install PostgreSQL client tools." >&2

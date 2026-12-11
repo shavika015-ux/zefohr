@@ -53,5 +53,5 @@ npm run test:proxy --workspace=@workspace/platform-web
 
 Browser tests require a running development service. They use intercepted
 fixtures in the **test process only**; the application has no mock-data fallback.
-Playwright uses the prewrapped Chromium on Replit and its standard installed
+Playwright uses the prewrapped Chromium on   and its standard installed
 browser elsewhere. Test output goes to the ignored `generated-artifacts/` folder.

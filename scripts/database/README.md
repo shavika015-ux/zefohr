@@ -1,17 +1,17 @@
-# Copy the current Replit database to local PostgreSQL
+# Copy the current  database to local PostgreSQL
 
 These scripts make a **manual, one-time copy** of the development database used
-by the Replit preview. The development `DATABASE_URL` is only reachable inside
-the Replit environment, so create the dump in the Replit Shell, then download
+by the  preview. The development `DATABASE_URL` is only reachable inside
+the  environment, so create the dump in the  Shell, then download
 it and restore it on your computer.
 
 The archive contains all PostgreSQL schemas and rows, including CMS content,
 pages, posts, user accounts, leads, SEO data, and audit history. Treat it as
 private data. Do not commit or publicly share it.
 
-## 1. Export from Replit
+## 1. Export from  
 
-In the Replit Shell, run:
+In the   Shell, run:
 
 ```bash
 bash scripts/database/dump-current-dev.sh
