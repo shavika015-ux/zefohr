@@ -1,6 +1,6 @@
 import {EmployeeAdditionalDetails} from "./employee-additional-details";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { AlignJustify, ArrowDown, ArrowUp, ArrowUpDown, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CirclePlus, ClipboardList, CreditCard, Download, Edit3, Eye, FileText, Filter, GraduationCap, History, Landmark, LayoutGrid, List, MapPin, MoreHorizontal, Search, ShieldCheck, Trash2, Upload, UserCheck, UserRound, UsersRound, WalletCards, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { AlignJustify, ArrowDown, ArrowUp, ArrowUpDown, BriefcaseBusiness, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CirclePlus, ClipboardList, CreditCard, Download, Edit3, Eye, FileText, Filter, GraduationCap, History, Landmark, LayoutGrid, List, MapPin, MoreHorizontal, Search, ShieldCheck, Trash2, Upload, UserCheck, UserRound, UsersRound, WalletCards, X } from "lucide-react";
 import { api, apiResponse, downloadBlob } from "../../../lib/api";
 import { masters, type MasterRecord } from "../../../lib/masters";
 import { EmptyState, LoadingState } from "../../../components/ui";
@@ -23,6 +23,48 @@ type EmployeeProfile={employee:Employee;history:EmployeeHistory[]};
 type EmployeeDocument={id:string;document_type_id:string|null;document_type_name:string|null;file_name:string;media_type:string;byte_size:number;created_at:string};
 type EmployeeDocumentType=MasterRecord&{name:string;allowed_formats:string;max_size_mb:number;applicable_employee_types:string};
 type HistoryForm={change_type:"promotion"|"transfer"|"status_change"|"manager_change"|"other";effective_date:string;details:string};
+type DirectoryOption={value:string;label:string};
+function DirectorySelect({label,value,options,onChange,ariaLabel,className=""}:{label?:string;value:string;options:DirectoryOption[];onChange:(value:string)=>void;ariaLabel:string;className?:string}){
+  const [open,setOpen]=useState(false);
+  const listId=useId();
+  const rootRef=useRef<HTMLDivElement|null>(null);
+  const triggerRef=useRef<HTMLButtonElement|null>(null);
+  const optionRefs=useRef<Array<HTMLButtonElement|null>>([]);
+  const selectedIndex=Math.max(0,options.findIndex(option=>option.value===value));
+  const selected=options.find(option=>option.value===value)??options[0];
+  const close=(restoreFocus=false)=>{setOpen(false);if(restoreFocus)triggerRef.current?.focus();};
+  useEffect(()=>{
+    if(!open)return;
+    const onPointerDown=(event:PointerEvent)=>{if(!rootRef.current?.contains(event.target as Node))close();};
+    const onKeyDown=(event:KeyboardEvent)=>{if(event.key==="Escape"){event.preventDefault();close(true);}};
+    document.addEventListener("pointerdown",onPointerDown);
+    document.addEventListener("keydown",onKeyDown);
+    optionRefs.current[selectedIndex]?.focus();
+    return()=>{document.removeEventListener("pointerdown",onPointerDown);document.removeEventListener("keydown",onKeyDown);};
+  },[open,selectedIndex]);
+  const moveFocus=(from:number,direction:number)=>optionRefs.current[(from+direction+options.length)%options.length]?.focus();
+  const onTriggerKeyDown=(event:ReactKeyboardEvent<HTMLButtonElement>)=>{
+    if(event.key==="ArrowDown"||event.key==="ArrowUp"){event.preventDefault();setOpen(true);}
+    else if(event.key===" "){event.preventDefault();setOpen(current=>!current);}
+  };
+  const onOptionKeyDown=(event:ReactKeyboardEvent<HTMLButtonElement>,index:number)=>{
+    if(event.key==="ArrowDown"){event.preventDefault();moveFocus(index,1);}
+    else if(event.key==="ArrowUp"){event.preventDefault();moveFocus(index,-1);}
+    else if(event.key==="Home"){event.preventDefault();optionRefs.current[0]?.focus();}
+    else if(event.key==="End"){event.preventDefault();optionRefs.current[options.length-1]?.focus();}
+  };
+  return <div ref={rootRef} className={`directory-select ${className}${open?" is-open":""}`} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setOpen(false);}}>
+    {label&&<span className="directory-select-label">{label}</span>}
+    <button ref={triggerRef} type="button" className="directory-select-trigger" aria-label={`${ariaLabel}: ${selected?.label??""}`} aria-haspopup="listbox" aria-controls={listId} aria-expanded={open} onClick={()=>setOpen(current=>!current)} onKeyDown={onTriggerKeyDown}>
+      <span className="directory-select-value">{selected?.label??""}</span><ChevronDown size={13} aria-hidden="true"/>
+    </button>
+    {open&&<div className="directory-select-menu" id={listId} role="listbox" aria-label={ariaLabel}>
+      {options.map((option,index)=><button ref={element=>{optionRefs.current[index]=element;}} type="button" role="option" tabIndex={-1} aria-selected={option.value===value} className={`directory-select-option${option.value===value?" is-selected":""}`} key={option.value||"all"} onKeyDown={event=>onOptionKeyDown(event,index)} onClick={()=>{onChange(option.value);close(true);}}>
+        <span>{option.label}</span>{option.value===value&&<Check size={14} aria-hidden="true"/>}
+      </button>)}
+    </div>}
+  </div>;
+}
 const employmentNames={full_time:"Full time",part_time:"Part time",contractor:"Contractor",intern:"Intern"};
 const statusNames={active:"Active",on_leave:"On leave",terminated:"Terminated"};
 const historyNames:Record<string,string>={employee_created:"Employee record created",employment_status:"Employment status updated",manager_changed:"Reporting manager updated",work_assignment:"Work assignment updated",profile_updated:"Employee profile updated",promotion:"Promotion",transfer:"Transfer",status_change:"Status change",manager_change:"Manager change",other:"Other change"};
@@ -228,7 +270,7 @@ export async function fetchActiveManagers(){
    {!showForm&&<>
     {!detailsMode&&<section className="directory-console" aria-label="Employee directory controls">
      <div className="directory-console-top">
-         <div className="directory-count"><details className="directory-scope-menu"><summary>{status?`${statusNames[status as keyof typeof statusNames]} employees`:"All employees"}<ChevronDown size={13}/></summary><div role="menu" aria-label="Employee group">{[{value:"",label:"All employees"},...Object.entries(statusNames).map(([value,label])=>({value,label:`${label} employees`}))].map(option=><button type="button" role="menuitem" key={option.value||"all"} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");setStatus(option.value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{status:option.value});}}>{option.label}</button>)}</div></details><span>{page?.total??summary?.employees??0} employees</span></div>
+          <div className="directory-count"><DirectorySelect className="directory-scope-menu" ariaLabel="Employee group" value={status} options={[{value:"",label:"All employees"},...Object.entries(statusNames).map(([value,label])=>({value,label:`${label} employees`}))]} onChange={value=>{setStatus(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{status:value});}}/><span>{page?.total??summary?.employees??0} employees</span></div>
        <div className="directory-console-actions">
          {session.user?.permissionCodes?.includes("hrms.employees.create")&&<Link className="secondary-button directory-import" href="/upload"><Upload size={15}/>Import</Link>}
            <button type="button" className="secondary-button directory-export" title="Export current page" aria-label="Export current page" disabled={!page?.items.length} onClick={()=>page&&exportEmployees(page.items,"current-page")}><Download size={15}/>Export</button>
@@ -237,18 +279,18 @@ export async function fetchActiveManagers(){
      </div>
      <div className="directory-toolbar">
        <label className="hr-search directory-search"><Search size={16}/><input aria-label="Search employees" placeholder="Search by name, ID or email" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){setPageNumber(1);setSelectedEmployeeIds([]);void load(1);}}}/></label>
-       <label className="directory-filter directory-department-filter"><span>Department</span><select aria-label="Department filter" value={department} onChange={e=>{const value=e.target.value;setDepartment(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{department:value});}}><option value="">All departments</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><ChevronDown size={13}/></label>
-        <label className="directory-filter directory-location-filter"><span>Location</span><select aria-label="Location filter" value={location} onChange={e=>{const value=e.target.value;setLocationFilter(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{location:value});}}><option value="">All locations</option>{locations.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={13}/></label>
-       <label className="directory-filter directory-status-filter"><span>Status</span><select aria-label="Status filter" value={status} onChange={e=>{const value=e.target.value;setStatus(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{status:value});}}><option value="">All statuses</option>{Object.entries(statusNames).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><ChevronDown size={13}/></label>
+        <DirectorySelect className="directory-filter directory-department-filter" label="Department" ariaLabel="Department filter" value={department} options={[{value:"",label:"All departments"},...departments.map(item=>({value:item.id,label:item.name}))]} onChange={value=>{setDepartment(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{department:value});}}/>
+        <DirectorySelect className="directory-filter directory-location-filter" label="Location" ariaLabel="Location filter" value={location} options={[{value:"",label:"All locations"},...locations.map(item=>({value:item.id,label:item.name}))]} onChange={value=>{setLocationFilter(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{location:value});}}/>
+        <DirectorySelect className="directory-filter directory-status-filter" label="Status" ariaLabel="Status filter" value={status} options={[{value:"",label:"All statuses"},...Object.entries(statusNames).map(([value,label])=>({value,label}))]} onChange={value=>{setStatus(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{status:value});}}/>
         <button type="button" className={`directory-advanced-toggle${advancedFiltersOpen?" is-open":""}`} aria-expanded={advancedFiltersOpen} aria-controls="directory-advanced-filters" aria-label={advancedFiltersOpen?"Hide advanced filters":"Show advanced filters"} onClick={()=>setAdvancedFiltersOpen(value=>!value)}><Filter size={15}/><span className="sr-only">Advanced filters</span></button>
-       <label className="directory-sort"><span>Sort</span><select aria-label="Sort employees" value={sortKey} onChange={event=>changeSort(event.target.value as EmployeeSortKey)}><option value="name">Name A–Z</option><option value="department">Department</option><option value="role">Designation</option><option value="employment_type">Employment</option><option value="status">Status</option></select><ChevronDown size={13}/></label>
+        <DirectorySelect className="directory-sort" label="Sort" ariaLabel="Sort employees" value={sortKey} options={[{value:"name",label:"Name A–Z"},{value:"department",label:"Department"},{value:"role",label:"Designation"},{value:"employment_type",label:"Employment"},{value:"status",label:"Status"}]} onChange={value=>changeSort(value as EmployeeSortKey)}/>
         <div className="directory-view-toggle" role="group" aria-label="Employee display">
           <button type="button" aria-label="List view" title="List view" aria-pressed={directoryView==="list"} className={directoryView==="list"?"selected":""} onClick={()=>setDirectoryView("list")}><List size={16}/></button>
           <button type="button" aria-label="Grid view" title="Grid view" aria-pressed={directoryView==="grid"} className={directoryView==="grid"?"selected":""} onClick={()=>setDirectoryView("grid")}><LayoutGrid size={16}/></button>
           <button type="button" aria-label="Compact view" title="Compact view" aria-pressed={directoryView==="compact"} className={directoryView==="compact"?"selected":""} onClick={()=>setDirectoryView("compact")}><AlignJustify size={16}/></button>
         </div>
      </div>
-      {advancedFiltersOpen&&<div className="directory-advanced-filters" id="directory-advanced-filters"><label className="directory-filter directory-employment-filter"><span>Employment</span><select aria-label="Employment type filter" value={employmentType} onChange={e=>{const value=e.target.value;setEmploymentType(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{employmentType:value});}}><option value="">All types</option>{Object.entries(employmentNames).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><ChevronDown size={13}/></label></div>}
+       {advancedFiltersOpen&&<div className="directory-advanced-filters" id="directory-advanced-filters"><DirectorySelect className="directory-filter directory-employment-filter" label="Employment" ariaLabel="Employment type filter" value={employmentType} options={[{value:"",label:"All types"},...Object.entries(employmentNames).map(([value,label])=>({value,label}))]} onChange={value=>{setEmploymentType(value);setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{employmentType:value});}}/></div>}
       {(department||location||status||employmentType)&&<div className="directory-applied-filters"><span>Filters applied:</span>{department&&<button type="button" onClick={()=>{setDepartment("");setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{department:""});}}>Department: {departments.find(item=>item.id===department)?.name??"Selected"} <X size={12}/></button>}{location&&<button type="button" onClick={()=>{setLocationFilter("");setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{location:""});}}>Location: {locations.find(item=>item.id===location)?.name??"Selected"} <X size={12}/></button>}{status&&<button type="button" onClick={()=>{setStatus("");setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{status:""});}}>Status: {statusNames[status as keyof typeof statusNames]??status} <X size={12}/></button>}{employmentType&&<button type="button" onClick={()=>{setEmploymentType("");setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{employmentType:""});}}>Employment: {employmentNames[employmentType as keyof typeof employmentNames]??employmentType} <X size={12}/></button>}<button className="directory-clear-filters" type="button" onClick={()=>{setDepartment("");setLocationFilter("");setStatus("");setEmploymentType("");setPageNumber(1);setSelectedEmployeeIds([]);void load(1,{department:"",location:"",status:"",employmentType:""});}}>Clear all</button></div>}
    </section>}
    {profileBusy&&<LoadingState label="Loading employee profile…"/>}
