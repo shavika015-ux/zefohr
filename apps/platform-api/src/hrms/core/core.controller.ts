@@ -187,40 +187,6 @@ export class CoreController {
     return this.imports.commit(entity,body,fileName??"",digest,request.user,request.ip);
   }
 
-  @Get("imports/employees/template")
-  @RequirePermission("hrms.employees.create")
-  @AllowDuringReadOnly()
-  async employeeImportTemplate(@Query("format") format:string="csv",@Res() reply:FastifyReply) {
-    if(format!=="csv"&&format!=="xlsx")throw new BadRequestException("Choose CSV or XLSX.");
-    const file=await this.imports.template("employees",format as CoreImportFormat);
-    return reply.type(format==="csv"?"text/csv; charset=utf-8":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-      .header("Content-Disposition",`attachment; filename="${file.name}"`).header("Cache-Control","private, no-store")
-      .header("X-Content-Type-Options","nosniff").send(file.bytes);
-  }
-
-  @Get("imports/employees/fields")
-  @RequirePermission("hrms.employees.create")
-  @AllowDuringReadOnly()
-  employeeImportFields() {
-    return this.imports.metadata("employees");
-  }
-
-  @Post("imports/employees/preview")
-  @RequirePermission("hrms.employees.create")
-  @AllowDuringReadOnly()
-  employeeImportPreview(@Req() request:CoreRequest,@Body() body:unknown) {
-    const fileName=typeof request.headers["x-file-name"]==="string"?request.headers["x-file-name"]:undefined;
-    return this.imports.preview("employees",body,fileName??"");
-  }
-
-  @Post("imports/employees/commit")
-  @RequirePermission("hrms.employees.create")
-  employeeImportCommit(@Req() request:CoreRequest,@Body() body:unknown) {
-    const fileName=typeof request.headers["x-file-name"]==="string"?request.headers["x-file-name"]:undefined;
-    const digest=typeof request.headers["x-import-digest"]==="string"?request.headers["x-import-digest"]:undefined;
-    return this.imports.commit("employees",body,fileName??"",digest,request.user,request.ip);
-  }
-
   @Get("departments/extensions/meta")
   @RequirePermission("hrms.masters.view")
   @AllowDuringReadOnly()

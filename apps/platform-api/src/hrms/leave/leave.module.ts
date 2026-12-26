@@ -9,5 +9,6 @@ import { LeaveWorkflowService } from "./leave-workflow.service.js";
 @Module({
   controllers: [LeaveController, LeavePolicyController, LeaveWorkflowController],
   providers: [LeaveRequestService, LeavePolicyService, LeaveWorkflowService],
+  exports:[LeavePolicyService],
 })
 export class LeaveModule {}

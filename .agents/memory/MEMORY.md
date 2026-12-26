@@ -37,3 +37,4 @@
 - [Company setup location flow](location-setup-flow.md) — Create locations through Work Locations; keep geography selection in the master and compliance settings in setup.
 - [Pay-cycle option rollout](pay-cycle-options.md) — Seed temporary cycle choices in Company Setup masters; keep payroll processing monthly until those settings are configured.
 - [Owner Admin design](owner-admin-design.md) — Follow the supplied PDF layout; show real records only, never its sample figures.
+- [Employee import boundaries](employee-import-boundaries.md) — Import onboarding fields in the workbook; keep employee photos and documents as manual uploads, not ZIP imports.

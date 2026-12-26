@@ -14,5 +14,6 @@ import { AttendancePoliciesService } from "./attendance-policies.service.js";
 @Module({
   controllers: [AttendanceController, WorkScheduleController, AttendanceReviewController, AttendanceProcessingController, AttendancePoliciesController],
   providers: [AttendanceService, AttendanceImportService, WorkScheduleService, AttendanceReviewService, AttendanceProcessingService, AttendancePoliciesService],
+  exports:[WorkScheduleService],
 })
 export class AttendanceModule {}

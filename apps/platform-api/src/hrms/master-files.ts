@@ -6,6 +6,9 @@ import { createHash } from "node:crypto";
 
 export const MAX_MASTER_FILE_BYTES=2*1024*1024;
 export type WorkbookFieldGuide={field:string;label:string;requirement:"Required"|"Optional"|"Conditional";notes:string};
+export type ParsedCellType="blank"|"text"|"number"|"date"|"boolean";
+export type ParsedWorkbookRow={row:number;values:string[];cellTypes:ParsedCellType[]};
+export type ParsedWorkbookSheet={name:string;headers:string[];rows:ParsedWorkbookRow[]};
 const invalidFile=()=>new BadRequestException("Use a CSV or XLSX file up to 2 MB with one header row and at most 500 data rows.");
 export const csvCell=(value:unknown) => {
   let text=value==null?"":String(value);
@@ -109,13 +112,14 @@ export async function parseMultiSheetMasterFile(body:unknown,encodedName?:string
   await checkZip(body);
   const workbook=new ExcelJS.Workbook();
   try{await workbook.xlsx.load(body as never);}catch{throw invalidFile();}
-  if(!workbook.worksheets.length||workbook.worksheets.length>8||
+  if(!workbook.worksheets.length||workbook.worksheets.length>16||
     new Set(workbook.worksheets.map(sheet=>sheet.name)).size!==workbook.worksheets.length)throw invalidFile();
   const sheets=workbook.worksheets.map(sheet=>{
     if(sheet.rowCount<1||sheet.rowCount>501||sheet.columnCount>40)throw invalidFile();
-    const rows:string[][]=[];
+    const rows:ParsedWorkbookRow[]=[];
     for(let index=1;index<=sheet.rowCount;index++){
       const cells:string[]=[];
+      const cellTypes:ParsedCellType[]=[];
       for(let col=1;col<=sheet.columnCount;col++){
         const cell=sheet.getRow(index).getCell(col);
         if(cell.type===ExcelJS.ValueType.Formula||cell.type===ExcelJS.ValueType.Hyperlink||cell.type===ExcelJS.ValueType.Error)
@@ -123,21 +127,71 @@ export async function parseMultiSheetMasterFile(body:unknown,encodedName?:string
         const value=cell.value;
         const numberFormat=cell.numFmt??"";
         const isTimeOnly=/h{1,2}/i.test(numberFormat)&&!/(?:d{1,2}|y{2,4})/i.test(numberFormat);
+        const cellType:ParsedCellType=value==null?"blank":value instanceof Date?"date":
+          typeof value==="number"?"number":typeof value==="boolean"?"boolean":"text";
         const text=value instanceof Date
           ? isTimeOnly ? value.toISOString().slice(11,16) : value.toISOString().slice(0,10)
           : value==null ? ""
           : typeof value==="object" ? (()=>{throw invalidFile();})() : String(value);
         if(text.length>2000)throw invalidFile();
         cells.push(text.trim());
+        cellTypes.push(cellType);
       }
-      rows.push(cells);
+      rows.push({row:index,values:cells,cellTypes});
     }
-    if(sheet.name==="Read Me")return {name:sheet.name,headers:[],rows:[]};
-    const headers=rows.shift()!.map((value,index)=>index===0?value.replace(/^\uFEFF/,""):value);
+    if(sheet.name==="Read Me"||sheet.name==="Field guide")return {name:sheet.name,headers:[],rows:[]};
+    const headerRow=rows.shift()!;
+    const headers=headerRow.values.map((value,index)=>index===0?value.replace(/^\uFEFF/,""):value);
     if(!headers.length||headers.some(value=>!value)||new Set(headers).size!==headers.length)throw invalidFile();
-    return {name:sheet.name,headers,rows:rows.map((values,index)=>({row:index+2,values})).filter(row=>row.values.some(Boolean))};
+    return {name:sheet.name,headers,rows:rows.filter(row=>row.values.some(Boolean))};
   });
   return {sheets,digest:createHash("sha256").update(body).digest("hex")};
+}
+
+export type MultiSheetWorkbookDefinition={
+  name:string;
+  headers:string[];
+  fieldGuide?:WorkbookFieldGuide[];
+  rows?:unknown[][];
+};
+export async function multiSheetWorkbook(sheets:MultiSheetWorkbookDefinition[],intro:string[]){
+  if(!sheets.length||sheets.length>14||new Set(sheets.map(sheet=>sheet.name)).size!==sheets.length||
+    sheets.some(sheet=>!sheet.name||sheet.name==="Read Me"||sheet.name==="Field guide"||!sheet.headers.length))
+    throw new BadRequestException("The employee import workbook could not be prepared.");
+  const book=new ExcelJS.Workbook();
+  const readme=book.addWorksheet("Read Me");
+  intro.forEach((line,index)=>readme.addRow([index===0?"Employee import":`Instruction ${index}`,line]));
+  readme.getRow(1).font={bold:true};
+  readme.columns=[{width:28},{width:110}];
+  readme.views=[{state:"frozen",ySplit:1}];
+  const guide=book.addWorksheet("Field guide");
+  guide.addRow(["Sheet","Column","Field","Requirement","Details"]);
+  for(const item of sheets){
+    const sheet=book.addWorksheet(item.name);
+    sheet.addRow(item.headers);
+    for(const row of item.rows??[]){
+      sheet.addRow(row.map(value=>typeof value==="string"&&/^[\s\u0000-\u001f]*[=+\-@]/.test(value)?`'${value}`:value));
+    }
+    sheet.columns=item.headers.map(()=>({width:22,style:{numFmt:"@"}}));
+    sheet.getRow(1).font={bold:true};
+    sheet.views=[{state:"frozen",ySplit:1}];
+    sheet.autoFilter={from:"A1",to:`${columnName(item.headers.length)}1`};
+    item.fieldGuide?.forEach((field,index)=>guide.addRow([
+      item.name,index+1,field.field,field.requirement,field.notes,
+    ]));
+  }
+  guide.getRow(1).font={bold:true};
+  guide.columns=[{width:24},{width:12},{width:36},{width:18},{width:100}];
+  guide.views=[{state:"frozen",ySplit:1}];
+  guide.autoFilter={from:"A1",to:`E${Math.max(1,guide.rowCount)}`};
+  guide.eachRow((row,rowNumber)=>{if(rowNumber>1)row.alignment={vertical:"top",wrapText:true};});
+  return Buffer.from(await book.xlsx.writeBuffer());
+}
+
+function columnName(index:number){
+  let value=index;let name="";
+  while(value>0){const remainder=(value-1)%26;name=String.fromCharCode(65+remainder)+name;value=Math.floor((value-1)/26);}
+  return name;
 }
 export async function masterWorkbook(headers:string[],rows:unknown[][],format:"csv"|"xlsx",fieldGuide?:WorkbookFieldGuide[]){
   if(format==="csv")return Buffer.from(csvText([headers,...rows]),"utf8");

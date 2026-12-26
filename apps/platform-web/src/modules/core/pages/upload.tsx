@@ -1,5 +1,5 @@
-import { CoreImportPage } from "./core-import.js";
+import { EmployeeImportPage } from "./employee-import";
 
 export function UploadPage() {
-  return <CoreImportPage kind="employees" />;
+  return <EmployeeImportPage />;
 }

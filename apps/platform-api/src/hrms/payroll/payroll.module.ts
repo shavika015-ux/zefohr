@@ -15,5 +15,6 @@ import { TaxDeclarationsService } from "./tax-declarations.service.js";
   imports: [CoreModule],
   controllers: [PayrollController,PayrollSetupController,PayrollConfigurationController],
   providers: [PayrollService,PayrollSetupService,PayrollConfigurationService,SalaryStructuresService,StatutoryContributionsService,ReferenceMastersService,TaxDeclarationsService],
+  exports:[SalaryStructuresService],
 })
 export class PayrollModule {}

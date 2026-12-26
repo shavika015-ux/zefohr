@@ -21,6 +21,6 @@ import { AdminDashboardService } from "./admin-dashboard.service.js";
   imports:[MastersModule],
   controllers:[CoreController,NotificationsController],
   providers:[CoreService,EmployeeDocumentStorage,DepartmentExtensionsService,DesignationExtensionsService,LocationExtensionsService,ReportingRelationshipsService,EmployeeDetailSectionsService,EmployeeLoginProvisioningService,SeatService,NotificationsService,CoreImportsService,CompanySetupImportService,AdminDashboardService],
-  exports:[EmployeeDocumentStorage],
+  exports:[CoreService,EmployeeDetailSectionsService,EmployeeDocumentStorage],
 })
 export class CoreModule {}

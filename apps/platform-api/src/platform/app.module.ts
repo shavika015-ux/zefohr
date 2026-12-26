@@ -8,6 +8,7 @@ import { CheckoutModule } from "../payments/checkout.module.js";
 import { AuthModule } from "../auth/auth.module.js";
 import { PortalModule } from "../portal/portal.module.js";
 import { CoreModule } from "../hrms/core/core.module.js";
+import { EmployeeImportsModule } from "../hrms/core/employee-imports.module.js";
 import { AttendanceModule } from "../hrms/attendance/attendance.module.js";
 import { LeaveModule } from "../hrms/leave/leave.module.js";
 import { PayrollModule } from "../hrms/payroll/payroll.module.js";
@@ -30,6 +31,7 @@ import { OwnerAdminTelemetryService } from "./owner-admin-telemetry.service.js";
     AuthModule,
     PortalModule,
     CoreModule,
+    EmployeeImportsModule,
     AttendanceModule,
     LeaveModule,
     PayrollModule,
