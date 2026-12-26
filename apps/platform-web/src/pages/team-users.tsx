@@ -636,11 +636,11 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
               <thead><tr><th>Role</th><th>Users</th><th>Employees</th><th>Attendance</th><th>Payroll</th><th>Approve &amp; pay</th></tr></thead>
               <tbody>{roleCatalog.roles.map(role => <tr key={role.code}>
                 <td><strong>{role.name}</strong><small>{role.description}</small></td>
-                <td>{roleUserCounts[role.code] ?? "—"}</td>
-                <td className="uar-check">{roleHasModule(role, "hrms_core") ? "✓" : "—"}</td>
-                <td className="uar-check">{roleHasModule(role, "attendance") ? "✓" : "—"}</td>
-                <td className="uar-check">{roleHasModule(role, "payroll") ? "✓" : "—"}</td>
-                <td className="uar-check">{role.permissions.some(c => c.includes("approve")) ? "✓" : "—"}</td>
+                <td>{roleUserCounts[role.code] ?? <span className="uar-dash">—</span>}</td>
+                <td className="uar-check">{roleHasModule(role, "hrms_core") ? "✓" : <span className="uar-dash">—</span>}</td>
+                <td className="uar-check">{roleHasModule(role, "attendance") ? (role.code === "manager" ? "Team" : "✓") : <span className="uar-dash">—</span>}</td>
+                <td className="uar-check">{roleHasModule(role, "payroll") ? (role.code === "employee" ? "Self" : "✓") : <span className="uar-dash">—</span>}</td>
+                <td className="uar-check">{role.permissions.some(c => c.includes("approve")) ? "✓" : <span className="uar-dash">—</span>}</td>
               </tr>)}</tbody>
             </table>
           </div>}
