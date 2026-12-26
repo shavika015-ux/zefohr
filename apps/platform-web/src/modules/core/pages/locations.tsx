@@ -7,6 +7,7 @@ import { PageHeading } from "../../../components/workspace-layout";
 import { Link, useLocation, useSearch } from "wouter";
 import { useSession } from "../../../lib/session";
 import { AccountDialog, DialogActions, ListHead, notifySetupChanged, wantsAnother } from "../components/account-list";
+import "../components/admin-dashboard.css";
 import "./locations.css";
 
 type SourceReference = { label: string; url: string };
@@ -186,6 +187,7 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
       setMeta({ready:false,validation_date:"",can_seed:false});
       setError(errorText(problem,"Could not check location extension status."));
     });
+    if(new URLSearchParams(routeSearch).get("add")==="1")void start();
   },[]);
 
   const start=async(item?:Location)=>{
@@ -340,6 +342,14 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
   </div>;
 
   if(setupReturn&&showForm)return <div className="locations-page setup-location-page">
+    <nav className="adm-subnav locations-subnav" aria-label="Admin pages">
+      <Link href="/">Admin dashboard</Link>
+      <Link href="/team">Users and roles</Link>
+      <Link href="/company-setup">Company setup</Link>
+      <Link href="/locations?setupReturn=locations&create=1" aria-current="page">Locations</Link>
+      <Link href="/masters/approval-workflows">Workflows</Link>
+      <Link href="/settings/more">Settings</Link>
+    </nav>
     <nav className="setup-location-breadcrumb" aria-label="Breadcrumb">
       <Link href="/company-setup?step=3">← Locations and registrations</Link>
     </nav>
@@ -348,7 +358,7 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
       <p>Choose country, state and city, and the state rules fill in. Registration numbers are added on Locations and registrations.</p>
     </header>
     {error&&<p className="error-banner" role="alert">{error}</p>}
-    {setupReturn&&!setupCompanyId&&<p className="error-banner" role="alert">No company is linked to this setup. Return to Company setup and try again.</p>}
+    {setupReturn&&!setupCompanyId&&!form.company_id&&companies.length===0&&<p className="error-banner" role="alert">No company is linked to this setup. Return to Company setup and try again.</p>}
     {referenceError&&<p className="error-banner" role="alert">{referenceError} Configure these values in <a href="/platform/masters/reference-data">Reference masters</a>.</p>}
     {notice&&<p className="success-banner" role="status">{notice}</p>}
     {referencesBusy&&<div className="setup-location-loading" role="status"><i/><i/><i/>Loading location masters…</div>}
@@ -357,14 +367,18 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
         <section className="setup-location-card">
           <header className="setup-location-card-head"><span>1</span><div><h2>Location</h2><p>Name it, then choose country, state and city in that order.</p></div></header>
           <div className="setup-location-fields">
-            <label>Location name <b>*</b><input required maxLength={120} autoFocus value={form.name} onChange={event=>setForm({...form,name:event.target.value})}/></label>
-            <label>Code{meta?.ready&&<b> *</b>}<input list="setup-location-code-options" required={Boolean(meta?.ready)} value={form.code} disabled={referencesBusy||!meta?.ready||!availableLocationCodes.length} onChange={event=>setForm({...form,code:event.target.value})}/>
+            <label><span>Company <b>*</b></span><select required value={form.company_id} onChange={event=>setForm({...form,company_id:event.target.value})}>
+              <option value="">Select company</option>
+              {companies.map(company=><option key={company.id} value={company.id}>{company.name||company.legal_name||company.trade_name||company.code}</option>)}
+            </select></label>
+            <label><span>Location name <b>*</b></span><input required maxLength={120} autoFocus value={form.name} onChange={event=>setForm({...form,name:event.target.value})}/></label>
+            <label><span>Code{meta?.ready&&<b> *</b>}</span><input list="setup-location-code-options" required={Boolean(meta?.ready)} value={form.code} disabled={referencesBusy||!meta?.ready||!availableLocationCodes.length} onChange={event=>setForm({...form,code:event.target.value})}/>
               <datalist id="setup-location-code-options">{availableLocationCodes.map(value=><option key={value.id} value={value.code}/>)}</datalist>
               <small>{form.code?"Auto-generated, you can change it.":referencesBusy?"Loading available codes…":"No unused codes are available in the Location codes master."}</small></label>
-            <label>Type <b>*</b><select required value={form.is_head_office?"head":"branch"} onChange={event=>setForm({...form,is_head_office:event.target.value==="head"})}>
+            <label><span>Type <b>*</b></span><select required value={form.is_head_office?"head":"branch"} onChange={event=>setForm({...form,is_head_office:event.target.value==="head"})}>
               <option value="branch">Branch office</option><option value="head">Head office</option>
             </select></label>
-            <label>Country <b>*</b><select required value={form.country_code} disabled={referencesBusy} onChange={event=>{
+            <label><span>Country <b>*</b></span><select required value={form.country_code} disabled={referencesBusy} onChange={event=>{
               const value=event.target.value;setForm({...form,country_code:value,state:"",city:"",minimum_wage_zone:""});
               const selectedCountry=countries.find(option=>option.code===value);setStates([]);setCities([]);setMinimumWageZones([]);
               if(selectedCountry)void loadStatesCombined(selectedCountry).then(setStates).catch(problem=>setReferenceError(errorText(problem,"Could not load states.")));
@@ -373,7 +387,7 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
               {form.country_code&&!countries.some(value=>value.code===form.country_code)&&<option value={form.country_code}>{form.country_code}</option>}
               {countries.map(value=><option key={value.id} value={value.code}>{value.name}</option>)}
             </select><small>Step 1 · sets the list of states</small></label>
-            <label>State <b>*</b><select required value={form.state} disabled={!form.country_code||referencesBusy} onChange={event=>{
+            <label><span>State <b>*</b></span><select required value={form.state} disabled={!form.country_code||referencesBusy} onChange={event=>{
               const value=event.target.value;setForm({...form,state:value,city:"",minimum_wage_zone:""});
               const selectedState=states.find(option=>option.name===value);setCities([]);setMinimumWageZones([]);
               if(selectedState)void loadCitiesCombined(form.country_code,selectedState).then(setCities).catch(problem=>setReferenceError(errorText(problem,"Could not load cities.")));
@@ -383,23 +397,23 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
               {form.state&&!states.some(value=>value.name===form.state)&&<option value={form.state}>{form.state} · current value</option>}
               {states.map(value=><option key={value.id} value={value.name}>{value.name}</option>)}
             </select><small>Step 2 · sets PT, LWF and minimum wages</small></label>
-            {meta?.minimum_wage_zone_ready&&<label>Minimum wage zone<select value={form.minimum_wage_zone} disabled={!form.state||referencesBusy} onChange={event=>setForm({...form,minimum_wage_zone:event.target.value})}>
-              <option value="">Not assigned</option>
-              {form.minimum_wage_zone&&!minimumWageZones.some(value=>value.name===form.minimum_wage_zone)&&<option value={form.minimum_wage_zone}>{form.minimum_wage_zone} · current value</option>}
-              {minimumWageZones.map(value=><option key={value.id} value={value.name}>{value.name}</option>)}
-            </select></label>}
-            <label>City <b>*</b><select required value={form.city} disabled={!form.state||referencesBusy} onChange={event=>setForm({...form,city:event.target.value})}>
+            <label><span>City <b>*</b></span><select required value={form.city} disabled={!form.state||referencesBusy} onChange={event=>setForm({...form,city:event.target.value})}>
               <option value="">Choose a city</option>
               {form.city&&!cities.some(value=>value.name===form.city)&&<option value={form.city}>{form.city} · current value</option>}
               {cities.map(value=><option key={value.id} value={value.name}>{value.name}</option>)}
             </select><small>Step 3 · cities in the selected state, or add a new one</small></label>
-            <label>Address <b>*</b><input required maxLength={500} value={form.address} onChange={event=>setForm({...form,address:event.target.value})}/></label>
-            <label>Pincode <b>*</b><input required maxLength={20} value={form.postal_code} onChange={event=>setForm({...form,postal_code:event.target.value})}/></label>
+            <label><span>Address <b>*</b></span><input required maxLength={500} value={form.address} onChange={event=>setForm({...form,address:event.target.value})}/></label>
+            <label><span>Pincode <b>*</b></span><input required maxLength={20} value={form.postal_code} onChange={event=>setForm({...form,postal_code:event.target.value})}/></label>
             <label>Time zone<select required value={form.timezone} onChange={event=>setForm({...form,timezone:event.target.value})}>
               <option value="">Choose a time zone</option>
               {!availableTimeZones.includes(form.timezone)&&form.timezone&&<option value={form.timezone}>{form.timezone}</option>}
               {availableTimeZones.map(value=><option key={value} value={value}>{value}</option>)}
             </select></label>
+            {meta?.minimum_wage_zone_ready&&<label>Minimum wage zone<select value={form.minimum_wage_zone} disabled={!form.state||referencesBusy} onChange={event=>setForm({...form,minimum_wage_zone:event.target.value})}>
+              <option value="">Not assigned</option>
+              {form.minimum_wage_zone&&!minimumWageZones.some(value=>value.name===form.minimum_wage_zone)&&<option value={form.minimum_wage_zone}>{form.minimum_wage_zone} · current value</option>}
+              {minimumWageZones.map(value=><option key={value.id} value={value.name}>{value.name}</option>)}
+            </select></label>}
           </div>
         </section>
         <div className="setup-location-actions">
@@ -510,6 +524,14 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
   </>;
 
   return <div className="locations-page">
+    {!embedded && <nav className="adm-subnav locations-subnav" aria-label="Admin pages">
+      <Link href="/">Admin dashboard</Link>
+      <Link href="/team">Users and roles</Link>
+      <Link href="/company-setup">Company setup</Link>
+      <Link href="/locations?setupReturn=locations&create=1" aria-current="page">Locations</Link>
+      <Link href="/masters/approval-workflows">Workflows</Link>
+      <Link href="/settings/more">Settings</Link>
+    </nav>}
     <PageHeading title="Work locations" description="Manage company locations, local tax references, and office details." action={<div className="core-master-actions">{session.user?.permissionCodes?.includes("hrms.masters.import")&&session.user?.permissionCodes?.includes("hrms.masters.create")&&<Link className="secondary-button" href="/imports/locations">Import</Link>}<button className="primary-button" onClick={()=>start()}><CirclePlus size={16}/>Add location</button></div>} />
     {notice&&<p className="success-banner" role="status">{notice}</p>}
     {error&&<p className="error-banner" role="alert">{error}</p>}

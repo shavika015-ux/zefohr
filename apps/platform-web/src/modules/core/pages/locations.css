@@ -1,3 +1,4 @@
+.locations-page .locations-subnav { margin: -39px -44px 0; padding-left: 19px; }
 .locations-page {
   --loc-ink: #0f1b3d;
   --loc-muted: #55627a;
@@ -425,6 +426,7 @@
   background: #f2f5fa;
   color: #173b5e;
 }
+.setup-location-page > .locations-subnav { margin: -20px calc(-1 * clamp(18px, 3vw, 34px)) 14px; padding-left: 19px; }
 
 .setup-location-breadcrumb {
   margin-bottom: 6px;

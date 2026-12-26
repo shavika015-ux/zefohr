@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { ArrowRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { LoadingState } from "../../components/ui";
 import { COMPANY_UPDATED_EVENT } from "../../components/setup-progress";
 import { rememberSetupStep } from "../../components/setup-return";
@@ -12,6 +12,7 @@ import { BonusGratuityStep, EsiStep, MinimumWagesStep, PfStep, PtLwfStep } from 
 import { EmployeesStep, PortalStep, YtdStep } from "./steps-golive";
 import { ComponentsStep, PayCycleStep } from "./steps-payroll";
 import { errorText, updateOrCreateCompany, type Data, type Settings, type SetupOption, type StepContext } from "./ui";
+import "../../modules/core/components/admin-dashboard.css";
 import "./company-setup.css";
 
 type Group = "Company" | "Payroll rules" | "Compliance" | "Go live";
@@ -172,6 +173,14 @@ export function CompanySetupFlowPage() {
   </aside>;
 
   return <main className="company-setup">
+    <nav className="adm-subnav" aria-label="Admin pages">
+      <Link href="/">Admin dashboard</Link>
+      <Link href="/team">Users and roles</Link>
+      <Link href="/company-setup" aria-current="page">Company setup</Link>
+      <Link href="/locations?setupReturn=locations&create=1">Locations</Link>
+      <Link href="/masters/approval-workflows">Workflows</Link>
+      <Link href="/settings/more">Settings</Link>
+    </nav>
     <section className="cs-progress-card">
       <div className="cs-progress-row">
         <button type="button" className="cs-title" onClick={() => open(done[0] ? null : 0)}><h1>Company setup</h1></button>

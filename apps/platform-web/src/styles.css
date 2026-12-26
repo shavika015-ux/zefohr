@@ -1125,8 +1125,9 @@ td.uar-check { color:#123f91; font-size:15px; }
 .uar-checkbox input:checked + span::after { color:#fff; }
 .uar-checkbox-disabled span { background:#f4f7fb; border-color:#e0e6ee; cursor:default; }
 .uar-checkbox-disabled span::after { display:none; }
-.uar-audit-search { display:flex; align-items:center; gap:8px; min-width:180px; height:36px; padding:0 12px; border:1px solid #d4e1e8; border-radius:10px; background:#fff; color:#7a8599; }
-.uar-audit-search input { border:none; outline:none; background:transparent; font:inherit; font-size:12px; color:#0f1b3d; width:100%; }
+.uar-audit-search { display:flex; align-items:center; gap:8px; width:240px; height:36px; padding:0 14px; border:1px solid #d4e1e8; border-radius:10px; background:#fff; color:#7a8599; flex-shrink:0; }
+.uar-audit-search svg { flex-shrink:0; color:#7a8599; }
+.uar-audit-search input { border:none; outline:none; background:transparent; font:inherit; font-size:13px; color:#0f1b3d; width:100%; min-width:0; }
 .uar-audit-search input::placeholder { color:#a0aec0; }
 .uar-audit-table { width:100%; border-collapse:collapse; }
 .uar-audit-table th { padding:10px 20px; background:#f8f9fb; color:#7a8599; font-size:11px; font-weight:600; text-align:left; border-top:1px solid #eef1f6; border-bottom:1px solid #eef1f6; white-space:nowrap; }
