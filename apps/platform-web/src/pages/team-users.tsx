@@ -162,13 +162,18 @@ const roleCodesForMember = (member: TeamMember): RoleCode[] => {
   return builtInRoles.some((role) => role.value === member.role) ? [member.role as RoleCode] : [];
 };
 
-type TeamUsersTab = "members" | "roles" | "role-master" | "audit";
+type TeamUsersTab = "roles" | "permissions" | "audit";
 
-export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUsersTab } = {}) {
+export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsersTab } = {}) {
   const [page, setPage] = useState<Page | null>(null);
   const [roleCatalog, setRoleCatalog] = useState<RoleCatalog | null>(null);
   const [savedRolePermissions, setSavedRolePermissions] = useState<Record<RoleCode, string[]>>({} as Record<RoleCode, string[]>);
   const [activeTab, setActiveTab] = useState<TeamUsersTab>(initialTab);
+  const roleUserCounts = page ? Object.fromEntries(
+    (roleCatalog?.roles ?? []).map(role => [role.code, page.items.filter(m => roleCodesForMember(m).includes(role.code)).length])
+  ) : {};
+  const roleHasModule = (role: ManagedRole, moduleCode: string) =>
+    role.permissions.some(code => roleCatalog?.permissions.some(p => p.code === code && p.moduleCode === moduleCode) ?? false);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<InviteForm>({
     full_name: "",
@@ -579,7 +584,7 @@ export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUse
     <PageHeading
       title="Users and roles"
       description="Invite users and assign the modules and sections they can access."
-      action={activeTab === "members" && <button className="primary-button" onClick={openInvite}><CirclePlus size={16} />Invite a user</button>}
+      action={activeTab === "roles" && <button className="primary-button" onClick={openInvite}><CirclePlus size={16} />Invite a user</button>}
     />
     <div className="warning-banner team-access-note">
       Only the Super Admin can assign roles and module access. The active role controls the menus and permissions for that session; direct module access can further restrict it. User and role administration stay owner-only. Payroll review and locking still require a different person from the preparer.
@@ -588,17 +593,35 @@ export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUse
     {error && <p className="error-banner" role="alert">{error}</p>}
 
     <div className="team-access-tabs" role="tablist" aria-label="Users and roles settings">
-      <button role="tab" aria-selected={activeTab === "members"} className={activeTab === "members" ? "active" : ""}
-        onClick={() => setActiveTab("members")}>Members</button>
       <button role="tab" aria-selected={activeTab === "roles"} className={activeTab === "roles" ? "active" : ""}
-        onClick={() => { setActiveTab("roles"); if (!roleCatalog) void loadRoles(); }}>Permissions</button>
-      <button role="tab" aria-selected={activeTab === "role-master"} className={activeTab === "role-master" ? "active" : ""}
-        onClick={() => { setActiveTab("role-master"); if (!roleCatalog) void loadRoles(); }}>Role Master</button>
+        onClick={() => setActiveTab("roles")}>Roles</button>
+      <button role="tab" aria-selected={activeTab === "permissions"} className={activeTab === "permissions" ? "active" : ""}
+        onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>Permissions</button>
       <button role="tab" aria-selected={activeTab === "audit"} className={activeTab === "audit" ? "active" : ""}
         onClick={() => { setActiveTab("audit"); void loadAudit(1); }}>Access audit</button>
     </div>
 
-    {activeTab === "members" && <>
+    {activeTab === "roles" && <>
+    {roleCatalog && <section className="panel" style={{marginBottom:18}}>
+      <div className="section-heading" style={{marginBottom:14}}>
+        <div><h2>Who can see and do what</h2><p>Each role controls what menus and actions are available.</p></div>
+        <div style={{display:"flex",gap:8}}><button className="secondary-button compact-button" onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}><CirclePlus size={14} />Add role</button><button className="primary-button" onClick={openInvite}><CirclePlus size={14} />Invite a user</button></div>
+      </div>
+      <div className="hr-table-scroll" style={{margin:0}}>
+        <table className="hr-table" style={{minWidth:600}}>
+          <thead><tr><th>Role</th><th>Users</th><th>Employees</th><th>Attendance</th><th>Payroll</th><th>Approve &amp; pay</th></tr></thead>
+          <tbody>{roleCatalog.roles.map(role => <tr key={role.code}>
+            <td><strong>{role.name}</strong><span>{role.description}</span></td>
+            <td>{roleUserCounts[role.code] ?? "—"}</td>
+            <td>{roleHasModule(role, "hrms_core") ? "✓" : "—"}</td>
+            <td>{roleHasModule(role, "attendance") ? "✓" : "—"}</td>
+            <td>{roleHasModule(role, "payroll") ? "✓" : "—"}</td>
+            <td>{role.permissions.some(c => c.includes("approve")) ? "✓" : "—"}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <p className="warning-banner" style={{marginTop:14,marginBottom:0}}>Tip: keep the person who prepares payroll different from the person who approves it. Payroll cannot be released without the second person.</p>
+    </section>}
     {showInvite && <section className="panel hr-form-panel">
       <div className="section-heading">
         <div><h2>Invite a user</h2><p>They’ll receive a one-time link to set their password.</p></div>
@@ -748,11 +771,12 @@ export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUse
       </div>}
     </>}
 
-    {activeTab === "roles" && (loading && !roleCatalog
+    {activeTab === "permissions" && (loading && !roleCatalog
       ? <LoadingState label="Loading role permissions…" />
       : !roleCatalog
         ? <section className="panel"><EmptyState title="Role permissions are unavailable">Apply the platform role migration, then retry.</EmptyState><button className="secondary-button" onClick={() => void loadRoles()}>Try again</button></section>
-        : <div className="role-permission-grid">
+        : <>
+        <div className="role-permission-grid">
           {roleCatalog.roles.filter((role) => !role.is_custom).map((role) => {
             const saved = savedRolePermissions[role.code] ?? [];
             const changed = [...role.permissions].sort().join("|") !== [...saved].sort().join("|");
@@ -793,14 +817,9 @@ export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUse
                 : <p className="team-protected">All Super Admin permissions are fixed to protect the organization owner.</p>}
             </section>;
           })}
-        </div>)}
+        </div>
 
-    {activeTab === "role-master" && (loading && !roleCatalog
-      ? <LoadingState label="Loading role master…" />
-      : !roleCatalog
-        ? <section className="panel"><EmptyState title="Role master is unavailable">Check the connection and try loading the role catalog again.</EmptyState><button className="secondary-button" onClick={() => void loadRoles()}>Try again</button></section>
-        : <>
-          <section className="panel hr-form-panel">
+          <section className="panel hr-form-panel" style={{marginTop: 24}}>
             <div className="section-heading">
               <div>
                 <h2>{editingCustomRole ? "Edit custom role" : "Create a custom role"}</h2>
@@ -855,7 +874,7 @@ export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUse
               </div>
             </form>
           </section>
-          <div className="role-permission-grid">
+          <div className="role-permission-grid" style={{marginTop: 16}}>
             {roleCatalog.roles.filter((role) => role.is_custom).map((role) => (
               <section className="panel role-permission-card" key={role.code}>
                 <div className="section-heading">
