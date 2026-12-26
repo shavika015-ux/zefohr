@@ -7,6 +7,7 @@ import { EmptyState, LoadingState } from "../../../components/ui";
 import { PageHeading } from "../../../components/workspace-layout";
 import { EmployeeMasterWizard, type EmployeeMasterFormData } from "./employee-master-wizard";
 import { EmployeeDetailSectionEditor, type EmployeeDetailSectionKey } from "./employee-detail-section-editor";
+import { EmployeeProfileTabContent, type EmployeeProfileTab } from "./employee-profile-tab-content";
 import { Link, useLocation, useRoute } from "wouter";
 import { useSession } from "../../../lib/session";
 
@@ -178,10 +179,37 @@ export async function fetchActiveManagers(){
     const [profileRoute,profileRouteParams]=useRoute("/employees/:employeeId");
     const profileRouteId=profileRoute?profileRouteParams.employeeId:null;
    const session=useSession();
-   const visibleEmployeeDetailSections=employeeDetailSections.filter(({key})=>
-     (key!=="leave_structure"||session.user?.enabledModules?.includes("leave"))&&
-     (key!=="pay_structure"||session.user?.enabledModules?.includes("payroll")));
-    const [page,setPage]=useState<Page|null>(null);const [pageNumber,setPageNumber]=useState(1);const [pageSize,setPageSize]=useState(10);const [sortKey,setSortKey]=useState<EmployeeSortKey>("name");const [sortDirection,setSortDirection]=useState<"asc"|"desc">("asc");const [departments,setDepartments]=useState<Department[]>([]);const [designations,setDesignations]=useState<Designation[]>([]);const [locations,setLocations]=useState<Location[]>([]);const [managerCandidates,setManagerCandidates]=useState<Employee[]>([]);const [companies,setCompanies]=useState<MasterRecord[]>([]);const [employeeCategories,setEmployeeCategories]=useState<EmployeeCategory[]>([]);const [companyLoadError,setCompanyLoadError]=useState("");const [summary,setSummary]=useState<Summary|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [search,setSearch]=useState("");const [status,setStatus]=useState("");const [department,setDepartment]=useState("");const [location,setLocationFilter]=useState("");const [directoryView,setDirectoryView]=useState<"list"|"grid"|"compact">("list");const [editing,setEditing]=useState<Employee|null>(null);const [showForm,setShowForm]=useState(false);const [savedGovernmentIds,setSavedGovernmentIds]=useState(false);const [notice,setNotice]=useState("");const [profile,setProfile]=useState<EmployeeProfile|null>(null);const [profileBusy,setProfileBusy]=useState(false);const [profileError,setProfileError]=useState("");const [profileSection,setProfileSection]=useState<"overview"|"documents"|"history">("overview");const [historyForm,setHistoryForm]=useState<HistoryForm>({change_type:"other",effective_date:new Date().toISOString().slice(0,10),details:""});
+   const permissionCodes=session.user?.permissionCodes??[];
+   const privilegedRole=["owner","admin","hr_admin"].includes(session.user?.role??"");
+   const managerDataAccess=privilegedRole||permissionCodes.some(code=>["hrms.attendance.record","hrms.attendance.edit","hrms.attendance.manage","hrms.leave.approve","hrms.leave.manage"].includes(code));
+   const canViewProfileFiles=permissionCodes.includes("hrms.documents.view");
+   const canUploadProfileFiles=permissionCodes.includes("hrms.documents.upload");
+   const canDeleteProfileFiles=permissionCodes.includes("hrms.documents.delete");
+   const canEditEmployee=permissionCodes.includes("hrms.employees.edit");
+   const canViewLeaveTab=Boolean(session.user?.enabledModules?.includes("leave")&&permissionCodes.includes("hrms.leave.view")&&managerDataAccess);
+   const canViewAttendanceTabs=Boolean(session.user?.enabledModules?.includes("attendance")&&permissionCodes.includes("hrms.attendance.view")&&managerDataAccess);
+   const canViewRelatedData=permissionCodes.includes("hrms.employee_details.view");
+   const canEditRelatedData=privilegedRole||permissionCodes.includes("hrms.employee_details.edit");
+   const leaveModuleEnabled=Boolean(session.user?.enabledModules?.includes("leave"));
+   const payrollModuleEnabled=Boolean(session.user?.enabledModules?.includes("payroll"));
+   const visibleEmployeeDetailSections=useMemo(()=>employeeDetailSections.filter(({key})=>
+     (key!=="leave_structure"||leaveModuleEnabled)&&
+     (key!=="pay_structure"||payrollModuleEnabled)),[leaveModuleEnabled,payrollModuleEnabled]);
+    const allProfileTabs:Array<{id:EmployeeProfileTab;label:string;visible:boolean}>= [
+     {id:"profile",label:"Profile",visible:true},
+     {id:"career_history",label:"Career History",visible:true},
+     {id:"department",label:"Department",visible:true},
+     {id:"peers",label:"Peers",visible:permissionCodes.includes("hrms.employees.view")},
+     {id:"leave",label:"Leave",visible:canViewLeaveTab},
+     {id:"attendance",label:"Attendance",visible:canViewAttendanceTabs},
+     {id:"time_logs",label:"Time Logs",visible:canViewAttendanceTabs},
+     {id:"timesheets",label:"Timesheets",visible:canViewAttendanceTabs},
+     {id:"jobs",label:"Jobs",visible:true},
+     {id:"files",label:"Files",visible:canViewProfileFiles},
+     {id:"related_data",label:"Related Data",visible:canViewRelatedData},
+    ];
+    const profileTabs=allProfileTabs.filter(tab=>tab.visible);
+    const [page,setPage]=useState<Page|null>(null);const [pageNumber,setPageNumber]=useState(1);const [pageSize,setPageSize]=useState(10);const [sortKey,setSortKey]=useState<EmployeeSortKey>("name");const [sortDirection,setSortDirection]=useState<"asc"|"desc">("asc");const [departments,setDepartments]=useState<Department[]>([]);const [designations,setDesignations]=useState<Designation[]>([]);const [locations,setLocations]=useState<Location[]>([]);const [managerCandidates,setManagerCandidates]=useState<Employee[]>([]);const [companies,setCompanies]=useState<MasterRecord[]>([]);const [employeeCategories,setEmployeeCategories]=useState<EmployeeCategory[]>([]);const [companyLoadError,setCompanyLoadError]=useState("");const [summary,setSummary]=useState<Summary|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [search,setSearch]=useState("");const [status,setStatus]=useState("");const [department,setDepartment]=useState("");const [location,setLocationFilter]=useState("");const [directoryView,setDirectoryView]=useState<"list"|"grid"|"compact">("list");const [editing,setEditing]=useState<Employee|null>(null);const [showForm,setShowForm]=useState(false);const [savedGovernmentIds,setSavedGovernmentIds]=useState(false);const [notice,setNotice]=useState("");const [profile,setProfile]=useState<EmployeeProfile|null>(null);const [profileBusy,setProfileBusy]=useState(false);const [profileError,setProfileError]=useState("");const [profileSection,setProfileSection]=useState<EmployeeProfileTab>("profile");const [historyForm,setHistoryForm]=useState<HistoryForm>({change_type:"other",effective_date:new Date().toISOString().slice(0,10),details:""});
    const [employeeLookup,setEmployeeLookup]=useState("");const [employeeLookupResults,setEmployeeLookupResults]=useState<Employee[]>([]);const [employeeLookupBusy,setEmployeeLookupBusy]=useState(false);const [employeeLookupError,setEmployeeLookupError]=useState("");const [employeeLookupOpen,setEmployeeLookupOpen]=useState(false);const [employeeLookupIndex,setEmployeeLookupIndex]=useState(0);const [selectedEmployeeId,setSelectedEmployeeId]=useState<string|null>(null);
    const [detailsSectionsExpanded,setDetailsSectionsExpanded]=useState(true);
    const [detailEditor,setDetailEditor]=useState<EmployeeDetailSectionKey|null>(null);const [wizardInitialStep,setWizardInitialStep]=useState(0);
@@ -261,19 +289,19 @@ export async function fetchActiveManagers(){
             ?`Employee added. Login created for ${result.login.email} and is pending. No setup email was sent; a Super Admin can send it later.`
             :"Employee added.");
           managerCandidatesRequest.current=null;await load(1);
-           if((detailsMode||profileRoute)&&savedEmployeeId){const [profileResult,files]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${savedEmployeeId}`),api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${savedEmployeeId}/documents`)]);setProfile(profileResult);setDocuments(files.items);}
+           if((detailsMode||profileRoute)&&savedEmployeeId){const [profileResult,files]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${savedEmployeeId}`),canViewProfileFiles?api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${savedEmployeeId}/documents`):Promise.resolve({items:[] as EmployeeDocument[]})]);setProfile(profileResult);setDocuments(files.items);}
         }catch(e){throw new Error(e instanceof Error?e.message:"Could not save employee.");}
         finally{setBusy(false);}
       };
-      const openProfile=async(id:string)=>{setProfileBusy(true);setProfileError("");setDocumentError("");setDocumentNotice("");setDocuments([]);setDocumentTypeId("");setSelectedDocumentFile(null);if(documentFileInput.current)documentFileInput.current.value="";setPreview(current=>{if(current)URL.revokeObjectURL(current.url);return null;});setProfile(null);setProfileSection("overview");try{const [result,files]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${id}`),api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${id}/documents`)]);setProfile(result);setDocuments(files.items);setHistoryForm({change_type:"other",effective_date:new Date().toISOString().slice(0,10),details:""});}catch(e){setProfileError(e instanceof Error?e.message:"Could not load employee profile.");}finally{setProfileBusy(false);}};
+     const openProfile=async(id:string)=>{setProfileBusy(true);setProfileError("");setDocumentError("");setDocumentNotice("");setDocuments([]);setDocumentTypeId("");setSelectedDocumentFile(null);if(documentFileInput.current)documentFileInput.current.value="";setPreview(current=>{if(current)URL.revokeObjectURL(current.url);return null;});setProfile(null);setProfileSection("profile");try{const [result,files]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${id}`),canViewProfileFiles?api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${id}/documents`):Promise.resolve({items:[] as EmployeeDocument[]})]);setProfile(result);setDocuments(files.items);setHistoryForm({change_type:"other",effective_date:new Date().toISOString().slice(0,10),details:""});}catch(e){setProfileError(e instanceof Error?e.message:"Could not load employee profile.");}finally{setProfileBusy(false);}};
       const goToProfile=(id:string)=>setLocation(`/employees/${encodeURIComponent(id)}`);
       useEffect(()=>{if(profileRouteId)void openProfile(profileRouteId);},[profileRouteId]);
-     const chooseDetailSection=(section:EmployeeDetailSectionKey)=>{setNotice("");setProfileError("");if(section==="document"){setProfileSection("documents");setDetailEditor(null);return;}setProfileSection("overview");setDetailEditor(section);};
-     const refreshSelectedProfile=async()=>{if(!profile)return;const id=profile.employee.id;managerCandidatesRequest.current=null;const [result,files,managers]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${id}`),api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${id}/documents`),fetchActiveManagers()]);setProfile(result);setDocuments(files.items);setManagerCandidates(managers);};
+     const chooseDetailSection=(section:EmployeeDetailSectionKey)=>{setNotice("");setProfileError("");if(section==="document"){setProfileSection("files");setDetailEditor(null);return;}setProfileSection(profileRoute?"related_data":"profile");setDetailEditor(section);};
+     const refreshSelectedProfile=async()=>{if(!profile)return;const id=profile.employee.id;managerCandidatesRequest.current=null;const [result,files,managers]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${id}`),canViewProfileFiles?api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${id}/documents`):Promise.resolve({items:[] as EmployeeDocument[]}),fetchActiveManagers()]);setProfile(result);setDocuments(files.items);setManagerCandidates(managers);};
      const chooseEmployee=(employee:Employee)=>{setDetailEditor(null);setSelectedEmployeeId(employee.id);setEmployeeLookup(`${employee.full_name} · ${employee.employee_code}`);setEmployeeLookupOpen(false);setEmployeeLookupError("");void openProfile(employee.id);};
        const cancelWizard=()=>{const employeeId=editing?.id;setShowForm(false);setEditing(null);setSavedGovernmentIds(false);if((detailsMode||profileRoute)&&employeeId)void openProfile(employeeId);};
       useEffect(()=>{
-        if(!profile||profileSection!=="documents")return;
+         if(!profile||profileSection!=="files"||!canViewProfileFiles||!canUploadProfileFiles)return;
         let active=true;
         setDocumentTypesBusy(true);setDocumentTypesError("");
         const query=new URLSearchParams({page:"1",page_size:"100",status:"active",sort:"name",direction:"asc"});
@@ -282,7 +310,7 @@ export async function fetchActiveManagers(){
           .catch(problem=>{if(active){setDocumentTypes([]);setDocumentTypesError(problem instanceof Error?problem.message:"Could not load document types.");}})
           .finally(()=>{if(active)setDocumentTypesBusy(false);});
         return()=>{active=false;};
-      },[profile?.employee.id,profileSection]);
+       },[profile?.employee.id,profileSection,canViewProfileFiles,canUploadProfileFiles]);
       const applicableDocumentTypes=useMemo(()=>documentTypes.filter(type=>{
         const today=new Date().toISOString().slice(0,10);
         if(type.status!=="active"||(type.effective_from&&type.effective_from>today)||(type.effective_to&&type.effective_to<today))return false;
@@ -387,7 +415,7 @@ export async function fetchActiveManagers(){
           <button type="button" className="icon-button employee-profile-back" aria-label="Back to employees" onClick={()=>{setDetailEditor(null);if(preview)URL.revokeObjectURL(preview.url);setPreview(null);setProfile(null);setLocation("/employees");}}><ArrowLeft size={17}/></button>
           <span className="employee-profile-hero-avatar" aria-hidden="true">{profile.employee.full_name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase()}</span>
           <div className="employee-profile-hero-copy"><span className="employee-profile-kicker">Employee wall <i aria-hidden="true"/> {profile.employee.employee_code}</span><h1>{profile.employee.full_name}</h1><p>{profile.employee.job_title??"Role not set"} <span aria-hidden="true">·</span> {profile.employee.department_name??"Department not assigned"} <span aria-hidden="true">·</span> {profile.employee.work_email??"No work email"}</p></div>
-          <div className="employee-profile-hero-actions"><span className={`hr-status ${profile.employee.status}`}>{statusNames[profile.employee.status]}</span><button type="button" className="primary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Edit profile</button></div>
+           <div className="employee-profile-hero-actions"><span className={`hr-status ${profile.employee.status}`}>{statusNames[profile.employee.status]}</span>{canEditEmployee&&<button type="button" className="primary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Edit profile</button>}</div>
           <div className="employee-profile-wall-meta" aria-label="Employment snapshot">
             <span><small>Joined</small><strong>{profileDate(profile.employee.hire_date)}</strong></span>
             <span><small>Designation</small><strong>{profileText(profile.employee.designation_name)}</strong></span>
@@ -399,25 +427,23 @@ export async function fetchActiveManagers(){
          <div className="employee-legacy-details-heading">
            <span><ClipboardList size={14}/>Details</span>
            <div className="employee-legacy-details-actions">
-             <button type="button" className="secondary-button compact-button" onClick={()=>void start(profile.employee)}><Edit3 size={13}/>Add details</button>
+              {canEditEmployee&&<button type="button" className="secondary-button compact-button" onClick={()=>void start(profile.employee)}><Edit3 size={13}/>Add details</button>}
              <button type="button" className="employee-legacy-collapse" aria-label={detailsSectionsExpanded?"Collapse details sections":"Expand details sections"} aria-expanded={detailsSectionsExpanded} aria-controls="employee-detail-section-grid" onClick={()=>setDetailsSectionsExpanded(value=>!value)}><ChevronDown size={15} className={detailsSectionsExpanded?"expanded":""}/></button>
            </div>
          </div>
          {detailsSectionsExpanded&&<div className="employee-legacy-details-grid" id="employee-detail-section-grid">{visibleEmployeeDetailSections.map(({key,label,icon:Icon})=><button type="button" className="employee-legacy-section-card" key={key} onClick={()=>chooseDetailSection(key)}><Icon size={13}/><span>{label}</span></button>)}</div>}
        </section>}
-        {!detailsMode&&<div className="employee-section-links" aria-label="Employee profile sections">
-         <button className={profileSection==="overview"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="overview"} onClick={()=>setProfileSection("overview")}>{profileRoute?"Profile":"Profile &amp; assignments"}</button>
-        <button className={profileSection==="documents"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="documents"} onClick={()=>setProfileSection("documents")}>Documents</button>
-        <button className={profileSection==="history"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="history"} onClick={()=>setProfileSection("history")}>Employment history</button>
-           {!profileRoute&&<button className="secondary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Modify employee</button>}
+         {!detailsMode&&<div className="employee-section-links" role="tablist" aria-label="Employee profile sections">
+          {(profileRoute?profileTabs:profileTabs.filter(tab=>["profile","files","career_history"].includes(tab.id))).map(tab=><button type="button" role="tab" key={tab.id} aria-selected={profileSection===tab.id} className={`secondary-button${profileSection===tab.id?" selected":""}`} onClick={()=>setProfileSection(tab.id)}>{profileRoute?tab.label:tab.id==="files"?"Documents":tab.id==="career_history"?"Employment history":"Profile & assignments"}</button>)}
+            {!profileRoute&&canEditEmployee&&<button className="secondary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Modify employee</button>}
        </div>}
-       {profileSection==="overview"&&profileRoute&&<EmployeeProfileCategories
+        {profileSection==="profile"&&profileRoute&&<EmployeeProfileCategories
          employee={profile.employee}
          companyName={profile.employee.company_id?companies.find(item=>item.id===profile.employee.company_id)?.legal_name??companies.find(item=>item.id===profile.employee.company_id)?.code??"Current company":"Unassigned"}
          employeeCategoryName={profile.employee.employee_category_id?employeeCategories.find(item=>item.id===profile.employee.employee_category_id)?.name??"Current category":"Not assigned"}
        />}
-       {profileSection==="overview"&&!profileRoute&&<EmployeeAdditionalDetails employeeId={profile.employee.id}/>}
-       {profileSection==="overview"&&!detailsMode&&!profileRoute&&<>
+        {profileSection==="profile"&&!profileRoute&&<EmployeeAdditionalDetails employeeId={profile.employee.id}/>}
+        {profileSection==="profile"&&!detailsMode&&!profileRoute&&<>
     <dl className="employee-profile-grid">
      <div><dt>Employment</dt><dd>{employmentNames[profile.employee.employment_type]}</dd></div><div><dt>Status</dt><dd>{statusNames[profile.employee.status]}</dd></div><div><dt>Job title</dt><dd>{profile.employee.job_title??"Not set"}</dd></div><div><dt>Department</dt><dd>{profile.employee.department_name??"Not assigned"}</dd></div><div><dt>Designation</dt><dd>{profile.employee.designation_name??"Not assigned"}</dd></div><div><dt>Location</dt><dd>{profile.employee.location_name??"Not assigned"}</dd></div><div><dt>Manager</dt><dd>{profile.employee.manager_name??"Not assigned"}</dd></div><div><dt>Hire date</dt><dd>{profile.employee.hire_date??"Not recorded"}</dd></div>
       <div><dt>Date of birth</dt><dd>{profile.employee.date_of_birth??"Not recorded"}</dd></div>
@@ -430,27 +456,37 @@ export async function fetchActiveManagers(){
       <div><dt>Government identifiers</dt><dd>{profile.employee.government_ids_saved?"Stored securely · values hidden":"Not recorded"}</dd></div>
     </dl>
      </>}
-       {profileSection==="documents"&&<section className="employee-documents-section" aria-labelledby="employee-documents-heading">
-        <div className="section-heading"><div><h3 id="employee-documents-heading">Employee documents</h3><p>Private files are visible only to authorized HR users.</p></div><Link className="secondary-button compact-button" href="/masters/document-types">Manage document types</Link></div>
-       <form className="employee-document-upload-form" onSubmit={event=>{event.preventDefault();void uploadDocument();}}>
+        {profileSection==="files"&&<section className="employee-documents-section" aria-labelledby="employee-documents-heading">
+         <div className="section-heading"><div><h3 id="employee-documents-heading">Employee files</h3><p>Private files are visible only to authorized HR users.</p></div>{permissionCodes.includes("hrms.masters.view")&&<Link className="secondary-button compact-button" href="/masters/document-types">Manage document types</Link>}</div>
+        {canUploadProfileFiles&&<form className="employee-document-upload-form" onSubmit={event=>{event.preventDefault();void uploadDocument();}}>
           <label><span>Document type <strong aria-hidden="true">*</strong></span><select required value={documentTypeId} disabled={documentTypesBusy||documentBusy||!applicableDocumentTypes.length} onChange={event=>setDocumentTypeId(event.target.value)}><option value="">{documentTypesBusy?"Loading document types…":"Select document type"}</option>{applicableDocumentTypes.map(type=><option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
           <label><span>Choose file <strong aria-hidden="true">*</strong></span><input ref={documentFileInput} type="file" required accept={documentFileAccept} disabled={documentBusy||!documentTypeId} onChange={event=>setSelectedDocumentFile(event.currentTarget.files?.[0]??null)} /></label>
           <button type="submit" className="primary-button" disabled={documentBusy||!documentTypeId||!selectedDocumentFile}><Upload size={14}/>{documentBusy?"Uploading…":"Upload document"}</button>
        </form>
+        }
        {documentTypesError&&<p className="error-banner" role="alert">{documentTypesError}</p>}
        {!documentTypesBusy&&!documentTypesError&&!applicableDocumentTypes.length&&<p className="muted-copy">No active document types apply to this employee. Add standard types or create a type in Document Types.</p>}
        {documentError&&<p className="error-banner" role="alert">{documentError}</p>}{documentNotice&&<p className="success-banner" role="status">{documentNotice}</p>}
-       {documents.length===0?<p className="muted-copy">No employee documents have been uploaded.</p>:<ul className="employee-document-list">{documents.map(document=><li key={document.id}><span className="employee-document-icon"><FileText size={17}/></span><span className="employee-document-name"><strong>{document.document_type_name??document.file_name}</strong><small>{document.file_name} · {document.media_type} · {(document.byte_size/1024).toFixed(0)} KB · {new Date(document.created_at).toLocaleDateString()}</small></span><button type="button" className="secondary-button compact-button" disabled={previewBusy===document.id||deletingDocument===document.id} onClick={()=>void showDocument(document)}><Eye size={14}/>{previewBusy===document.id?"Opening…":"Preview"}</button><button type="button" className="secondary-button compact-button" disabled={deletingDocument===document.id} onClick={()=>void deleteDocument(document)}><Trash2 size={14}/>{deletingDocument===document.id?"Deleting…":"Delete"}</button></li>)}</ul>}
+        {documents.length===0?<p className="muted-copy">No employee files have been uploaded.</p>:<ul className="employee-document-list">{documents.map(document=><li key={document.id}><span className="employee-document-icon"><FileText size={17}/></span><span className="employee-document-name"><strong>{document.document_type_name??document.file_name}</strong><small>{document.file_name} · {document.media_type} · {(document.byte_size/1024).toFixed(0)} KB · {new Date(document.created_at).toLocaleDateString()}</small></span><button type="button" className="secondary-button compact-button" disabled={previewBusy===document.id||deletingDocument===document.id} onClick={()=>void showDocument(document)}><Eye size={14}/>{previewBusy===document.id?"Opening…":"Preview"}</button>{canDeleteProfileFiles&&<button type="button" className="secondary-button compact-button" disabled={deletingDocument===document.id} onClick={()=>void deleteDocument(document)}><Trash2 size={14}/>{deletingDocument===document.id?"Deleting…":"Delete"}</button>}</li>)}</ul>}
       </section>}
      {preview&&<div className="employee-document-preview" role="dialog" aria-modal="true" aria-label={`Preview ${preview.document.file_name}`}><div className="employee-document-preview-heading"><strong>{preview.document.file_name}</strong><div><button className="secondary-button compact-button" onClick={()=>downloadBlob(preview.blob,preview.document.file_name)}><Download size={14}/>Download</button><button className="icon-button" aria-label="Close document preview" onClick={()=>{URL.revokeObjectURL(preview.url);setPreview(null);}}><X size={16}/></button></div></div>{preview.document.media_type.startsWith("image/")?<img src={preview.url} alt={`Preview of ${preview.document.file_name}`}/>:<iframe title={`Preview of ${preview.document.file_name}`} sandbox="" src={preview.url}/>}</div>}
-      {profileSection==="history"&&!detailsMode&&<><div className="employee-history-section"><h3>Employment history</h3>
+      {profileSection==="career_history"&&!detailsMode&&<><div className="employee-history-section"><h3>Career History</h3>
      {profile.history.length===0?<p className="muted-copy">No employment changes have been recorded.</p>:<ol className="employee-history-list">{profile.history.map(item=>{const after=item.details?.after&&typeof item.details.after==="object"?item.details.after as Record<string,unknown>:null;const detail=typeof item.details?.note==="string"?item.details.note:after?Object.entries(after).map(([key,value])=>`${key.replace(/_/g," ")}: ${String(value??"—")}`).join(" · "):typeof item.details?.employee_code==="string"?`Employee ID ${item.details.employee_code}`:"Record updated";return <li key={item.id}><div><strong>{historyNames[item.change_type]??"Employment update"}</strong><time dateTime={item.effective_date}>{item.effective_date}</time></div><p>{detail}</p>{item.created_by_name&&<small>Recorded by {item.created_by_name}</small>}</li>;})}</ol>}
     </div>
-    <form className="history-entry-form" onSubmit={event=>void addHistory(event)}>
+     {canEditRelatedData&&<form className="history-entry-form" onSubmit={event=>void addHistory(event)}>
      <h3>Add an employment change</h3>
      <div className="hr-form-grid"><label>Change type<select value={historyForm.change_type} onChange={event=>setHistoryForm({...historyForm,change_type:event.target.value as HistoryForm["change_type"]})}><option value="promotion">Promotion</option><option value="transfer">Transfer</option><option value="status_change">Status change</option><option value="manager_change">Manager change</option><option value="other">Other</option></select></label><label>Effective date<input required type="date" value={historyForm.effective_date} onChange={event=>setHistoryForm({...historyForm,effective_date:event.target.value})}/></label><label className="history-details-field">Details<textarea required maxLength={2000} rows={3} value={historyForm.details} onChange={event=>setHistoryForm({...historyForm,details:event.target.value})}/></label></div>
      <button className="secondary-button" disabled={busy}>Add history entry</button>
-     </form></>}
+     </form>}</>}
+      {profileRoute&&profileSection!=="profile"&&profileSection!=="career_history"&&profileSection!=="files"&&<EmployeeProfileTabContent
+        tab={profileSection}
+        employee={profile.employee}
+        companyName={profile.employee.company_id?companies.find(item=>item.id===profile.employee.company_id)?.legal_name??companies.find(item=>item.id===profile.employee.company_id)?.code??"Current company":"Unassigned"}
+        employeeCategoryName={profile.employee.employee_category_id?employeeCategories.find(item=>item.id===profile.employee.employee_category_id)?.name??"Current category":"Not assigned"}
+        relatedSections={visibleEmployeeDetailSections}
+        canEditRelatedData={canEditRelatedData}
+        onEditSection={chooseDetailSection}
+      />}
     </section>}
     {detailEditor&&profile&&<EmployeeDetailSectionEditor section={detailEditor} employee={profile.employee} departments={departments} designations={designations} locations={locations} managers={managerCandidates} onClose={()=>setDetailEditor(null)} onSaved={refreshSelectedProfile}/>}
       {!detailsMode&&!profileRoute&&(busy&&!page?<LoadingState/>:!page?<section className="panel"><EmptyState title="Employees are unavailable">Check your connection and try loading the directory again.</EmptyState><button className="secondary-button" onClick={()=>void load()}>Try again</button></section>:page.items.length===0?<section className="panel"><EmptyState title={search||status||department||location?"No matching employees":"Your directory is ready"}>{search||status||department||location?"Adjust the filters or add a new employee.":"Add employee records here. No demo employees are inserted into your workspace."}</EmptyState><button className="primary-button" onClick={()=>setLocation("/employees/new")}><CirclePlus size={15}/>Add your first employee</button></section>:<>
