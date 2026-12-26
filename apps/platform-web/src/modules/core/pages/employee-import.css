@@ -394,10 +394,6 @@
   background: #f7fbf9;
 }
 
-.ei-steps-card {
-  background: #fff;
-}
-
 .ei-side-card h3 {
   margin: 0;
   color: #2c4e5b;
@@ -859,6 +855,16 @@
   border-color: #cedcf2;
   background: #eff4fc;
   color: #234580;
+}
+
+.ei-side-card.ei-steps-card {
+  border-color: #cddcf3;
+  background: #edf4ff;
+}
+
+.ei-side-card.ei-privacy-card {
+  border-color: #efdcc6;
+  background: #fff6e9;
 }
 
 .ei-skeleton {
