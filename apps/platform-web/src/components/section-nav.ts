@@ -15,7 +15,7 @@ export const sections: Section[] = [
     ["/my-payslips", "Payslips"], ["/my-tax-declarations", "Tax declarations"],
     ["/payroll/tax-declarations-review", "Declaration review"], ["/payroll-settings", "Settings"],
   ] },
-  { title: "Employees", tabs: [["/employees", "All employees"], ["/employee-details", "Employee details"], ["/employees/new", "Add employee"]] },
+  { title: "Employees", tabs: [["/employees", "All employees"], ["/employees/new", "Add employee"]] },
   { title: "Onboarding", tabs: [["/onboarding", "Onboarding"], ["/my-onboarding", "My onboarding"], ["/offboarding", "Offboarding"]] },
   { title: "Organisation setup", tabs: [
     ["/departments", "Departments"], ["/designations", "Designations"], ["/locations", "Locations"],

@@ -25,7 +25,6 @@ const navigation = [
   { path: "/go-live-check", label: "Go-live check", icon: ShieldCheck },
   { path: "/organisations/features", label: "Organisation features", icon: Building2 },
   { path: "/employees", label: "Employee Master", icon: UsersRound },
-  { path: "/employee-details", label: "Employee Details", icon: FileText },
   { path: "/employees/new", label: "New Employee", icon: UserPlus },
   { path: "/onboarding", label: "Onboarding", icon: ClipboardList },
   { path: "/offboarding", label: "Employee Resign", icon: UserRoundX },
@@ -459,7 +458,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
   };
   const railShortcuts = [
     { label: "Home", paths: ["/", "/getting-started", "/company-setup", "/go-live-check"], icon: LayoutDashboard },
-    { label: "Employees", paths: ["/employees", "/employee-details"], icon: UsersRound },
+    { label: "Employees", paths: ["/employees"], icon: UsersRound },
     { label: "Recruitment", paths: ["/recruitment"], icon: BriefcaseBusiness },
     { label: "Onboarding", paths: ["/onboarding", "/my-onboarding"], icon: ClipboardList },
     { label: "Leave Tracker", paths: ["/leave", "/my-leave", "/team-leave"], icon: CalendarDays },
