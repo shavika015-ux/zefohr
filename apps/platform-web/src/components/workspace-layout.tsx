@@ -99,7 +99,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const isLocationSetupReturn = location === "/locations"
     && new URLSearchParams(routeSearch).get("setupReturn") === "locations";
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
