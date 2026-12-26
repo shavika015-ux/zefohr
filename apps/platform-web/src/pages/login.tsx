@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { PageHeading } from "../components/workspace-layout";
+import { LoginBrandCarousel } from "../components/login-brand-carousel";
 import { useSession } from "../lib/session";
 import { api } from "../lib/api";
 
@@ -10,9 +11,16 @@ export function LoginPage() {
   const [, navigate] = useLocation();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [step, setStep] = useState<"identifier" | "password" | "mfa">("identifier");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaUseRecovery, setMfaUseRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [hostWorkspaceName, setHostWorkspaceName] = useState("");
+  const mfaCodeReady = mfaUseRecovery
+    ? /^(?:[A-F0-9]{32}|(?:[A-F0-9]{8}-){3}[A-F0-9]{8})$/.test(mfaCode)
+    : /^\d{6}$/.test(mfaCode);
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/v1/platform/tenant/resolve", {
@@ -32,22 +40,142 @@ export function LoginPage() {
   }, []);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
-    try { await session.login(identifier, password); setPassword(""); navigate("/"); }
+    try {
+      const result = await session.login(identifier,password);
+      if (result.mfaRequired && result.challengeToken) {
+        setChallengeToken(result.challengeToken);
+        setPassword("");
+        setMfaCode("");
+        setMfaUseRecovery(false);
+        setStep("mfa");
+      } else {
+        setPassword("");
+        navigate("/");
+      }
+    }
     catch (problem) { setError(problem instanceof Error ? problem.message : "Sign in failed."); }
     finally { setBusy(false); }
   };
+  const submitMfa = async (event: FormEvent) => {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      await session.completeMfa(challengeToken,mfaCode);
+      setChallengeToken(""); setMfaCode(""); navigate("/");
+    } catch (problem) { setError(problem instanceof Error ? problem.message : "Authenticator verification failed."); }
+    finally { setBusy(false); }
+  };
   return <>
-      <PageHeading title={hostWorkspaceName ? `Welcome to ${hostWorkspaceName}` : "Welcome to your workspace"} description="Manage employee records, departments and your ZefoHR subscription in one place." />
-    <section className="auth-card"><span className="state-icon"><LockKeyhole size={25} /></span><h2>Sign in to ZefoHR</h2><p>{hostWorkspaceName ? `Company workspace: ${hostWorkspaceName}.` : "Your platform account is separate from the website admin account."}</p>
-      {session.state === "setup" && <div className="warning-banner">The platform database is not configured yet. Sign in will be available after setup.</div>}
-      <form onSubmit={(event) => void submit(event)}>
-        <label>Email address or Employee ID<input type="text" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required maxLength={254} /><small>If the same employee ID is used in multiple workspaces, sign in with email.</small></label>
-        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required maxLength={128} /></label>
-        {error && <p className="error-banner" role="alert">{error}</p>}
-        <button className="primary-button" type="submit" disabled={busy || session.state === "setup"}>{busy ? "Signing in…" : "Sign in"}<ArrowRight size={15} /></button>
-      </form>
-      <Link href="/set-password" className="text-link">Set up your account password</Link>
-    </section>
+    <main className="platform-login-screen">
+      <LoginBrandCarousel />
+
+      <section className="platform-login-main" aria-label="Sign in">
+        <div className="platform-login-card">
+          <img className="platform-login-logo" src="/platform/brand/zefohr-logo.svg" alt="ZefoHR" />
+          <h2>Sign in</h2>
+          <p className="platform-login-subtitle">
+            {step === "identifier" ? "to access ZefoHR" : hostWorkspaceName ? `to ${hostWorkspaceName}` : "to access your workspace"}
+          </p>
+
+          {session.state === "setup" && <div className="warning-banner">The platform database is not configured yet. Sign in will be available after setup.</div>}
+          {error && <p className="platform-login-error" role="alert">{error}</p>}
+
+          {step === "identifier" ? (
+            <form className="platform-login-form" onSubmit={(event) => {
+              event.preventDefault();
+              setError("");
+              setStep("password");
+            }}>
+              <label htmlFor="platform-login-identifier">Email address or employee ID</label>
+              <input
+                id="platform-login-identifier"
+                type="text"
+                autoComplete="username"
+                placeholder="name@company.com"
+                value={identifier}
+                onChange={(event) => setIdentifier(event.target.value)}
+                required
+                maxLength={254}
+                disabled={session.state === "setup"}
+              />
+              <button className="platform-login-next" type="submit" disabled={session.state === "setup"}>
+                Next
+              </button>
+            </form>
+          ) : step === "password" ? (
+            <form className="platform-login-form" onSubmit={(event) => void submit(event)}>
+              <div className="platform-login-identity">
+                <span>{identifier}</span>
+                <button type="button" onClick={() => { setError(""); setPassword(""); setStep("identifier"); }}>Change</button>
+              </div>
+              <label htmlFor="platform-login-password">Password</label>
+              <input
+                id="platform-login-password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                maxLength={128}
+                autoFocus
+              />
+              <button className="platform-login-next" type="submit" disabled={busy || session.state === "setup"}>
+                {busy ? "Signing in…" : "Sign in"}
+              </button>
+              <Link href="/set-password" className="platform-login-setup-link">Forgot password or need a setup link?</Link>
+            </form>
+          ) : (
+            <form className="platform-login-form" onSubmit={(event) => void submitMfa(event)}>
+              <div className="platform-login-identity">
+                <span>{identifier}</span>
+                <button type="button" onClick={() => { setError(""); setMfaCode(""); setChallengeToken(""); setStep("identifier"); }}>Change account</button>
+              </div>
+              <label htmlFor="platform-login-mfa-code">{mfaUseRecovery ? "Recovery code" : "Authenticator code"}</label>
+              <input
+                id="platform-login-mfa-code"
+                type="text"
+                inputMode={mfaUseRecovery ? "text" : "numeric"}
+                autoComplete={mfaUseRecovery ? "off" : "one-time-code"}
+                pattern={mfaUseRecovery ? "(?:[A-Fa-f0-9]{32}|(?:[A-Fa-f0-9]{8}-){3}[A-Fa-f0-9]{8})" : "[0-9]{6}"}
+                maxLength={mfaUseRecovery ? 39 : 6}
+                value={mfaCode}
+                onChange={(event) => setMfaCode(mfaUseRecovery
+                  ? event.target.value.toUpperCase().replace(/[^A-F0-9-]/g,"").slice(0,39)
+                  : event.target.value.replace(/\D/g,"").slice(0,6))}
+                required
+                autoFocus
+              />
+              <p className="platform-login-recovery-note">{mfaUseRecovery ? "Each recovery code can be used once." : "You can use a saved recovery code if you lose access to your authenticator."}</p>
+              <button className="platform-login-next" type="submit" disabled={busy || !mfaCodeReady}>
+                {busy ? "Verifying…" : "Verify and sign in"}
+              </button>
+              <button className="platform-login-back" type="button" onClick={() => { setMfaUseRecovery(!mfaUseRecovery); setMfaCode(""); setError(""); }}>
+                {mfaUseRecovery ? "Use an authenticator code" : "Use a recovery code"}
+              </button>
+              <button className="platform-login-back" type="button" onClick={() => { setError(""); setMfaCode(""); setStep("password"); }}>
+                Back to password
+              </button>
+            </form>
+          )}
+
+          <div className="platform-login-divider"><span>Or sign in using</span></div>
+          <div className="platform-login-providers" aria-label="Other sign-in providers">
+            {["Google", "Microsoft", "Apple"].map((provider) => (
+              <button key={provider} type="button" disabled title={`${provider} sign-in is not connected yet`}>
+                {provider}
+              </button>
+            ))}
+          </div>
+          <p className="platform-login-signup">
+            Don’t have an account? <a href="/register?mode=trial">Sign up now</a>
+          </p>
+          <Link href="/set-password" className="platform-login-password-link">Set up your account password</Link>
+          <p className="platform-login-workspace-note">
+            {hostWorkspaceName ? `Company workspace: ${hostWorkspaceName}` : "Your platform account is separate from the website admin account."}
+          </p>
+        </div>
+      </section>
+    </main>
   </>;
 }
 

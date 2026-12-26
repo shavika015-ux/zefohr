@@ -53,8 +53,57 @@ function jsonLabel(value: unknown) {
   try { return JSON.stringify(value, null, 2); } catch { return String(value); }
 }
 
-export function StatutoryContributionsPanel() {
-  const [type, setType] = useState<ContributionType>("pf");
+type PublishedRuleReference = {
+  id: string; rule_code: string; jurisdiction_type: string; state_code: string;
+  zone_code: string; version: number; effective_from: string; effective_to: string | null;
+  rule_data: Record<string, unknown>; source_title: string | null; source_reference: string | null;
+  source_url: string | null;
+};
+const publishedRuleLabels: Record<string,string> = {
+  pf:"Provident Fund",esi:"ESI",professional_tax:"Professional Tax",lwf:"Labour Welfare Fund",
+  minimum_wage:"Minimum wage",bonus:"Bonus",gratuity:"Gratuity",
+};
+
+function PublishedRuleReferences() {
+  const [date,setDate]=useState(()=>new Date().toISOString().slice(0,10));
+  const [stateCode,setStateCode]=useState("");
+  const [items,setItems]=useState<PublishedRuleReference[]>([]);
+  const [ready,setReady]=useState<boolean|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    const controller=new AbortController();
+    setLoading(true);setError("");
+    const query=new URLSearchParams({date});
+    if(stateCode.trim())query.set("state_code",stateCode.trim().toUpperCase());
+    void api<{items:PublishedRuleReference[];ready:boolean}>(`/hrms/payroll/setup/statutory-rule-sets?${query}`,{signal:controller.signal})
+      .then(result=>{if(!controller.signal.aborted){setItems(result.items);setReady(result.ready);}})
+      .catch(problem=>{if(!controller.signal.aborted)setError(problem instanceof Error?problem.message:"Could not load published statutory references.");})
+      .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+    return()=>controller.abort();
+  },[date,stateCode]);
+  return <section className="sc-platform-rules" aria-label="Published platform statutory references">
+    <div className="sc-platform-rules-head"><div><h3>Published platform references</h3><p>Read-only citations for the selected date. These do not replace your workspace payroll rules.</p></div>
+      <label>Effective date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
+      <label>State code<input maxLength={3} value={stateCode} onChange={event=>setStateCode(event.target.value.toUpperCase())} placeholder="Optional"/></label>
+    </div>
+    {error&&<div className="sc-error-state" role="alert">{error}</div>}
+    {loading?<div className="sc-loading" aria-live="polite"><div className="sc-skeleton"/></div>
+      :ready===false?<div className="sc-no-platform-rules">The central statutory reference catalogue is not available until its platform database migration is applied.</div>
+      :items.length===0?<div className="sc-no-platform-rules">No published references cover this date and state filter.</div>
+      :<div className="sc-platform-rule-list">{items.map(rule=><article key={rule.id}>
+        <div><strong>{publishedRuleLabels[rule.rule_code]??rule.rule_code.replaceAll("_"," ")}</strong><small>{rule.jurisdiction_type==="all_india"?"All India":rule.zone_code?`${rule.state_code} · ${rule.zone_code}`:rule.state_code} · v{rule.version}</small></div>
+        <div className="sc-platform-rule-period">{dateLabel(rule.effective_from)} – {dateLabel(rule.effective_to)}</div>
+        <details><summary>View cited values</summary><pre>{jsonLabel(rule.rule_data)}</pre></details>
+        <div className="sc-platform-source"><span>{rule.source_title||"Source title not set"}{rule.source_reference?` · ${rule.source_reference}`:""}</span>
+          {rule.source_url?.startsWith("https://")&&<a href={rule.source_url} target="_blank" rel="noreferrer">Open source</a>}
+        </div>
+      </article>)}</div>}
+  </section>;
+}
+
+export function StatutoryContributionsPanel({ initialType = "pf" }: { initialType?: ContributionType } = {}) {
+  const [type, setType] = useState<ContributionType>(initialType);
   const [rules, setRules] = useState<Rule[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -82,6 +131,7 @@ export function StatutoryContributionsPanel() {
     }
   };
 
+  useEffect(() => { setType(initialType); }, [initialType]);
   useEffect(() => { void loadRules(); }, [type]);
 
   const openCreate = () => {
@@ -176,58 +226,58 @@ export function StatutoryContributionsPanel() {
 
   return <section className="stat-contrib" aria-labelledby="stat-contrib-heading">
     <style>{`
-      .stat-contrib{--sc-ink:#183b54;--sc-muted:#627c8e;--sc-line:#dce8e9;--sc-paper:#fbfdfc;--sc-teal:#148a8d;color:var(--sc-ink)}
+      .stat-contrib{--sc-ink:#183b54;--sc-muted:#627c8e;--sc-line:#dce1e9;--sc-paper:#fbfdfc;--sc-teal:#14408d;color:var(--sc-ink)}
       .sc-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:0 0 20px}
       .sc-heading{display:flex;gap:13px;align-items:flex-start}
-      .sc-mark{display:grid;place-items:center;flex:0 0 39px;height:39px;border:1px solid #cfe6e3;border-radius:12px;background:#eaf6f3;color:#267f7d}
+      .sc-mark{display:grid;place-items:center;flex:0 0 39px;height:39px;border:1px solid #cfd7e6;border-radius:12px;background:#eaeef6;color:#26477f}
       .sc-header h2{font-size:17px;letter-spacing:-.025em;color:var(--sc-ink)}
       .sc-header p{margin-top:5px;max-width:640px;font-size:11px;line-height:1.7;color:var(--sc-muted)}
-      .sc-tabs{display:flex;gap:5px;padding:4px;border:1px solid var(--sc-line);border-radius:10px;background:#f4f8f7;flex-shrink:0}
+      .sc-tabs{display:flex;gap:5px;padding:4px;border:1px solid var(--sc-line);border-radius:10px;background:#f4f5f8;flex-shrink:0}
       .sc-tabs button{min-height:34px;padding:0 13px;border:0;border-radius:7px;background:transparent;color:#567082;font-size:11px;font-weight:650}
-      .sc-tabs button[aria-selected=true]{background:#fff;color:#166e73;box-shadow:0 1px 4px #153d5017}
+      .sc-tabs button[aria-selected=true]{background:#fff;color:#163873;box-shadow:0 1px 4px #153d5017}
       .sc-notice{display:flex;align-items:flex-start;gap:10px;margin:0 0 18px;padding:12px 14px;border:1px solid #eadcb8;border-radius:10px;background:#fff9eb;color:#755c2e;font-size:10px;line-height:1.75}
       .sc-notice svg{flex:0 0 auto;margin-top:2px;color:#a27a2a}
       .sc-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 13px}
       .sc-toolbar p{font-size:11px;color:var(--sc-muted)}
       .sc-list{display:grid;gap:10px}
       .sc-rule{overflow:hidden;border:1px solid var(--sc-line);border-radius:12px;background:var(--sc-paper);transition:border-color .18s,box-shadow .18s}
-      .sc-rule:hover{border-color:#bed9d6;box-shadow:0 4px 16px #1843540a}
+      .sc-rule:hover{border-color:#bec8d9;box-shadow:0 4px 16px #1843540a}
       .sc-rule-main{display:grid;grid-template-columns:minmax(170px,1.25fr) repeat(3,minmax(100px,.8fr)) minmax(155px,1fr) auto;align-items:center;gap:15px;padding:16px 17px}
       .sc-rule-title{display:flex;align-items:center;gap:8px;min-width:0}
       .sc-rule-title strong{font-size:12px;font-weight:650;color:#294a60}
       .sc-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border-radius:30px;background:#e6f5ed;color:#347057;font-size:9px;font-weight:700;text-transform:capitalize}
-      .sc-badge.inactive{background:#eef1f2;color:#6c7e87}
+      .sc-badge.inactive{background:#eeeff2;color:#6c7e87}
       .sc-badge i{width:5px;height:5px;border-radius:50%;background:currentColor}
       .sc-stat span,.sc-period span{display:block;color:#78909d;font-size:9px;letter-spacing:.04em;text-transform:uppercase}
       .sc-stat strong{display:block;margin-top:5px;color:#304e63;font:500 12px "IBM Plex Mono",monospace}
       .sc-period strong{display:block;margin-top:5px;font-size:10px;font-weight:550;color:#496477}
       .sc-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px}
-      .sc-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:31px;padding:0 9px;border:1px solid #d9e5e7;border-radius:7px;background:#fff;color:#49687b;font-size:10px;font-weight:600}
-      .sc-actions button:hover:not(:disabled){background:#edf7f5;border-color:#bddbd6;color:#216f70}
+      .sc-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:31px;padding:0 9px;border:1px solid #d9dee7;border-radius:7px;background:#fff;color:#49687b;font-size:10px;font-weight:600}
+      .sc-actions button:hover:not(:disabled){background:#edf1f7;border-color:#bdc8db;color:#213e70}
       .sc-actions .sc-icon-button{width:31px;padding:0}
       .sc-actions .sc-deactivate{color:#96604e}
       .sc-confirm{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 17px;border-top:1px solid #eee3da;background:#fff9f4;color:#805744;font-size:10px}
       .sc-confirm > div{display:flex;gap:7px}
       .sc-confirm button{border:1px solid #e8d7ca;border-radius:6px;padding:6px 9px;background:#fff;color:#805744;font:600 10px inherit}
-      .sc-audit{padding:14px 17px 17px;border-top:1px solid #e5edeb;background:#f5f9f8}
-      .sc-audit h3{display:flex;align-items:center;gap:7px;margin-bottom:12px;font-size:10px;color:#456a74}
+      .sc-audit{padding:14px 17px 17px;border-top:1px solid #e5e8ed;background:#f5f6f9}
+      .sc-audit h3{display:flex;align-items:center;gap:7px;margin-bottom:12px;font-size:10px;color:#455674}
       .sc-audit-entry{display:grid;grid-template-columns:minmax(140px,.7fr) minmax(110px,.5fr) 1fr 1fr;gap:12px;padding:10px 0;border-top:1px solid #e3ece9}
       .sc-audit-entry > div{min-width:0}
       .sc-audit-entry small{display:block;margin-bottom:4px;color:#799099;font-size:8px;text-transform:uppercase;letter-spacing:.07em}
       .sc-audit-entry strong{font-size:10px;color:#4c6876;font-weight:600}
       .sc-audit-entry pre{max-height:100px;overflow:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#56717c;font:9px/1.55 "IBM Plex Mono",monospace}
-      .sc-form{margin:0 0 18px;padding:18px;border:1px solid #cfe3df;border-radius:12px;background:#f5faf8}
+      .sc-form{margin:0 0 18px;padding:18px;border:1px solid #cfd6e3;border-radius:12px;background:#f5faf8}
       .sc-form-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
       .sc-form-head h3{font-size:13px;color:#294a60}
       .sc-form-head p{margin-top:4px;color:#718997;font-size:10px}
       .sc-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
       .sc-form label{display:flex;flex-direction:column;gap:6px;color:#486477;font-size:10px;font-weight:650}
-      .sc-form input{width:100%;min-height:37px;padding:8px 10px;border:1px solid #d5e3e2;border-radius:7px;background:#fff;color:#29475f;font:11px "DM Sans",sans-serif}
+      .sc-form input{width:100%;min-height:37px;padding:8px 10px;border:1px solid #d5dae3;border-radius:7px;background:#fff;color:#29475f;font:11px "DM Sans",sans-serif}
       .sc-field-help{color:#81949e;font-size:9px;font-weight:400;line-height:1.5}
       .sc-form-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px}
       .sc-form-foot p{color:#728894;font-size:9px;line-height:1.55}
       .sc-form-buttons{display:flex;gap:7px;flex-shrink:0}
-      .sc-form-buttons button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:35px;padding:0 12px;border:1px solid #d7e3e3;border-radius:8px;background:#fff;color:#4e6978;font-size:10px;font-weight:650}
+      .sc-form-buttons button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:35px;padding:0 12px;border:1px solid #d7dbe3;border-radius:8px;background:#fff;color:#4e6978;font-size:10px;font-weight:650}
       .sc-form-buttons .sc-submit{border-color:#153c53;background:#153c53;color:#fff}
       .sc-feedback{margin:0 0 12px;padding:10px 12px;border:1px solid;border-radius:8px;font-size:10px;line-height:1.6}
       .sc-feedback.success{border-color:#c7dfd1;background:#eff8f1;color:#356c4c}
@@ -235,16 +285,34 @@ export function StatutoryContributionsPanel() {
       .sc-error-state{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;border:1px solid #edceca;border-radius:10px;background:#fff5f2;color:#8f4b42;font-size:11px}
       .sc-error-state button{display:flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid #e8c8c3;border-radius:7px;background:white;color:#8f4b42;font-size:10px}
       .sc-loading{display:grid;gap:9px;padding:6px 0}
-      .sc-skeleton{height:72px;border:1px solid #e1eae9;border-radius:11px;background:linear-gradient(90deg,#f3f7f6 25%,#eaf1ef 48%,#f3f7f6 70%);background-size:200% 100%;animation:sc-shimmer 1.5s ease-in-out infinite}
+      .sc-skeleton{height:72px;border:1px solid #e1e4ea;border-radius:11px;background:linear-gradient(90deg,#f3f4f7 25%,#eaf1ef 48%,#f3f4f7 70%);background-size:200% 100%;animation:sc-shimmer 1.5s ease-in-out infinite}
       @keyframes sc-shimmer{to{background-position:-200% 0}}
-      .sc-empty{display:grid;justify-items:center;padding:34px 20px;border:1px dashed #cddfdd;border-radius:12px;background:#f8fbfa;text-align:center}
-      .sc-empty-icon{display:grid;place-items:center;width:38px;height:38px;border:1px solid #d2e5e1;border-radius:12px;background:#edf7f4;color:#3c8580}
+      .sc-empty{display:grid;justify-items:center;padding:34px 20px;border:1px dashed #cdd4df;border-radius:12px;background:#f8fbfa;text-align:center}
+      .sc-empty-icon{display:grid;place-items:center;width:38px;height:38px;border:1px solid #d2d9e5;border-radius:12px;background:#edf7f4;color:#3c5785}
       .sc-empty h3{margin-top:12px;color:#34566a;font-size:12px}
       .sc-empty p{max-width:370px;margin-top:6px;color:#748b96;font-size:10px;line-height:1.7}
       .sc-empty button{margin-top:13px}
-      .sc-no-audit{color:#7a9099;font-size:10px}
+       .sc-no-audit{color:#7a9099;font-size:10px}
+       .sc-platform-rules{margin-top:20px;padding:15px;border:1px solid #d8e2ec;border-radius:11px;background:#f8fbfe}
+       .sc-platform-rules-head{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+       .sc-platform-rules-head>div{flex:1 1 240px}
+       .sc-platform-rules-head h3{color:#294a60;font-size:12px}
+       .sc-platform-rules-head p{margin-top:4px;color:#718997;font-size:9px;line-height:1.5}
+       .sc-platform-rules-head label{display:grid;gap:4px;color:#526b80;font-size:9px}
+       .sc-platform-rules-head input{min-height:31px;padding:6px 8px;border:1px solid #d5dae3;border-radius:6px;background:white;color:#29475f;font:10px "DM Sans",sans-serif}
+       .sc-platform-rule-list{display:grid;gap:7px}
+       .sc-platform-rule-list article{display:grid;grid-template-columns:1.2fr 1fr;gap:8px;padding:10px;border:1px solid #e1e8ef;border-radius:8px;background:#fff}
+       .sc-platform-rule-list article>div:first-child{display:grid;gap:3px}
+       .sc-platform-rule-list strong{color:#31556f;font-size:10px}
+       .sc-platform-rule-list small,.sc-platform-rule-period{color:#788d9c;font-size:9px}
+       .sc-platform-rule-list details,.sc-platform-source{grid-column:1/-1}
+       .sc-platform-rule-list summary{color:#496b84;font-size:9px;cursor:pointer}
+       .sc-platform-rule-list pre{max-height:180px;overflow:auto;margin-top:6px;padding:8px;border-radius:6px;background:#f5f8fb;color:#50677b;font-size:9px;white-space:pre-wrap}
+       .sc-platform-source{display:flex;justify-content:space-between;gap:8px;color:#718694;font-size:9px}
+       .sc-platform-source a{color:#28628b;font-weight:700}
+       .sc-no-platform-rules{padding:12px;border:1px dashed #d5dfe8;border-radius:8px;color:#718594;font-size:9px;line-height:1.5}
       @media(max-width:920px){.sc-rule-main{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sc-rule-title{grid-column:1/-1}.sc-actions{grid-column:1/-1;justify-content:flex-start}.sc-period{grid-column:span 1}}
-      @media(max-width:600px){.sc-header{flex-direction:column}.sc-tabs{width:100%}.sc-tabs button{flex:1}.sc-rule-main{grid-template-columns:repeat(2,minmax(0,1fr));padding:13px}.sc-period{grid-column:auto}.sc-actions{flex-wrap:wrap}.sc-form-grid{grid-template-columns:1fr}.sc-form-foot{align-items:flex-start;flex-direction:column}.sc-form-buttons{width:100%}.sc-form-buttons button{flex:1}.sc-audit-entry{grid-template-columns:1fr 1fr}.sc-confirm{align-items:flex-start;flex-direction:column}}
+       @media(max-width:600px){.sc-header{flex-direction:column}.sc-tabs{width:100%}.sc-tabs button{flex:1}.sc-rule-main{grid-template-columns:repeat(2,minmax(0,1fr));padding:13px}.sc-period{grid-column:auto}.sc-actions{flex-wrap:wrap}.sc-form-grid{grid-template-columns:1fr}.sc-form-foot{align-items:flex-start;flex-direction:column}.sc-form-buttons{width:100%}.sc-form-buttons button{flex:1}.sc-audit-entry{grid-template-columns:1fr 1fr}.sc-confirm{align-items:flex-start;flex-direction:column}.sc-platform-rules-head>div{flex-basis:100%}.sc-platform-rules-head label{flex:1}.sc-platform-rule-list article{grid-template-columns:1fr}}
     `}</style>
     <div className="sc-header">
       <div className="sc-heading">
@@ -324,6 +392,7 @@ export function StatutoryContributionsPanel() {
               </div>)}
           </div>}
         </article>)}
-      </div>}
+       </div>}
+    <PublishedRuleReferences/>
   </section>;
 }

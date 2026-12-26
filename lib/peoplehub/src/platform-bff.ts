@@ -26,8 +26,9 @@ function configuration() {
   if (!base || !apiKey || !hmacSecret) return null;
   try {
     const url = new URL(base);
+    const isLoopback = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(url.hostname);
     if (
-      (process.env.NODE_ENV === "production" && url.protocol !== "https:") ||
+      (process.env.NODE_ENV === "production" && url.protocol !== "https:" && !isLoopback) ||
       !["http:", "https:"].includes(url.protocol) ||
       url.username ||
       url.password ||

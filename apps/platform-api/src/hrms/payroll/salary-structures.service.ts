@@ -61,7 +61,7 @@ export class SalaryStructuresService{
       const result=await client.query(
         `SELECT s.id,s.company_id,s.grade_id,NULLIF(to_jsonb(s)->>'employment_type','') AS employment_type,
                 s.code,s.name,s.description,s.currency_code,s.status,
-                s.effective_from,s.effective_to,s.created_at,s.updated_at,
+                s.effective_from::text AS effective_from,s.effective_to::text AS effective_to,s.created_at,s.updated_at,
                 c.code AS company_code,COALESCE(c.trade_name,c.legal_name,c.code) AS company_name,
                 g.code AS grade_code,g.name AS grade_name,
                 (SELECT count(*)::int FROM core_salary_structure_lines l
@@ -90,7 +90,7 @@ export class SalaryStructuresService{
         `SELECT c.code AS company_code,g.code AS grade_code,
                 NULLIF(to_jsonb(s)->>'employment_type','') AS employment_type,
                 s.code AS template_code,s.name AS template_name,
-                s.description,s.currency_code,s.status,s.effective_from,s.effective_to,
+                s.description,s.currency_code,s.status,s.effective_from::text AS effective_from,s.effective_to::text AS effective_to,
                 pc.code AS component_code,l.display_order,l.calculation_method,l.fixed_monthly_amount,
                 l.percent_of_ctc,l.formula
          FROM core_salary_structures s
@@ -266,7 +266,12 @@ export class SalaryStructuresService{
         if(assigned.rowCount)throw new ConflictException("Reassign employees before deactivating this salary structure.");
       }
       await this.assertCompanyAndGrade(client,tenantId,input.company_id,input.grade_id);
-      const lines=await this.resolveLines(client,tenantId,input.lines);
+      const existingLines=await client.query<{pay_component_id:string}>(
+        "SELECT pay_component_id FROM core_salary_structure_lines WHERE tenant_id=$1 AND salary_structure_id=$2",
+        [tenantId,id],
+      );
+      const previouslySelectedComponents=existingLines.rows.map((line)=>String(line.pay_component_id));
+      const lines=await this.resolveLines(client,tenantId,input.lines,previouslySelectedComponents);
       this.assertActiveLines(input.status,lines);
       await this.assertNoDateOverlap(client,tenantId,input,id);
       const before=await this.load(client,tenantId,id);
@@ -302,7 +307,7 @@ export class SalaryStructuresService{
     return this.tenantDb.withTenantTransaction(async(client)=>{
       await this.allow(client,user,"view");
       await this.assertCompanyAndGrade(client,tenantId,input.company_id,null);
-      const lines=await this.resolveLines(client,tenantId,input.lines);
+      const lines=await this.resolveLines(client,tenantId,input.lines,input.lines.map((line)=>line.pay_component_id));
       try{
         return calculateSalaryBreakdown(Number(input.annual_ctc),lines);
       }catch(error){
@@ -335,7 +340,7 @@ export class SalaryStructuresService{
           `SELECT s.id,s.code,s.name,s.grade_id,
                   NULLIF(to_jsonb(s)->>'employment_type','') AS employment_type,
                   g.name AS grade_name,s.currency_code,s.status,
-                  s.effective_from,s.effective_to
+                  s.effective_from::text AS effective_from,s.effective_to::text AS effective_to
            FROM core_salary_structures s
            LEFT JOIN core_grades g ON g.tenant_id=s.tenant_id AND g.company_id=s.company_id AND g.id=s.grade_id
            WHERE s.tenant_id=$1 AND s.company_id=$2
@@ -554,7 +559,7 @@ export class SalaryStructuresService{
     );
     const grades=new Map(gradesResult.rows.map(row=>[String(row.code).toLowerCase(),String(row.id)]));
     const componentsResult=await client.query(
-      "SELECT id,code FROM core_pay_components WHERE tenant_id=$1 AND archived_at IS NULL",
+      "SELECT id,code FROM core_pay_components WHERE tenant_id=$1 AND archived_at IS NULL AND is_active=true",
       [tenantId],
     );
     const components=new Map(componentsResult.rows.map(row=>[String(row.code).toLowerCase(),String(row.id)]));
@@ -753,6 +758,7 @@ export class SalaryStructuresService{
   private async resolveLines(
     client:{query:(sql:string,params?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number}>},
     tenantId:string,input:StructureLineInput[],
+    previouslySelectedComponents:string[]=[],
   ){
     const ids=input.map(line=>line.pay_component_id);
     if(new Set(ids).size!==ids.length)throw new BadRequestException("Each pay component can appear only once in a salary structure.");
@@ -760,9 +766,10 @@ export class SalaryStructuresService{
       throw new BadRequestException("Component lines must have a unique consecutive order.");
     if(!ids.length)return [] as Array<SalaryCalculationLine&{pay_component_id:string;display_order:number;fixed_monthly_amount:string|null;percent_of_ctc:string|null;formula:string|null}>;
     const result=await client.query(
-      `SELECT id,code,name,component_type FROM core_pay_components
-       WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND archived_at IS NULL`,
-      [tenantId,ids],
+      `SELECT id,code,name,name_on_payslip,component_type,rounding_rule,prorate_by_paid_days FROM core_pay_components
+       WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND archived_at IS NULL
+         AND (is_active=true OR id=ANY($3::uuid[]))`,
+      [tenantId,ids,previouslySelectedComponents],
     );
     if(result.rows.length!==ids.length)throw new ConflictException("Choose active pay components from this workspace.");
     const components=new Map(result.rows.map(row=>[String(row.id),row]));
@@ -771,8 +778,10 @@ export class SalaryStructuresService{
       return {
         pay_component_id:line.pay_component_id,
         component_code:String(component.code),
-        component_name:String(component.name),
+        component_name:String(component.name_on_payslip||component.name),
         component_type:String(component.component_type) as SalaryCalculationLine["component_type"],
+        rounding_rule:component.rounding_rule as SalaryCalculationLine["rounding_rule"],
+        prorate_by_paid_days:component.prorate_by_paid_days as boolean|null,
         display_order:index+1,
         calculation_method:line.calculation_method,
         fixed_monthly_amount:line.calculation_method==="fixed_monthly"?line.fixed_monthly_amount??null:null,
@@ -814,7 +823,7 @@ export class SalaryStructuresService{
     const result=await client.query(
       `SELECT s.id,s.company_id,s.grade_id,NULLIF(to_jsonb(s)->>'employment_type','') AS employment_type,
               s.code,s.name,s.description,s.currency_code,s.status,
-              s.effective_from,s.effective_to,s.created_at,s.updated_at,
+              s.effective_from::text AS effective_from,s.effective_to::text AS effective_to,s.created_at,s.updated_at,
               c.code AS company_code,COALESCE(c.trade_name,c.legal_name,c.code) AS company_name,
               g.code AS grade_code,g.name AS grade_name
        FROM core_salary_structures s
@@ -826,7 +835,8 @@ export class SalaryStructuresService{
     if(!result.rows[0])throw new NotFoundException("Salary structure not found.");
     const lineResult=await client.query(
       `SELECT l.id,l.pay_component_id,l.display_order,l.calculation_method,l.fixed_monthly_amount,
-              l.percent_of_ctc,l.formula,c.code AS component_code,c.name AS component_name,
+              l.percent_of_ctc,l.formula,c.code AS component_code,
+              COALESCE(c.name_on_payslip,c.name) AS component_name,
               c.component_type,c.archived_at
        FROM core_salary_structure_lines l
        JOIN core_pay_components c ON c.tenant_id=l.tenant_id AND c.id=l.pay_component_id

@@ -142,7 +142,7 @@ export class AuthGuard implements CanActivate {
        ) selected ON true
        LEFT JOIN assigned_roles active ON active.code=selected.code
        WHERE u.id=$1`,
-      [claims.sub, requestedRoleCode ?? null],
+       [claims.sub, requestedRoleCode ?? null],
     );
     const user = result.rows[0];
     if (
@@ -157,6 +157,22 @@ export class AuthGuard implements CanActivate {
     }
     if (user.tenant_id && !user.active_role_code) {
       throw new ForbiddenException("No assigned workspace role is available for this account.");
+    }
+    if (claims.sid) {
+      const activeSession = await this.database.query<{ active: boolean }>(
+        `SELECT EXISTS(
+           SELECT 1 FROM refresh_tokens
+           WHERE user_id=$1 AND family_id=$2 AND used_at IS NULL
+             AND revoked_at IS NULL AND expires_at>now()
+         ) AS active`,
+        [user.id,claims.sid],
+      );
+      if (!activeSession.rows[0]?.active) throw new UnauthorizedException("Session expired. Sign in again.");
+      await this.database.query(
+        `UPDATE refresh_tokens SET last_seen_at=now()
+         WHERE user_id=$1 AND family_id=$2 AND used_at IS NULL AND revoked_at IS NULL`,
+        [user.id,claims.sid],
+      );
     }
     request.user = {
       id: user.id,

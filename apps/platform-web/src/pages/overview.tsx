@@ -32,7 +32,7 @@ export function Overview({ subscription: s, latest, user }: {
           <span><CalendarDays size={14} />Ends {formatDate(s.end_date)}</span>
           {s.user_limit !== null && <span><UsersRound size={14} />Seats {s.active_users} / {s.user_limit}</span>}
         </div>
-        {user.workspaceName && <div className="overview-draft-disclosure" role="region" aria-label="Workspace and company identity"><ShieldCheck size={14} /><span>The company record is a draft using the signup name only. Legal, tax, payroll and statutory details remain blank until your team verifies them.</span><Link href="/masters/companies">Review company <ArrowRight size={13} /></Link></div>}
+        {user.workspaceName && <div className="overview-draft-disclosure" role="region" aria-label="Workspace and company identity"><ShieldCheck size={14} /><span>The company record is a draft using the signup name only. Legal, tax, payroll and statutory details remain blank until your team verifies them.</span>{user.permissionCodes?.includes("hrms.masters.view") && <Link href="/getting-started">Continue setup <ArrowRight size={13} /></Link>}<Link href="/settings/account">Review company <ArrowRight size={13} /></Link></div>}
       </div>
     </div>
   </section>;

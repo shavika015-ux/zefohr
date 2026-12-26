@@ -10,6 +10,10 @@ export type MasterRecord = {
   effective_from: string | null; effective_to: string | null;
   created_at: string; updated_at: string; has_logo: boolean;
   registration_present: Record<string, boolean>;
+  /** Profile fields: the keys are absent until the database has the columns. */
+  website?: string | null; organization_type?: string | null; contact_person?: string | null;
+  contact_number?: string | null; contact_email?: string | null; address_line1?: string | null;
+  address_line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null;
 };
 export type MasterPageResult = { items: MasterRecord[]; total: number; page: number; page_size: number };
 export type MasterFieldGuide = { field: string; label: string; requirement: "Required" | "Optional" | "Conditional"; notes: string };

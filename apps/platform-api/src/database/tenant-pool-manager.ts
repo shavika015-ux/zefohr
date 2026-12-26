@@ -7,6 +7,7 @@ import {
 import { createDecipheriv } from "node:crypto";
 import { Pool } from "pg";
 import { PlatformDatabase } from "./platform-database.js";
+import { getTrialDatabaseUrl } from "./runtime-connections.js";
 
 type CachedPool = { pool: Pool; lastUsedAt: number };
 
@@ -47,7 +48,7 @@ export class TenantPoolManager implements OnApplicationShutdown {
     }
 
     if (row.db_mode === "shared") {
-      const connectionString = process.env.TRIAL_DATABASE_URL;
+      const connectionString = getTrialDatabaseUrl();
       if (!connectionString) {
         throw new ServiceUnavailableException("Trial database is not configured.");
       }

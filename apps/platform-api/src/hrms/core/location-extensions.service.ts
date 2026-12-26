@@ -15,7 +15,7 @@ import { hasAnyExplicitPermission, hasExplicitPermission } from "../../security/
 const managerRoles = new Set(["owner", "admin", "hr_admin"]);
 const extensionFields = [
   "company_id", "code", "address", "postal_code", "gst_state_code", "professional_tax_applicable",
-  "is_head_office", "latitude", "longitude", "contact_name", "contact_email", "contact_phone",
+  "is_head_office", "latitude", "longitude", "contact_name", "contact_email", "contact_phone","minimum_wage_zone",
 ];
 const normalizeName = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
 const normalizeCode = (value: string | null) => value?.trim().toLocaleUpperCase("en") ?? null;
@@ -77,15 +77,77 @@ export class LocationExtensionsService {
     return result.rows[0]!;
   }
 
+  private async minimumWageZoneReady(client:PoolClient){
+    const result=await client.query(`SELECT EXISTS(SELECT 1 FROM information_schema.columns
+      WHERE table_schema='public' AND table_name='core_locations' AND column_name='minimum_wage_zone') AS ready`);
+    return result.rows[0]?.ready===true;
+  }
+
   async meta(user: CoreUser) {
     this.tenant(user);
     return this.db.withTenantTransaction(async (client) => {
       const state = await this.schemaState(client);
+      const minimum_wage_zone_ready=state.ready&&await this.minimumWageZoneReady(client);
       return {
         ...state,
+        minimum_wage_zone_ready,
         can_seed: state.ready && await this.allowed(client, user, "view") && await this.allowed(client, user, "create"),
       };
     });
+  }
+
+  async globalGeography(user:CoreUser,kindValue:string,countryCode?:string,stateName?:string){
+    this.tenant(user);
+    const kind=kindValue as "countries"|"states"|"cities"|"zones"|"time_zones";
+    if(!["countries","states","cities","zones","time_zones"].includes(kind))
+      throw new BadRequestException("Choose a supported platform geography list.");
+    if((kind==="states"||kind==="cities"||kind==="zones")&&!countryCode?.trim())
+      throw new BadRequestException("Select a country before loading this geography list.");
+    if((kind==="cities"||kind==="zones")&&!stateName?.trim())
+      throw new BadRequestException("Select a state or region before loading this geography list.");
+    const queries:Record<typeof kind,{sql:string;values:unknown[]}>={
+      countries:{
+        sql:"SELECT id,code,name,status FROM platform_geo_countries WHERE status='active' ORDER BY name,code",
+        values:[],
+      },
+      states:{
+        sql:`SELECT s.id,s.code,s.name,s.status,c.code AS country_code
+             FROM platform_geo_states s JOIN platform_geo_countries c ON c.id=s.country_id
+             WHERE c.code=$1 AND c.status='active' AND s.status='active' ORDER BY s.name,s.code`,
+        values:[countryCode!.trim().toUpperCase()],
+      },
+      cities:{
+        sql:`SELECT c.id,c.code,c.name,c.status,s.name AS state_name,s.code AS state_code
+             FROM platform_geo_cities c JOIN platform_geo_states s ON s.id=c.state_id
+             JOIN platform_geo_countries p ON p.id=s.country_id
+             WHERE p.code=$1 AND p.status='active' AND s.status='active' AND c.status='active'
+               AND lower(regexp_replace(btrim(s.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($2),'\\s+',' ','g'))
+             ORDER BY c.name,c.code`,
+        values:[countryCode!.trim().toUpperCase(),stateName!.trim()],
+      },
+      zones:{
+        sql:`SELECT z.id,z.code,z.name,z.status,s.name AS state_name,s.code AS state_code
+             FROM platform_minimum_wage_zones z JOIN platform_geo_states s ON s.id=z.state_id
+             JOIN platform_geo_countries p ON p.id=s.country_id
+             WHERE p.code=$1 AND p.status='active' AND s.status='active' AND z.status='active'
+               AND lower(regexp_replace(btrim(s.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($2),'\\s+',' ','g'))
+             ORDER BY z.name,z.code`,
+        values:[countryCode!.trim().toUpperCase(),stateName!.trim()],
+      },
+      time_zones:{
+        sql:"SELECT id,code,name,status FROM platform_time_zones WHERE status='active' ORDER BY name,code",
+        values:[],
+      },
+    };
+    try{
+      const result=await this.parentDb.query(queries[kind].sql,queries[kind].values);
+      return {items:result.rows};
+    }catch(error){
+      const code=(error as {code?:string})?.code;
+      if(code==="42P01"||code==="42703")
+        throw new ServiceUnavailableException("Shared location references are awaiting the platform database migration.");
+      throw error;
+    }
   }
 
   async locations(user: CoreUser, query: LocationListQuery) {
@@ -94,16 +156,18 @@ export class LocationExtensionsService {
       if (!await this.allowed(client, user, "view")) throw new ForbiddenException("You do not have permission to view work locations.");
       const cursor = this.cursorDecode(query.cursor);
       const ready = (await this.schemaState(client)).ready;
+      const zoneReady=ready&&await this.minimumWageZoneReady(client);
       const codeSearch = ready ? "OR COALESCE(l.code,'') ILIKE '%'||$3||'%'" : "";
       const extendedFields = ready
         ? `l.company_id,c.legal_name AS company_name,l.code,l.address,l.postal_code,l.gst_state_code,
            l.professional_tax_applicable,l.is_head_office,l.latitude,l.longitude,l.contact_name,l.contact_email,
-           l.contact_phone,l.weekly_off_pattern_id,l.holiday_calendar_id,l.source_references,`
+           l.contact_phone,l.weekly_off_pattern_id,l.holiday_calendar_id,l.source_references,
+           ${zoneReady?"l.minimum_wage_zone":"NULL::text AS minimum_wage_zone"},`
         : `l.company_id,c.legal_name AS company_name,NULL::text AS code,NULL::text AS address,
            NULL::text AS postal_code,NULL::text AS gst_state_code,NULL::boolean AS professional_tax_applicable,
            false AS is_head_office,NULL::numeric AS latitude,NULL::numeric AS longitude,NULL::text AS contact_name,
            NULL::text AS contact_email,NULL::text AS contact_phone,NULL::uuid AS weekly_off_pattern_id,
-           NULL::uuid AS holiday_calendar_id,'[]'::jsonb AS source_references,`;
+           NULL::uuid AS holiday_calendar_id,'[]'::jsonb AS source_references,NULL::text AS minimum_wage_zone,`;
       const result = await client.query(
         `SELECT l.id,l.name,l.city,l.state,l.country_code,l.timezone,l.archived_at,l.created_at,l.updated_at,
                 ${extendedFields}
@@ -136,17 +200,25 @@ export class LocationExtensionsService {
       if (usesExtensions) {
         await this.requireReady(client);
         await this.requirePermission(client, user, "create");
+        const zoneReady=await this.minimumWageZoneReady(client);
+        if(Object.hasOwn(input,"minimum_wage_zone")&&!zoneReady)
+          throw new ServiceUnavailableException("The location wage-zone field is awaiting the approved tenant database migration.");
         await this.validateLocationProfile(client, tenant, input);
+        const columns=[
+          "tenant_id","company_id","code","name","city","state","country_code","timezone","address","postal_code","gst_state_code",
+          "professional_tax_applicable","is_head_office","latitude","longitude","contact_name","contact_email","contact_phone",
+        ];
+        const values:unknown[]=[
+          tenant,input.company_id??null,input.code??null,input.name,input.city??null,input.state??null,input.country_code,
+          input.timezone,input.address??null,input.postal_code??null,input.gst_state_code??null,
+          input.professional_tax_applicable??null,input.is_head_office??false,input.latitude??null,input.longitude??null,
+          input.contact_name??null,input.contact_email??null,input.contact_phone??null,
+        ];
+        if(zoneReady){columns.push("minimum_wage_zone");values.push(input.minimum_wage_zone??null);}
         const result = await client.query(
-          `INSERT INTO core_locations(
-             tenant_id,company_id,code,name,city,state,country_code,timezone,address,postal_code,gst_state_code,
-             professional_tax_applicable,is_head_office,latitude,longitude,contact_name,contact_email,contact_phone
-           ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
-           RETURNING *`,
-          [tenant,input.company_id??null,input.code??null,input.name,input.city??null,input.state??null,input.country_code,
-            input.timezone,input.address??null,input.postal_code??null,input.gst_state_code??null,
-            input.professional_tax_applicable??null,input.is_head_office??false,input.latitude??null,input.longitude??null,
-            input.contact_name??null,input.contact_email??null,input.contact_phone??null],
+          `INSERT INTO core_locations(${columns.join(",")})
+           VALUES(${values.map((_,index)=>`$${index+1}`).join(",")}) RETURNING *`,
+          values,
         );
         const row = result.rows[0]!;
         await this.audit(client, user, tenant, row.id, "created", Object.keys(input), null, row);
@@ -174,7 +246,11 @@ export class LocationExtensionsService {
         const beforeResult = await client.query("SELECT * FROM core_locations WHERE tenant_id=$1 AND id=$2 FOR UPDATE", [tenant,id]);
         if (!beforeResult.rowCount) throw new ConflictException("Work location not found.");
         const before = beforeResult.rows[0]!;
+        const zoneReady=await this.minimumWageZoneReady(client);
+        if(Object.hasOwn(input,"minimum_wage_zone")&&!zoneReady)
+          throw new ServiceUnavailableException("The location wage-zone field is awaiting the approved tenant database migration.");
         await this.validateLocationProfile(client, tenant, input, before);
+        const archiveParam=zoneReady?34:32;
         const result = await client.query(
           `UPDATE core_locations SET
              name=COALESCE($3,name),
@@ -193,7 +269,8 @@ export class LocationExtensionsService {
              contact_name=CASE WHEN $26::boolean THEN $27::text ELSE contact_name END,
              contact_email=CASE WHEN $28::boolean THEN $29::text ELSE contact_email END,
              contact_phone=CASE WHEN $30::boolean THEN $31::text ELSE contact_phone END,
-             archived_at=CASE WHEN $32::boolean THEN CASE WHEN $33::boolean THEN COALESCE(archived_at,now()) ELSE NULL END ELSE archived_at END,
+              ${zoneReady?"minimum_wage_zone=CASE WHEN $32::boolean THEN $33::text ELSE minimum_wage_zone END,":""}
+              archived_at=CASE WHEN $${archiveParam}::boolean THEN CASE WHEN $${archiveParam+1}::boolean THEN COALESCE(archived_at,now()) ELSE NULL END ELSE archived_at END,
              updated_at=clock_timestamp()
            WHERE tenant_id=$1 AND id=$2 RETURNING *`,
           [tenant,id,input.name??null,Object.hasOwn(input,"city"),input.city??null,
@@ -204,7 +281,8 @@ export class LocationExtensionsService {
             Object.hasOwn(input,"is_head_office"),input.is_head_office??false,
             Object.hasOwn(input,"latitude"),input.latitude??null,Object.hasOwn(input,"longitude"),input.longitude??null,
             Object.hasOwn(input,"contact_name"),input.contact_name??null,Object.hasOwn(input,"contact_email"),input.contact_email??null,
-            Object.hasOwn(input,"contact_phone"),input.contact_phone??null,
+             Object.hasOwn(input,"contact_phone"),input.contact_phone??null,
+             ...(zoneReady?[Object.hasOwn(input,"minimum_wage_zone"),input.minimum_wage_zone??null]:[]),
             Object.hasOwn(input,"archived"),input.archived??false],
         );
         const row = result.rows[0]!;
@@ -320,7 +398,7 @@ export class LocationExtensionsService {
   ) {
     const companyId = current?.company_id ?? ("company_id" in input ? input.company_id : null);
     const final = (key: string) => Object.hasOwn(input,key) ? (input as Record<string,unknown>)[key] : current?.[key];
-    const geographyChanged=!current||["country_code","state","city"].some(key=>{
+    const geographyChanged=!current||["country_code","state","city","minimum_wage_zone"].some(key=>{
       const next=final(key),before=current[key];
       return key==="country_code"
         ?String(next??"").trim().toUpperCase()!==String(before??"").trim().toUpperCase()
@@ -332,32 +410,97 @@ export class LocationExtensionsService {
         "SELECT id FROM core_hr_countries WHERE tenant_id=$1 AND code=$2 AND status='active' FOR SHARE",
         [tenant,countryCode],
       );
-      if(!country.rowCount)throw new BadRequestException("Choose a country from the active Country master.");
+      let countryId=country.rows[0]?.id;
+      if(!countryId){
+        const globalCountry=await this.parentDb.query<{id:string}>(
+          "SELECT id FROM platform_geo_countries WHERE code=$1 AND status='active'",
+          [countryCode],
+        ).catch(error=>{
+          const code=(error as {code?:string})?.code;
+          if(code==="42P01"||code==="42703")return {rows:[],rowCount:0} as {rows:Array<{id:string}>;rowCount:number};
+          throw error;
+        });
+        countryId=globalCountry.rows[0]?.id;
+      }
+      if(!countryId)throw new BadRequestException("Choose a country from the active tenant or platform Country master.");
       const stateName=String(final("state")??"").trim();
       let stateId:string|undefined;
+      let globalStateId:string|undefined;
       if(stateName){
-        const state=await client.query<{id:string}>(
+        const state=country.rows[0]?.id?await client.query<{id:string}>(
           `SELECT s.id FROM core_hr_states s JOIN core_hr_countries c
              ON c.tenant_id=s.tenant_id AND c.id=s.country_id
            WHERE s.tenant_id=$1 AND c.id=$2 AND s.status='active'
              AND lower(regexp_replace(btrim(s.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($3),'\\s+',' ','g'))
            FOR SHARE OF s`,
           [tenant,country.rows[0]!.id,stateName],
-        );
-        if(!state.rowCount)throw new BadRequestException("Choose a state or region from the selected country's State master.");
-        stateId=state.rows[0]!.id;
+        ): {rows:[],rowCount:0};
+        stateId=state.rows[0]?.id;
+        if(!stateId){
+          const globalState=await this.parentDb.query<{id:string}>(
+            `SELECT s.id FROM platform_geo_states s JOIN platform_geo_countries c ON c.id=s.country_id
+             WHERE c.code=$1 AND c.status='active' AND s.status='active'
+               AND lower(regexp_replace(btrim(s.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($2),'\\s+',' ','g'))
+             FOR SHARE OF s`,
+            [countryCode,stateName],
+          ).catch(error=>{
+            const code=(error as {code?:string})?.code;
+            if(code==="42P01"||code==="42703")return {rows:[],rowCount:0} as {rows:Array<{id:string}>;rowCount:number};
+            throw error;
+          });
+          globalStateId=globalState.rows[0]?.id;
+        }
+        if(!stateId&&!globalStateId)throw new BadRequestException("Choose a state or region from the selected tenant or platform State master.");
       }
       const cityName=String(final("city")??"").trim();
       if(cityName){
-        if(!stateId)throw new BadRequestException("Choose a state or region before selecting a city.");
-        const city=await client.query(
+        let cityFound=false;
+        if(stateId){
+          const city=await client.query(
           `SELECT 1 FROM core_hr_cities
            WHERE tenant_id=$1 AND state_id=$2 AND status='active'
              AND lower(regexp_replace(btrim(name),'\\s+',' ','g'))=lower(regexp_replace(btrim($3),'\\s+',' ','g'))
            FOR SHARE`,
-          [tenant,stateId,cityName],
-        );
-        if(!city.rowCount)throw new BadRequestException("Choose a city from the selected State master.");
+            [tenant,stateId,cityName],
+          );
+          cityFound=Boolean(city.rowCount);
+        }
+        if(!cityFound){
+          const globalCity=await this.parentDb.query(
+            `SELECT 1 FROM platform_geo_cities c JOIN platform_geo_states s ON s.id=c.state_id
+             JOIN platform_geo_countries p ON p.id=s.country_id
+             WHERE p.code=$1 AND p.status='active' AND s.status='active' AND c.status='active'
+               AND lower(regexp_replace(btrim(s.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($2),'\\s+',' ','g'))
+               AND lower(regexp_replace(btrim(c.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($3),'\\s+',' ','g'))
+             FOR SHARE OF c`,
+            [countryCode,stateName,cityName],
+          ).catch(error=>{
+            const code=(error as {code?:string})?.code;
+            if(code==="42P01"||code==="42703")return {rows:[],rowCount:0};
+            throw error;
+          });
+          cityFound=Boolean(globalCity.rowCount);
+        }
+        if(!cityFound)throw new BadRequestException("Choose a city from the selected tenant or platform City master.");
+      }
+      const zoneName=String(final("minimum_wage_zone")??"").trim();
+      if(zoneName){
+        if(!stateName)throw new BadRequestException("Choose a state or region before selecting a minimum wage zone.");
+        const zone=await this.parentDb.query(
+          `SELECT 1 FROM platform_minimum_wage_zones z
+           JOIN platform_geo_states s ON s.id=z.state_id
+           JOIN platform_geo_countries c ON c.id=s.country_id
+           WHERE c.code=$1 AND c.status='active' AND s.status='active' AND z.status='active'
+             AND lower(regexp_replace(btrim(s.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($2),'\\s+',' ','g'))
+             AND lower(regexp_replace(btrim(z.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($3),'\\s+',' ','g'))
+           FOR SHARE OF z`,
+          [countryCode,stateName,zoneName],
+        ).catch(error=>{
+          const code=(error as {code?:string})?.code;
+          if(code==="42P01"||code==="42703")return {rows:[],rowCount:0};
+          throw error;
+        });
+        if(!zone.rowCount)throw new BadRequestException("Choose a minimum wage zone from the active platform list for this state.");
       }
     }
     const nextCode=normalizeCode((final("code") as string|null|undefined)??null);

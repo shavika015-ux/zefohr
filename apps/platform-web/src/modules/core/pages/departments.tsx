@@ -6,6 +6,7 @@ import { EmptyState, LoadingState } from "../../../components/ui";
 import { PageHeading } from "../../../components/workspace-layout";
 import { Link } from "wouter";
 import { useSession } from "../../../lib/session";
+import { AccountDialog, DialogActions, ListHead, notifySetupChanged, wantsAnother } from "../components/account-list";
 
 type Department={
   id:string;name:string;code:string;parent_id:string|null;parent_name:string|null;archived_at:string|null;employee_count:number;
@@ -50,7 +51,7 @@ function ScopedReference({label,kind,companyId,value,onChange,options}:{
   </div>;
 }
 
-export function DepartmentsPage(){
+export function DepartmentsPage({embedded=false}:{embedded?:boolean}){
   const session=useSession();
   const [page,setPage]=useState<Page|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");
   const [search,setSearch]=useState("");const [showArchived,setShowArchived]=useState(false);const [companyFilter,setCompanyFilter]=useState("");
@@ -106,6 +107,7 @@ export function DepartmentsPage(){
   };
   const save=async(event:FormEvent)=>{
     event.preventDefault();setBusy(true);setError("");
+    const again=wantsAnother(event);
     try{
       const body:Record<string,unknown>={name:form.name.trim(),code:form.code.trim().toUpperCase(),parent_id:form.parent_id||null};
       if(meta?.ready){
@@ -115,6 +117,7 @@ export function DepartmentsPage(){
       }
       await api(editing?`/hrms/core/departments/${editing.id}`:"/hrms/core/departments",{method:editing?"PATCH":"POST",body:JSON.stringify(body)});
       setShowForm(false);setEditing(null);setForm(blank);setNotice(editing?"Department updated.":"Department added.");await load();if(meta?.ready)await loadHierarchy();
+      notifySetupChanged();if(again)start();
     }catch(e){setError(e instanceof Error?e.message:"Could not save department.");}finally{setBusy(false);}
   };
   const remove=async(item:Department)=>{
@@ -204,6 +207,56 @@ export function DepartmentsPage(){
       {!item.archived_at&&<button className="icon-button" aria-label={`Delete ${item.name}`} disabled={busy||item.employee_count>0||Boolean(item.cost_center_count)||Boolean(item.cost_center_id)} title={item.employee_count||item.cost_center_count||item.cost_center_id?"Records are linked; archive it instead.":"Delete department"} onClick={()=>void remove(item)}><Trash2 size={15}/></button>}
     </div></article>;
   })}</div>;
+
+  const canImport=session.user?.permissionCodes?.includes("hrms.masters.import")&&session.user?.permissionCodes?.includes("hrms.masters.create");
+  if(embedded)return <>
+    <ListHead count={page?page.items.length:null} more={Boolean(page?.next_cursor)} showArchived={showArchived} onArchived={value=>{setShowArchived(value);setPage(null);}}>
+      <button className="al-button is-primary" onClick={()=>start()}>Add department</button>
+      {canImport&&<Link className="al-button" href="/imports/departments">Import</Link>}
+    </ListHead>
+    {notice&&<p className="success-banner" role="status">{notice}</p>}
+    {error&&!showForm&&<p className="error-banner" role="alert">{error} <button type="button" onClick={()=>void load()}>Retry</button></p>}
+    <div className="al-table"><table>
+      <thead><tr><th>Department name</th><th>Code</th><th>Users</th><th>Mail alias</th><th>Department lead</th><th>Parent department</th><th><span className="al-sr">Actions</span></th></tr></thead>
+      <tbody>
+        {page?.items.map(item=><tr key={item.id}>
+          <td><strong>{item.name}</strong>{item.archived_at&&<em>Archived</em>}</td><td>{item.code}</td><td className="al-count">{item.employee_count}</td><td>—</td>
+          <td>{item.department_head_name??labels.get(item.id)?.department_head_name??"—"}</td><td>{item.parent_name??labels.get(item.id)?.parent_name??"—"}</td>
+          <td className="al-actions"><button onClick={()=>start({...labels.get(item.id),...item})}>Edit</button><button disabled={busy} onClick={()=>void toggleArchived(item)}>{item.archived_at?"Restore":"Archive"}</button></td>
+        </tr>)}
+        {!page?.items.length&&<tr><td colSpan={7} className="al-empty">{busy?"Loading…":page?"No departments yet.":"Departments are unavailable."}</td></tr>}
+      </tbody>
+    </table></div>
+    {page?.next_cursor&&<button className="al-button" disabled={busy} onClick={()=>void load(page.next_cursor,true)}>Load more</button>}
+    {showForm&&<AccountDialog title={editing?"Edit Department":"Add Department"} onClose={()=>{setShowForm(false);setEditing(null);}}>
+      <form onSubmit={e=>void save(e)}>
+        <div className="al-body">
+          {error&&<p className="error-banner" role="alert">{error}</p>}
+          <section><h3>Department details</h3><div className="al-columns">
+            <div>
+              <label>Department name *<input required maxLength={120} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+              <label>Department code *<input required maxLength={40} value={form.code} onChange={e=>setForm({...form,code:e.target.value})}/></label>
+              <label>Mail alias<input disabled placeholder="Not available yet"/></label>
+            </div>
+            <div>
+              {meta?.ready?<ScopedReference label="Department lead" kind="employees" companyId={editing?editing.company_id??"":form.company_id} value={form.department_head_id} onChange={value=>setForm(current=>({...current,department_head_id:value}))} options={editing?.department_head_name?[{id:editing.department_head_id??"",label:editing.department_head_name}]:[]}/>
+                :<label>Department lead<select disabled><option>Not available yet</option></select></label>}
+              <label>Parent department<select value={form.parent_id} onChange={e=>setForm({...form,parent_id:e.target.value})}><option value="">Select</option>{(meta?.ready?hierarchy:page?.items??[]).filter(d=>d.id!==editing?.id&&d.company_id===(editing?.company_id??(form.company_id||null))).map(d=><option key={d.id} value={d.id}>{d.name}{d.archived_at?" (archived)":""}</option>)}</select></label>
+            </div>
+          </div></section>
+          {meta?.ready&&<details><summary>More details</summary><div className="al-grid">
+            <label>Company<select value={form.company_id} disabled={Boolean(editing)} onChange={e=>setForm({...form,company_id:e.target.value,parent_id:"",department_head_id:"",business_unit_id:"",cost_center_id:""})}><option value="">Unassigned</option>{companies.filter(c=>c.status==="active").map(c=><option key={c.id} value={c.id}>{c.code} · {c.legal_name}</option>)}</select></label>
+            {form.company_id&&<ScopedReference label="Business unit" kind="business-units" companyId={form.company_id} value={form.business_unit_id} onChange={value=>setForm(current=>({...current,business_unit_id:value}))} options={editing?.business_unit_name?[{id:editing.business_unit_id??"",label:editing.business_unit_name}]:[]}/>}
+            {form.company_id&&<ScopedReference label="Default cost center" kind="cost-centers" companyId={form.company_id} value={form.cost_center_id} onChange={value=>setForm(current=>({...current,cost_center_id:value}))} options={editing?.cost_center_name?[{id:editing.cost_center_id??"",label:editing.cost_center_name}]:[]}/>}
+            <label>Effective from<input type="date" value={form.effective_from} onChange={e=>setForm({...form,effective_from:e.target.value})}/></label>
+            <label>Effective to<input type="date" value={form.effective_to} onChange={e=>setForm({...form,effective_to:e.target.value})}/></label>
+            <label>Description<textarea maxLength={2000} rows={2} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
+          </div></details>}
+        </div>
+        <DialogActions busy={busy} editing={Boolean(editing)} onCancel={()=>{setShowForm(false);setEditing(null);}}/>
+      </form>
+    </AccountDialog>}
+  </>;
 
   return <><PageHeading title="Departments" description="Organise your people into teams and reporting groups." action={<div className="core-master-actions">{session.user?.permissionCodes?.includes("hrms.masters.import")&&session.user?.permissionCodes?.includes("hrms.masters.create")&&<Link className="secondary-button" href="/imports/departments">Import</Link>}<button className="primary-button" onClick={()=>start()}><CirclePlus size={16}/>Add department</button></div>}/>
     {notice&&<p className="success-banner" role="status">{notice}</p>}

@@ -38,6 +38,18 @@ test("payroll prefill sums employee earnings and deductions but excludes employe
   assert.deepEqual(result.lines.map(line=>line.monthly_amount),["30000.00","12000.00","6000.00","1800.00"]);
 });
 
+test("reimbursement components remain separate from gross payroll earnings",()=>{
+  const result=calculateEmployeePayrollAmounts(120000,[
+    {component_code:"base",component_name:"Base pay",component_type:"earning",
+      calculation_method:"fixed_monthly",fixed_monthly_amount:"9000"},
+    {component_code:"expense_reimbursement",component_name:"Expense reimbursement",component_type:"reimbursement",
+      calculation_method:"fixed_monthly",fixed_monthly_amount:"500"},
+  ]);
+  assert.equal(result.gross_amount,"9000.00");
+  assert.equal(result.lines.length,2);
+  assert.equal(result.lines[1]?.component_type,"reimbursement");
+});
+
 test("payroll prefill rejects salary templates allocated above the employee CTC",()=>{
   assert.throws(()=>calculateEmployeePayrollAmounts(160000,[
     {component_code:"salary",component_name:"Salary",component_type:"earning",
@@ -58,6 +70,24 @@ test("working-day proration applies recorded advance recoveries after salary com
   assert.equal(result.deductions_amount,"2120.00");
   assert.equal(result.net_amount,"35680.00");
   assert.equal(result.lines[0]?.payroll_amount,"27000.00");
+});
+
+test("component rounding and paid-day proration rules apply per salary line",()=>{
+  const base=calculateEmployeePayrollAmounts(48000,[
+    {
+      component_code:"basic",component_name:"Basic",component_type:"earning",
+      calculation_method:"fixed_monthly",fixed_monthly_amount:"1000.50",
+      rounding_rule:"nearest_rupee",prorate_by_paid_days:false,
+    },
+    {
+      component_code:"allowance",component_name:"Allowance",component_type:"earning",
+      calculation_method:"fixed_monthly",fixed_monthly_amount:"1000.50",
+      rounding_rule:"exact_paise",prorate_by_paid_days:true,
+    },
+  ]);
+  const result=calculateProratedPayrollAmounts(base,15,30,"0.00");
+  assert.equal(result.gross_amount,"1501.25");
+  assert.deepEqual(result.lines.map(line=>line.payroll_amount),["1001.00","500.25"]);
 });
 
 test("working-day proration blocks deductions above the final gross",()=>{

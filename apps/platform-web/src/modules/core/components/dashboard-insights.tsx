@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   WalletCards,
   UsersRound,
+  UserRound,
 } from "lucide-react";
 import { Link } from "wouter";
 import { api } from "../../../lib/api";
@@ -99,7 +100,7 @@ type AsyncResult<T> = { status: "loading" } | { status: "error"; message: string
 const numberFormat = new Intl.NumberFormat("en-IN");
 const dateFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const monthFormat = new Intl.DateTimeFormat("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
-const chartColors = ["#178b91", "#e28a67", "#7188a4", "#c6a44e", "#79aaa1", "#bd7580"];
+const chartColors = ["#174491", "#e28a67", "#7188a4", "#c6a44e", "#798baa", "#bd7580"];
 
 function localDate(date: Date) {
   const year = date.getFullYear();
@@ -514,9 +515,17 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
   }, [canViewPayroll, reloadKey]);
 
   const overviewRow = <div className="zhr-dashboard-overview-row">{hero}</div>;
+  const profileEntry = <div className="zhr-overview-profile-entry">
+    <Link href="/profile" aria-label={`Open My profile for ${user.fullName}`}>
+      <span className="zhr-overview-profile-avatar" aria-hidden="true">{initials(user.fullName)}</span>
+      <span><strong>{user.fullName}</strong><small>My profile</small></span>
+      <UserRound size={15} aria-hidden="true" />
+    </Link>
+  </div>;
 
   if (dashboard.status === "loading") {
     return <section className="zhr-dashboard" aria-label="People operations dashboard" aria-busy="true">
+      {profileEntry}
       {overviewRow}
       <div className="zhr-metrics-grid">{[0, 1, 2, 3, 4].map((item) => <div className="zhr-metric-skeleton" key={item} />)}</div>
       <div className="zhr-dashboard-grid">{[0, 1, 2, 3, 4, 5, 6, 7].map((item) => <div className="zhr-panel-skeleton" key={item} />)}</div>
@@ -525,6 +534,7 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
 
   if (dashboard.status === "error") {
     return <section className="zhr-dashboard zhr-dashboard-error" aria-label="People operations dashboard">
+      {profileEntry}
       {overviewRow}
       <PanelState title="People insights couldn’t load" detail={dashboard.message} retry={retry} error />
     </section>;
@@ -551,6 +561,7 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
 
   return (
     <section className="zhr-dashboard" aria-label="People operations insights">
+      {profileEntry}
       {overviewRow}
 
       <div className="zhr-metrics-grid">

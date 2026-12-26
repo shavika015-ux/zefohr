@@ -176,6 +176,7 @@ const locationFields={
   name: z.string().trim().min(1).max(120),
   city: optionalText(120),
   state: optionalText(120),
+  minimum_wage_zone: optionalText(120),
   country_code: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/),
   timezone: locationTimezone.default("Asia/Kolkata"),
   company_id:uuid.nullable().optional(),

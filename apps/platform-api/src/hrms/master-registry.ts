@@ -12,10 +12,15 @@ import { employeeLookupSchema, documentChecklistSchema } from "./core/employee-s
 export const masterActions = ["view","create","edit","deactivate","import","export"] as const;
 export type MasterAction = typeof masterActions[number];
 export const registrationFields = ["cin","pan","tan","gstin","pf_establishment_code","esi_code"] as const;
+/** Added by tenant migration 040; absent from rows until it is applied. */
+export const companyProfileFields = [
+  "website","organization_type","contact_person","contact_number","contact_email",
+  "address_line1","address_line2","city","state","postal_code",
+] as const;
 export const companyFields = [
   "code","legal_name","trade_name",...registrationFields,"registered_address","registered_country_code",
   "financial_year_start_month","currency_code","date_format","timezone","legal_details_confirmed",
-  "status","effective_from","effective_to",
+  "status","effective_from","effective_to",...companyProfileFields,
 ] as const;
 export type MasterRow = Record<string, unknown> & { id: string; code: string; status: string };
 export type MasterDefinition = {
@@ -254,7 +259,9 @@ const masterFieldLabels:Readonly<Record<string,string>>={
   expiry_applicable:"Expiry applicable",applicable_employee_types:"Applicable employee types",max_size_mb:"Maximum file size (MB)",
   allowed_formats:"Allowed file formats",description:"Description",category:"Category",
   employee_category_id:"Employee category ID",employee_type:"Employee type",document_type_codes:"Document type codes",
-  status:"Status",
+  status:"Status",website:"Website",organization_type:"Type of organization",contact_person:"Contact person",
+  contact_number:"Contact number",contact_email:"Contact email",address_line1:"Address line 1",
+  address_line2:"Address line 2",city:"City",state:"State",postal_code:"ZIP / PIN code",
 };
 export type MasterFieldGuideItem={field:string;label:string;requirement:"Required"|"Optional"|"Conditional";notes:string};
 export function masterFieldGuide(definition:MasterDefinition):MasterFieldGuideItem[]{
@@ -317,6 +324,8 @@ export function cleanInput(definition: MasterDefinition, body: unknown, previous
 export function safeMaster(definition: MasterDefinition, row: MasterRow) {
   const result: Record<string,unknown>={ id:row.id };
   for(const field of [...definition.fields,"created_at","updated_at","is_active"]) {
+    // Lets the client tell "not stored yet" (key absent) from "blank" (null).
+    if((companyProfileFields as readonly string[]).includes(field)&&!(field in row))continue;
     if(!definition.sensitive.includes(field)) result[field]=
       ["effective_from","effective_to"].includes(field)&&row[field] instanceof Date
         ? (row[field] as Date).toISOString().slice(0,10) : row[field]??null;
@@ -330,6 +339,8 @@ export function auditSnapshot(definition: MasterDefinition, row?: MasterRow) {
   const snapshot=safeMaster(definition,row);
   // Office address and legal registration values are never copied to audit.
   delete snapshot.registered_address;
+  for(const field of ["contact_person","contact_number","contact_email","address_line1","address_line2","city","state","postal_code"])
+    delete snapshot[field];
   return snapshot;
 }
 /** For future company-owned new masters; deliberately not wired into old forms. */

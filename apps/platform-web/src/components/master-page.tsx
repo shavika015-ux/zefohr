@@ -385,7 +385,7 @@ function MasterPageInner({ config }: { config: MasterConfig }) {
     {scoped && !co.items && !co.error && <p className="mp-hint" role="status">Loading companies…</p>}
     {scoped && co.items && usable.length === 0 && <div className="mp-warn" role="note">
       <strong>No usable company yet.</strong> {config.title} belong to one company. Creating, importing and catalogue top-up need a company that is active and currently within its effective dates.{" "}
-      <Link href="/masters/companies" className="mp-link">Open Companies</Link> to activate or verify one first.</div>}
+      <Link href="/settings/account" className="mp-link">Open Manage Account</Link> to activate or verify one first.</div>}
 
     <form className="mp-toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setAppliedSearch(search.trim()); setPage(1); }}>
       <label className="hr-search"><span className="sr-only" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search</span><Search size={16} /><input aria-label={`Search ${config.title.toLowerCase()}`} placeholder={config.searchPlaceholder ?? "Search code or name"} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
@@ -731,10 +731,6 @@ function EditDialog({ config, companies, usable, defaultCompany, canEdit, target
       {error && <p className="error-banner" role="alert">{error}</p>}
       {record?.status === "inactive" && <p className="mp-warn">This record is inactive. Setting status to Active will re-run the activation checks.</p>}
       {wantsActive && config.activationNote && <p className="mp-warn">{config.activationNote}</p>}
-      {config.sections.map((s) => <fieldset key={s.id} className="mp-section"><legend>{s.title}</legend>{s.note && <p>{s.note}</p>}
-        <div className="mp-grid">{config.fields.filter((f) => f.section === s.id).map((f) => renderField(f))}</div>
-        {s.id === "registrations" && removals.length > 0 && <label className="mp-check mp-warn mp-danger" style={{ marginTop: 10 }}><input type="checkbox" checked={confirmRemove} onChange={(e) => setConfirmRemove(e.target.checked)} /><span>I confirm removing {removals.join(", ").toUpperCase()} from this record.</span></label>}
-      </fieldset>)}
       {config.logo && !canEdit && <p className="mp-hint">Logo upload needs edit permission. Ask an administrator to add the logo after creation.</p>}
       {config.logo && canEdit && <fieldset className="mp-section"><legend>Logo</legend><p>PNG, JPEG or SVG, up to 2 MB. The image preview appears immediately; upload completes when you save.</p>
         <div className="mp-logo-row"><div className="mp-logo">{logoPreview && !logoPreviewError ? <img src={logoPreview} alt="Selected logo preview" onError={() => setLogoPreviewError("The selected file could not be previewed. Choose a valid PNG, JPEG, or SVG image.")} /> : logoPreviewError ? "Preview failed" : existingLogo.url ? <img src={existingLogo.url} alt="Current logo" onError={() => setLogoPreviewError("The saved logo could not be displayed. Choose and save the image again.")} /> : "No logo"}</div>
@@ -744,6 +740,10 @@ function EditDialog({ config, companies, usable, defaultCompany, canEdit, target
         {logoPreviewError && <p className="mp-logo-error" role="alert">{logoPreviewError}</p>}
         {existingLogo.error && !logoFile && <p className="mp-logo-error" role="alert">{existingLogo.error}</p>}
       </fieldset>}
+      {config.sections.map((s) => <fieldset key={s.id} className="mp-section"><legend>{s.title}</legend>{s.note && <p>{s.note}</p>}
+        <div className="mp-grid">{config.fields.filter((f) => f.section === s.id).map((f) => renderField(f))}</div>
+        {s.id === "registrations" && removals.length > 0 && <label className="mp-check mp-warn mp-danger" style={{ marginTop: 10 }}><input type="checkbox" checked={confirmRemove} onChange={(e) => setConfirmRemove(e.target.checked)} /><span>I confirm removing {removals.join(", ").toUpperCase()} from this record.</span></label>}
+      </fieldset>)}
     </form>
   </Dialog>;
 }

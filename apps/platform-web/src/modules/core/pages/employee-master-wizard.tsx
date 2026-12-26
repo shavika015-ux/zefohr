@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
-  ArrowRight,
   BriefcaseBusiness,
   CalendarDays,
   Check,
@@ -73,7 +72,7 @@ type LocationOption = DirectoryOption & { city: string | null };
 type ManagerOption = { id: string; employee_code: string; full_name: string; company_id?: string | null };
 type CompanyOption = { id: string; code: string; legal_name: string | null; status: string; effective_from: string | null; effective_to: string | null };
 type EmployeeCategoryOption={id:string;name:string};
-type GeographyOption={id:string;code:string;name:string;status:"active"|"inactive"};
+export type GeographyOption={id:string;code:string;name:string;status:"active"|"inactive"};
 type EmployeeRecordForWizard = Omit<Partial<EmployeeMasterFormData>,"company_id"> & {company_id?:string|null};
 
 type EmployeeMasterWizardProps = {
@@ -151,10 +150,10 @@ const steps = [
   { title: "Address Information", icon: MapPin, description: "Addresses and emergency contact" },
   { title: "Assignments", icon: BriefcaseBusiness, description: "Role, team and reporting" },
   { title: "Statutory Information", icon: Fingerprint, description: "Optional government identifiers" },
-  { title: "Pay Structure", icon: WalletCards, description: "Confirmation date and next steps" },
+  { title: "Pay Structure", icon: WalletCards, description: "Employee confirmation date" },
 ];
 
-async function loadGeographyOptions(kind:"countries"|"states"|"cities",parentId?:string){
+export async function loadGeographyOptions(kind:"countries"|"states"|"cities",parentId?:string){
   const options:GeographyOption[]=[];
   for(let page=1;page<=100;page++){
     const params=new URLSearchParams({page:String(page),page_size:"100",status:"active"});
@@ -453,16 +452,8 @@ export function EmployeeMasterWizard({
     setSubmitError("");
   };
 
-  const goNext = () => {
-    const stepErrors = validate(activeStep);
-    setErrors(stepErrors);
-    if (Object.keys(stepErrors).length) return;
-    changeStep(activeStep + 1);
-  };
-
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if(activeStep<steps.length-1){goNext();return;}
     setSubmitError("");
     const completeErrors = steps.reduce<StepErrors>((allErrors, _step, index) => ({
       ...allErrors,
@@ -882,16 +873,10 @@ export function EmployeeMasterWizard({
                 <ArrowLeft size={14} aria-hidden="true" /> Previous
               </button>
             )}
-            {activeStep < steps.length - 1 ? (
-              <button key="next-section" className="ew-button ew-button-primary" type="button" onClick={event=>{event.preventDefault();goNext();}} disabled={submitting}>
-                Next <ArrowRight size={14} aria-hidden="true" />
-              </button>
-            ) : (
-              <button key="save-employee" className="ew-button ew-button-primary" type="submit" disabled={submitting}>
-                {submitting ? "Saving…" : isEditing ? "Save changes" : "Create employee"}
-                {!submitting && <Check size={14} aria-hidden="true" />}
-              </button>
-            )}
+            <button key="save-employee" className="ew-button ew-button-primary" type="submit" disabled={submitting}>
+              {submitting ? "Saving…" : isEditing ? "Save changes" : "Create employee"}
+              {!submitting && <Check size={14} aria-hidden="true" />}
+            </button>
           </div>
         </footer>
       </form>

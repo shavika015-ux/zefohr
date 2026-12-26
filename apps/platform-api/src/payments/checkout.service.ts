@@ -9,6 +9,7 @@ import {
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { PlatformDatabase } from "../database/platform-database.js";
+import { getTrialDatabaseUrl } from "../database/runtime-connections.js";
 import { IdempotencyService } from "../database/idempotency.js";
 import { verifySignupToken } from "../signup/signup-token.js";
 import { ConfiguredEmailProvider, type EmailMessage } from "../signup/email-provider.js";
@@ -62,7 +63,7 @@ export class CheckoutService {
           const plan = await this.getPlan(client, planCode);
           this.assertPlanConfigured(plan);
           if (plan.code === "trial") {
-            if (!process.env.TRIAL_DATABASE_URL) {
+            if (!getTrialDatabaseUrl()) {
               throw new ServiceUnavailableException("The trial database is not configured.");
             }
             this.emailProvider.assertReady();
@@ -477,7 +478,7 @@ export class CheckoutService {
     if (prior.rowCount) {
       throw new ConflictException("An account already exists for this email. Sign in instead.");
     }
-    if (plan.code === "trial" && !process.env.TRIAL_DATABASE_URL) {
+    if (plan.code === "trial" && !getTrialDatabaseUrl()) {
       throw new ServiceUnavailableException("The trial database is not configured.");
     }
     const accountId = randomUUID();
@@ -526,7 +527,11 @@ export class CheckoutService {
       throw new ServiceUnavailableException("WEBSITE_PUBLIC_URL is required for password setup email.");
     }
     const setupUrl = new URL("/platform/set-password", websiteUrl);
-    if (process.env.NODE_ENV === "production" && setupUrl.protocol !== "https:") {
+    if (
+      process.env.NODE_ENV === "production" &&
+      process.env.ALLOW_HTTP !== "true" &&
+      setupUrl.protocol !== "https:"
+    ) {
       throw new ServiceUnavailableException("WEBSITE_PUBLIC_URL must use HTTPS in production.");
     }
     setupUrl.searchParams.set("token", passwordSetupToken);

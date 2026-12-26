@@ -162,11 +162,13 @@ const roleCodesForMember = (member: TeamMember): RoleCode[] => {
   return builtInRoles.some((role) => role.value === member.role) ? [member.role as RoleCode] : [];
 };
 
-export function TeamUsersPage() {
+type TeamUsersTab = "members" | "roles" | "role-master" | "audit";
+
+export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUsersTab } = {}) {
   const [page, setPage] = useState<Page | null>(null);
   const [roleCatalog, setRoleCatalog] = useState<RoleCatalog | null>(null);
   const [savedRolePermissions, setSavedRolePermissions] = useState<Record<RoleCode, string[]>>({} as Record<RoleCode, string[]>);
-  const [activeTab, setActiveTab] = useState<"members" | "roles" | "role-master" | "audit">("members");
+  const [activeTab, setActiveTab] = useState<TeamUsersTab>(initialTab);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<InviteForm>({
     full_name: "",

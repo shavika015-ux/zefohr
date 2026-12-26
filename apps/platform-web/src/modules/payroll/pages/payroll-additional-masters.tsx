@@ -64,9 +64,9 @@ function masterSummary(item:Master){
   return parts.join(" · ")||"Configuration details not entered";
 }
 
-export function PayrollAdditionalMastersPanel(){
-  const [group,setGroup]=useState<MasterGroup>("periods");
-  const [type,setType]=useState<MasterType>("professional_tax");
+export function PayrollAdditionalMastersPanel({initialGroup="periods",initialType="professional_tax"}:{initialGroup?:MasterGroup;initialType?:MasterType}={}){
+  const [group,setGroup]=useState<MasterGroup>(initialGroup);
+  const [type,setType]=useState<MasterType>(initialType);
   const [groups,setGroups]=useState<PayGroup[]>([]);
   const [periods,setPeriods]=useState<Period[]>([]);
   const [masters,setMasters]=useState<Master[]>([]);
@@ -106,6 +106,7 @@ export function PayrollAdditionalMastersPanel(){
     }catch(problem){setError(problem instanceof Error?problem.message:"Could not load Payroll masters.");}
     finally{setMasterLoading(false);}
   };
+  useEffect(()=>{setGroup(initialGroup);setType(initialType);},[initialGroup,initialType]);
   useEffect(()=>{void loadPeriods();},[]);
   useEffect(()=>{if(group!=="periods")void loadMasters(type);},[group,type]);
 

@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
+import { z } from "zod";
 import { AuthGuard } from "../../auth/auth.guard.js";
 import {
   AllowDuringReadOnly,
@@ -35,6 +36,10 @@ import { WorkScheduleService } from "./work-schedule.service.js";
 
 type Request = FastifyRequest & { user: CoreUser };
 const invalid = () => new BadRequestException("Review the work schedule details and try again.");
+const holidayTemplateCopySchema=z.object({
+  name:z.string().trim().min(1).max(160),
+  location_ids:z.array(z.string().uuid()).min(1).max(200),
+}).strict();
 const workSettingLabels: Record<string, string> = {
   timezone: "Time zone",
   working_days: "Working days",
@@ -111,11 +116,33 @@ export class WorkScheduleController {
     return this.service.createHoliday(request.user, parsed.data, request.ip).catch(mapPostgresError);
   }
 
+  @Patch("holidays/:id")
+  updateHoliday(@Req() request:Request,@Param("id",ParseUUIDPipe) id:string,@Body() body:unknown){
+    const parsed=workHolidaySchema.safeParse(body);
+    if(!parsed.success)throw invalid();
+    return this.service.updateHoliday(request.user,id,parsed.data).catch(mapPostgresError);
+  }
+
   @Post("calendars")
   createCalendar(@Req() request:Request,@Body() body:unknown){
     const parsed=workHolidayCalendarSchema.safeParse(body);
     if(!parsed.success)throw invalid();
     return this.service.createCalendar(request.user,parsed.data).catch(mapPostgresError);
+  }
+
+  @Get("calendars/templates")
+  @AllowDuringReadOnly()
+  listPublishedHolidayTemplates(@Req() request:Request){
+    return this.service.listPublishedHolidayTemplates(request.user).catch(mapPostgresError);
+  }
+
+  @Post("calendars/templates/:id/copy")
+  copyPublishedHolidayTemplate(
+    @Req() request:Request,@Param("id",ParseUUIDPipe) id:string,@Body() body:unknown,
+  ){
+    const parsed=holidayTemplateCopySchema.safeParse(body);
+    if(!parsed.success)throw invalid();
+    return this.service.copyPublishedHolidayTemplate(request.user,id,parsed.data).catch(mapPostgresError);
   }
 
   @Patch("calendars/:id")

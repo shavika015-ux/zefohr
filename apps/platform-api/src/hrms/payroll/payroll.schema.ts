@@ -17,6 +17,7 @@ const effectiveDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value)=>{
 },"Enter a valid calendar date.");
 const contributionRate=z.string().trim().regex(/^\d{1,3}(?:\.\d{1,4})?$/)
   .refine(value=>Number(value)<=100,"Contribution rates cannot exceed 100%.");
+const taxExemptionSection=z.enum(["none","80c","80d","hra_rent","home_loan","nps","other"]);
 
 const toPaise = (value: string) => {
   const [rupees, fraction = ""] = value.split(".");
@@ -88,21 +89,49 @@ export const payGroupUpdateSchema = z.object({
 export const payComponentCreateSchema = z.object({
   code,
   name,
+  name_on_payslip:z.string().trim().min(1).max(100).nullable().optional(),
   description,
-  component_type:z.enum(["earning","deduction","employer_contribution"]),
+  component_type:z.enum(["earning","deduction","employer_contribution","reimbursement"]),
   calculation_basis:z.enum(["manual","fixed_amount","percent_of_gross","formula"]),
+  pay_frequency:z.enum(["monthly","weekly","biweekly","semi_monthly"]).nullable().optional(),
+  amount_per_month:salaryAmount.nullable().optional(),
+  max_amount_per_month:salaryAmount.nullable().optional(),
+  rounding_rule:z.enum(["nearest_rupee","round_up_rupee","round_down_rupee","exact_paise"]).nullable().optional(),
+  effective_from:effectiveDate.nullable().optional(),
   taxable:z.boolean().nullable().optional(),
   pf_wage:z.boolean().nullable().optional(),
   esi_wage:z.boolean().nullable().optional(),
+  prorate_by_paid_days:z.boolean().nullable().optional(),
+  counts_for_overtime_rate:z.boolean().nullable().optional(),
+  bonus_wage:z.boolean().nullable().optional(),
+  gratuity_wage:z.boolean().nullable().optional(),
+  counts_as_wages:z.boolean().nullable().optional(),
+  tax_exemption_section:taxExemptionSection.nullable().optional(),
+  show_on_payslip:z.boolean().optional(),
+  is_active:z.boolean().optional(),
 }).strict();
 export const payComponentUpdateSchema = z.object({
   name:name.optional(),
+  name_on_payslip:z.string().trim().min(1).max(100).nullable().optional(),
   description,
-  component_type:z.enum(["earning","deduction","employer_contribution"]).optional(),
+  component_type:z.enum(["earning","deduction","employer_contribution","reimbursement"]).optional(),
   calculation_basis:z.enum(["manual","fixed_amount","percent_of_gross","formula"]).optional(),
+  pay_frequency:z.enum(["monthly","weekly","biweekly","semi_monthly"]).nullable().optional(),
+  amount_per_month:salaryAmount.nullable().optional(),
+  max_amount_per_month:salaryAmount.nullable().optional(),
+  rounding_rule:z.enum(["nearest_rupee","round_up_rupee","round_down_rupee","exact_paise"]).nullable().optional(),
+  effective_from:effectiveDate.nullable().optional(),
   taxable:z.boolean().nullable().optional(),
   pf_wage:z.boolean().nullable().optional(),
   esi_wage:z.boolean().nullable().optional(),
+  prorate_by_paid_days:z.boolean().nullable().optional(),
+  counts_for_overtime_rate:z.boolean().nullable().optional(),
+  bonus_wage:z.boolean().nullable().optional(),
+  gratuity_wage:z.boolean().nullable().optional(),
+  counts_as_wages:z.boolean().nullable().optional(),
+  tax_exemption_section:taxExemptionSection.nullable().optional(),
+  show_on_payslip:z.boolean().optional(),
+  is_active:z.boolean().optional(),
 }).strict().refine((value)=>Object.keys(value).length>0,"Provide a pay component change.");
 
 const salaryStructureLineSchema=z.object({
@@ -188,6 +217,13 @@ export const statutoryContributionRuleSchema=z.object({
 
 export const statutoryContributionRuleListSchema=z.object({
   contribution_type:z.enum(["pf","esi"]).optional(),
+}).strict();
+export const statutoryContributionRuleEffectiveSchema=z.object({
+  contribution_type:z.enum(["pf","esi"]),
+  date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value=>{
+    const parsed=new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+  },"Enter a valid calendar date."),
 }).strict();
 
 export type PayrollRunListQuery = z.infer<typeof payrollRunListSchema>;

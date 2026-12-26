@@ -99,7 +99,7 @@ type PayrollBatchItem={
   lines:Array<{
     component_code:string;
     component_name:string;
-    component_type:"earning"|"deduction"|"employer_contribution";
+    component_type:"earning"|"deduction"|"employer_contribution"|"reimbursement";
     monthly_amount:string;
     payroll_amount:string;
   }>;
@@ -353,7 +353,8 @@ export class PayrollService {
       const end=toIsoDate(run.period_end);
       const structureResult=await client.query(
         `SELECT s.id,s.code,s.name,s.currency_code,
-                pc.code AS component_code,pc.name AS component_name,pc.component_type,
+                pc.code AS component_code,COALESCE(pc.name_on_payslip,pc.name) AS component_name,
+                pc.component_type,pc.rounding_rule,pc.prorate_by_paid_days,
                 l.calculation_method,l.fixed_monthly_amount,l.percent_of_ctc,l.formula
          FROM core_salary_structures s
          JOIN core_salary_structure_lines l
@@ -377,6 +378,8 @@ export class PayrollService {
         component_name:String(row.component_name),
         component_type:row.component_type as SalaryCalculationLine["component_type"],
         calculation_method:row.calculation_method as SalaryCalculationLine["calculation_method"],
+        rounding_rule:row.rounding_rule as SalaryCalculationLine["rounding_rule"],
+        prorate_by_paid_days:row.prorate_by_paid_days as boolean|null,
         fixed_monthly_amount:row.fixed_monthly_amount===null?null:String(row.fixed_monthly_amount),
         percent_of_ctc:row.percent_of_ctc===null?null:String(row.percent_of_ctc),
         formula:row.formula===null?null:String(row.formula),
@@ -1134,7 +1137,8 @@ export class PayrollService {
               s.effective_to::text AS structure_effective_to,
               c.ciphertext AS ctc_ciphertext,c.nonce AS ctc_nonce,
               c.authentication_tag AS ctc_tag,c.key_id AS ctc_key_id,
-              pc.code AS component_code,pc.name AS component_name,pc.component_type,
+              pc.code AS component_code,COALESCE(pc.name_on_payslip,pc.name) AS component_name,
+              pc.component_type,pc.rounding_rule,pc.prorate_by_paid_days,
               l.calculation_method,l.fixed_monthly_amount,l.percent_of_ctc,l.formula,
               (pe.id IS NOT NULL) AS already_processed
        FROM core_employees e
@@ -1216,6 +1220,8 @@ export class PayrollService {
         component_name:String(row.component_name),
         component_type:row.component_type as SalaryCalculationLine["component_type"],
         calculation_method:row.calculation_method as SalaryCalculationLine["calculation_method"],
+        rounding_rule:row.rounding_rule as SalaryCalculationLine["rounding_rule"],
+        prorate_by_paid_days:row.prorate_by_paid_days as boolean|null,
         fixed_monthly_amount:row.fixed_monthly_amount==null?null:String(row.fixed_monthly_amount),
         percent_of_ctc:row.percent_of_ctc==null?null:String(row.percent_of_ctc),
         formula:row.formula==null?null:String(row.formula),

@@ -34,6 +34,16 @@ export const legalEntitySchema = z.object({
   esi_code: text(60),
   registered_address: text(1000),
   registered_country_code: identifier(/^[A-Z]{2}$/),
+  website: text(200),
+  organization_type: text(80),
+  contact_person: text(120),
+  contact_number: z.string().trim().regex(/^[0-9+() .-]{5,30}$/, "Enter a valid contact number.").nullable().optional(),
+  contact_email: z.string().trim().max(254).email("Enter a valid contact email.").nullable().optional(),
+  address_line1: text(1000),
+  address_line2: text(200),
+  city: text(100),
+  state: text(120),
+  postal_code: text(12),
   logo_object_key: z.string().min(1).max(1024)
     .regex(/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/)
     .refine((value) => !/(^|\/)\.\.?(\/|$)/.test(value), "Invalid storage object key.")

@@ -489,7 +489,7 @@ export function HrAdminDashboard({ user, subscription = null }: {
         tone: "coral",
         title: "Complete company record",
         detail: "Legal, tax, payroll and statutory details are still incomplete.",
-        href: "/masters/companies",
+        href: "/settings/account",
         cta: "Review",
       });
     }

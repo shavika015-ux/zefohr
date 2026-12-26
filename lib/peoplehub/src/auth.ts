@@ -34,7 +34,7 @@ export function requireModule(moduleKey:string) {
 }
 function signIn(res:Response,userId:string){
   const token=jwt.sign({},secret(),{algorithm:"HS256",subject:userId,expiresIn:"7d"});
-  res.cookie("peoplehub_session",token,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",maxAge:7*86400000,path:"/"});
+  res.cookie("peoplehub_session",token,{httpOnly:true,secure:process.env.NODE_ENV==="production"&&process.env.ALLOW_HTTP!=="true",sameSite:"lax",maxAge:7*86400000,path:"/"});
 }
 export async function account(userId:string) {
   await expireTrials();

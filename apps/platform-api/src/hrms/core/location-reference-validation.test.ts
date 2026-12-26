@@ -29,7 +29,7 @@ test("new work locations require active country, state, city and location-code m
     if(sql.includes("FROM core_legal_entities"))return {rows:[{exists:true}],rowCount:1};
     return {rows:[],rowCount:0};
   }};
-  const service=new LocationExtensionsService({} as never,{} as never);
+  const service=new LocationExtensionsService({} as never,{query:async()=>({rows:[],rowCount:0})} as never);
   await validate(service).call(service,client,"tenant-id",validInput());
   assert.ok(statements.some(sql=>sql.includes("core_hr_countries")));
   assert.ok(statements.some(sql=>sql.includes("core_hr_states")));
@@ -43,11 +43,31 @@ test("new work locations reject codes that are not active master entries",async(
     if(sql.includes("FROM core_hr_location_codes"))return {rows:[],rowCount:0};
     return {rows:[],rowCount:0};
   }};
-  const service=new LocationExtensionsService({} as never,{} as never);
+  const service=new LocationExtensionsService({} as never,{query:async()=>({rows:[],rowCount:0})} as never);
   await assert.rejects(
     ()=>validate(service).call(service,client,"tenant-id",validInput()),
     BadRequestException,
   );
+});
+
+test("work locations accept active platform states and minimum-wage zones",async()=>{
+  const platformQueries:string[]=[];
+  const client:QueryClient={query:async(sql)=>{
+    if(sql.includes("FROM core_hr_countries"))return {rows:[{id:"country-id"}],rowCount:1};
+    if(sql.includes("FROM core_hr_location_codes"))return {rows:[{exists:true}],rowCount:1};
+    if(sql.includes("FROM core_legal_entities"))return {rows:[{exists:true}],rowCount:1};
+    return {rows:[],rowCount:0};
+  }};
+  const parent={query:async(sql:string)=>{
+    platformQueries.push(sql);
+    return {rows:[{id:"platform-state"}],rowCount:1};
+  }};
+  const service=new LocationExtensionsService({} as never,parent as never);
+  await validate(service).call(service,client,"tenant-id",locationCreateSchema.parse({
+    ...validInput(),city:null,state:"Delhi",minimum_wage_zone:"Zone A",
+  }));
+  assert.ok(platformQueries.some(sql=>sql.includes("FROM platform_geo_states")));
+  assert.ok(platformQueries.some(sql=>sql.includes("FROM platform_minimum_wage_zones")));
 });
 
 test("unchanged legacy location values remain editable while new values must use masters",async()=>{

@@ -167,7 +167,8 @@ export class MastersService {
         throw new BadRequestException("Use Deactivate to review dependencies first.");
       if(before.status==="active"&&input.status==="draft")
         throw new BadRequestException("Deactivate this record before returning it to draft.");
-      const fields=definition.fields;
+      // Skip columns a pending migration has not added yet, unless a value was sent for them.
+      const fields=definition.fields.filter(field=>field in before||input[field]!==undefined);
       const result=await client.query<MasterRow>(`UPDATE ${definition.table} SET ${fields.map((field,i)=>`${field}=$${i+3}`).join(",")},
         updated_at=clock_timestamp() WHERE tenant_id=$1 AND id=$2 RETURNING *`,[tenantId,id,...fields.map(field=>input[field]??null)]);
       const after=result.rows[0]!;await this.audit(client,user,definition,"updated",before,after);return safeMaster(definition,after);

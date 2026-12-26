@@ -3,8 +3,10 @@ import { moneyToPaise,paiseToMoney } from "./payroll.schema.js";
 export type SalaryCalculationLine = {
   component_code:string;
   component_name:string;
-  component_type:"earning"|"deduction"|"employer_contribution";
+  component_type:"earning"|"deduction"|"employer_contribution"|"reimbursement";
   calculation_method:"fixed_monthly"|"percent_of_ctc"|"formula";
+  rounding_rule?:"nearest_rupee"|"round_up_rupee"|"round_down_rupee"|"exact_paise"|null;
+  prorate_by_paid_days?:boolean|null;
   fixed_monthly_amount?:string|null;
   percent_of_ctc?:string|null;
   formula?:string|null;
@@ -24,6 +26,12 @@ type Expression=
   |{kind:"binary";operator:"+"|"-"|"*"|"/";left:Expression;right:Expression};
 
 const roundMoney=(value:number)=>Math.round((value+Number.EPSILON)*100)/100;
+function roundComponentAmount(value:number,rule:SalaryCalculationLine["rounding_rule"]){
+  if(rule==="nearest_rupee")return Math.round(value);
+  if(rule==="round_up_rupee")return Math.ceil(value-Number.EPSILON);
+  if(rule==="round_down_rupee")return Math.floor(value+Number.EPSILON);
+  return roundMoney(value);
+}
 
 function tokenize(source:string):Token[]{
   const tokens:Token[]=[];
@@ -178,13 +186,15 @@ export function calculateSalaryBreakdown(annualCtc:number,lines:SalaryCalculatio
     else amount=evaluate(parse(line.formula??""),monthly,values);
     if(!Number.isFinite(amount)||amount>999_999_999_999.99)
       throw new Error(`Formula for ${line.component_name} exceeds the supported monthly amount.`);
-    amount=roundMoney(amount);
+    amount=roundComponentAmount(amount,line.rounding_rule);
     if(amount<0)throw new Error(`Formula for ${line.component_name} produced a negative amount.`);
     values.set(line.component_code.toLowerCase(),amount);
     return {
       component_code:line.component_code,
       component_name:line.component_name,
       component_type:line.component_type,
+      rounding_rule:line.rounding_rule??null,
+      prorate_by_paid_days:line.prorate_by_paid_days??null,
       monthly_amount:amount.toFixed(2),
       annual_amount:roundMoney(amount*12).toFixed(2),
       display_order:index+1,
@@ -231,6 +241,15 @@ function proratePaise(amount:bigint,payableDays:number,workingDays:number){
   const denominator=BigInt(Math.round(workingDays*100));
   return (amount*numerator+denominator/2n)/denominator;
 }
+function roundComponentPaise(amount:bigint,rule:SalaryCalculationLine["rounding_rule"]){
+  if(!rule||rule==="exact_paise")return amount;
+  const rupee=100n;
+  const whole=amount/rupee;
+  const fraction=amount%rupee;
+  if(rule==="round_down_rupee")return whole*rupee;
+  if(rule==="round_up_rupee")return (whole+(fraction>0n?1n:0n))*rupee;
+  return (whole+(fraction>=50n?1n:0n))*rupee;
+}
 
 export function calculateProratedPayrollAmounts(
   base:ReturnType<typeof calculateEmployeePayrollAmounts>,
@@ -244,22 +263,24 @@ export function calculateProratedPayrollAmounts(
     throw new Error("Locked attendance must contain valid payable and scheduled working-day totals.");
   }
   if(payableWorkingDays===0)throw new Error("This employee has no payable working days in the selected month.");
-  const gross=proratePaise(moneyToPaise(base.gross_amount),payableWorkingDays,scheduledWorkingDays);
-  const structureDeductions=proratePaise(
-    moneyToPaise(base.deductions_amount),payableWorkingDays,scheduledWorkingDays,
-  );
+  const lines=base.lines.map(line=>{
+    const monthly=moneyToPaise(line.monthly_amount);
+    const adjusted=line.prorate_by_paid_days===false
+      ?monthly
+      :proratePaise(monthly,payableWorkingDays,scheduledWorkingDays);
+    const rounded=roundComponentPaise(adjusted,line.rounding_rule);
+    return {...line,payroll_amount:paiseToMoney(rounded)};
+  });
+  const gross=lines.reduce((sum,line)=>line.component_type==="earning"
+    ?sum+moneyToPaise(line.payroll_amount):sum,0n);
+  const structureDeductions=lines.reduce((sum,line)=>line.component_type==="deduction"
+    ?sum+moneyToPaise(line.payroll_amount):sum,0n);
   const recordedDeductions=moneyToPaise(additionalDeductionsAmount);
   const deductions=structureDeductions+recordedDeductions;
   if(gross>maxPayrollAmountPaise||deductions>maxPayrollAmountPaise){
     throw new Error("Calculated payroll exceeds the supported amount.");
   }
   if(deductions>gross)throw new Error("Recorded deductions and advance recoveries exceed prorated gross pay.");
-  const lines=base.lines.map(line=>({
-    ...line,
-    payroll_amount:paiseToMoney(proratePaise(
-      moneyToPaise(line.monthly_amount),payableWorkingDays,scheduledWorkingDays,
-    )),
-  }));
   return {
     gross_amount:paiseToMoney(gross),
     salary_deductions_amount:paiseToMoney(structureDeductions),

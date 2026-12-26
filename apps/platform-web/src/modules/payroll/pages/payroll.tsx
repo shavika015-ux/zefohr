@@ -62,7 +62,7 @@ type PayrollBatchItem={
   annual_ctc:string|null;monthly_ctc:string|null;scheduled_working_days:string;payable_working_days:string;lop_working_days:string;
   gross_amount:string|null;salary_deductions_amount:string|null;additional_deductions_amount:string|null;
   deductions_amount:string|null;net_amount:string|null;adjustments:PayrollAdjustment[];
-  lines:Array<{component_code:string;component_name:string;component_type:"earning"|"deduction"|"employer_contribution";monthly_amount:string;payroll_amount:string}>;
+  lines:Array<{component_code:string;component_name:string;component_type:"earning"|"deduction"|"employer_contribution"|"reimbursement";monthly_amount:string;payroll_amount:string}>;
 };
 type PayrollBatchPreview={period:string;basis:"working_days";eligible_count:number;items:PayrollBatchItem[]};
 type AdjustmentForm={

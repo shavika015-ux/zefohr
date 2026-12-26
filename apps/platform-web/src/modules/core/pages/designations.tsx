@@ -6,6 +6,7 @@ import { EmptyState, LoadingState } from "../../../components/ui";
 import { PageHeading } from "../../../components/workspace-layout";
 import { Link } from "wouter";
 import { useSession } from "../../../lib/session";
+import { AccountDialog, DialogActions, ListHead, notifySetupChanged, wantsAnother } from "../components/account-list";
 
 type Designation = {
   id: string;
@@ -92,7 +93,7 @@ function usable(company:Company,today:string){
     &&(!company.effective_to||company.effective_to.slice(0,10)>=today);
 }
 
-export function DesignationsPage() {
+export function DesignationsPage({embedded=false}:{embedded?:boolean}) {
   const session=useSession();
   const [page, setPage] = useState<Page | null>(null);
   const [form, setForm] = useState<Form>(blank);
@@ -176,6 +177,7 @@ export function DesignationsPage() {
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    const again = wantsAnother(event);
     setBusy(true);
     setError("");
     try {
@@ -196,6 +198,8 @@ export function DesignationsPage() {
       setForm(blank);
       setNotice(editing ? "Designation updated." : "Designation added.");
       await load(undefined,false,showArchived,companyFilter);
+      notifySetupChanged();
+      if (again) start();
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not save designation.");
     } finally {
@@ -276,6 +280,54 @@ export function DesignationsPage() {
   };
   const companyName=(companyId:string|null|undefined,label?:string|null)=>label??companies.find(company=>company.id===companyId)?.legal_name??"Unassigned";
   const structured=meta?.ready===true;
+  const canImport=session.user?.permissionCodes?.includes("hrms.masters.import")&&session.user?.permissionCodes?.includes("hrms.masters.create");
+  const close=()=>{setShowForm(false);setEditing(null);};
+
+  if(embedded)return <>
+    <ListHead count={page?page.items.length:null} more={Boolean(page?.next_cursor)} showArchived={showArchived} onArchived={value=>{setShowArchived(value);void load(undefined,false,value);}}>
+      <button className="al-button is-primary" onClick={()=>start()}>Add designation</button>
+      {canImport&&<Link className="al-button" href="/imports/designations">Import</Link>}
+    </ListHead>
+    {notice&&<p className="success-banner" role="status">{notice}</p>}
+    {error&&!showForm&&<p className="error-banner" role="alert">{error} <button type="button" onClick={()=>void load()}>Retry</button></p>}
+    <div className="al-table"><table>
+      <thead><tr><th>Designation name</th><th>Code</th><th>Users</th><th>Department</th><th>Company</th><th><span className="al-sr">Actions</span></th></tr></thead>
+      <tbody>
+        {page?.items.map(item=><tr key={item.id}>
+          <td><strong>{item.name}</strong>{item.archived_at&&<em>Archived</em>}</td><td>{item.code??"—"}</td><td className="al-count">{item.employee_count}</td><td>{item.department_name??"—"}</td><td>{companyName(item.company_id,item.company_name)}</td>
+          <td className="al-actions"><button onClick={()=>start(item)}>Edit</button><button disabled={busy} onClick={()=>void toggleArchive(item)}>{item.archived_at?"Restore":"Archive"}</button></td>
+        </tr>)}
+        {!page?.items.length&&<tr><td colSpan={6} className="al-empty">{busy?"Loading…":page?"No designations yet.":"Designations are unavailable."}</td></tr>}
+      </tbody>
+    </table></div>
+    {page?.next_cursor&&<button className="al-button" disabled={busy} onClick={()=>void load(page.next_cursor??undefined,true)}>Load more</button>}
+    {showForm&&<AccountDialog title={editing?"Edit Designation":"Add Designation"} onClose={close}>
+      <form onSubmit={event=>void save(event)}>
+        <div className="al-body">
+          {error&&<p className="error-banner" role="alert">{error}</p>}
+          <section><h3>Designation details</h3><div className="al-grid">
+            <label>Designation name *<input required maxLength={120} value={form.name} onChange={event=>setForm({...form,name:event.target.value})}/></label>
+            <label>Level<input maxLength={80} value={form.level} onChange={event=>setForm({...form,level:event.target.value})}/></label>
+            {structured&&<>
+              <label>Company<select value={form.company_id} disabled={Boolean(editing)} onChange={event=>setForm({...form,company_id:event.target.value,grade_id:"",band_id:"",job_family_id:"",department_id:"",reporting_designation_id:""})}>
+                <option value="">Unassigned</option>{companies.filter(company=>usable(company,meta.validation_date)||company.id===form.company_id).map(company=><option key={company.id} value={company.id}>{company.code} · {company.legal_name}</option>)}
+              </select></label>
+              <label>Designation code<input maxLength={40} disabled={!form.company_id} value={form.code} onChange={event=>setForm({...form,code:event.target.value.toUpperCase()})}/></label>
+            </>}
+          </div></section>
+          {structured&&form.company_id&&<details><summary>More details</summary><div className="al-grid">
+            <ReferencePicker label="Grade" kind="grades" companyId={form.company_id} value={form.grade_id} currentLabel={editing?.grade_name} onChange={grade_id=>setForm(current=>({...current,grade_id}))}/>
+            <ReferencePicker label="Band" kind="bands" companyId={form.company_id} value={form.band_id} currentLabel={editing?.band_name} onChange={band_id=>setForm(current=>({...current,band_id}))}/>
+            <ReferencePicker label="Job family" kind="job-families" companyId={form.company_id} value={form.job_family_id} currentLabel={editing?.job_family_name} onChange={job_family_id=>setForm(current=>({...current,job_family_id}))}/>
+            <ReferencePicker label="Department" kind="departments" companyId={form.company_id} value={form.department_id} currentLabel={editing?.department_name} onChange={department_id=>setForm(current=>({...current,department_id}))}/>
+            <ReferencePicker label="Reports to designation" kind="designations" companyId={form.company_id} value={form.reporting_designation_id} currentLabel={editing?.reporting_designation_name} onChange={reporting_designation_id=>setForm(current=>({...current,reporting_designation_id}))}/>
+            <label>Managerial status<select value={form.is_managerial} onChange={event=>setForm({...form,is_managerial:event.target.value})}><option value="">Not set</option><option value="true">Managerial</option><option value="false">Non-managerial</option></select></label>
+          </div></details>}
+        </div>
+        <DialogActions busy={busy} editing={Boolean(editing)} onCancel={close}/>
+      </form>
+    </AccountDialog>}
+  </>;
 
   return <>
     <PageHeading title="Designations" description="Maintain job titles, structured organisation links, and legacy level text." action={<div className="core-master-actions">{session.user?.permissionCodes?.includes("hrms.masters.import")&&session.user?.permissionCodes?.includes("hrms.masters.create")&&<Link className="secondary-button" href="/imports/designations">Import</Link>}<button className="primary-button" onClick={() => start()}><CirclePlus size={16} />Add designation</button></div>} />

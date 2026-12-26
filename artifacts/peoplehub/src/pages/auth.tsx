@@ -82,7 +82,14 @@ async function platformRequest<T>(path: string, body?: unknown, options: { token
   return result as T;
 }
 
-const idempotencyKey = () => `signup:${crypto.randomUUID()}`;
+const idempotencyKey = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `signup:${crypto.randomUUID()}`;
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return `signup:${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+};
 const moneyMinor = (value: number, currency: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value / 100);
 const isContactSalesPlan = (plan: HrmsPlan) =>
   plan.code !== 'trial' &&

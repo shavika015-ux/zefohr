@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --import=tsx src/main.ts",
     "dev:worker": "node --env-file-if-exists=../../.env --import=tsx src/worker.ts",
-    
-   "build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs'); fs.mkdirSync('dist/database',{recursive:true}); fs.cpSync('src/database/tenant-migrations','dist/database/tenant-migrations',{recursive:true});\"",
+    "build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs'); fs.mkdirSync('dist/database',{recursive:true}); fs.cpSync('src/database/tenant-migrations','dist/database/tenant-migrations',{recursive:true});\"",
     "start": "node dist/main.js",
     "db:migrate": "node --env-file-if-exists=../../.env --import=tsx src/database/migrate.ts",
     "db:migrate:tenants": "node --env-file-if-exists=../../.env --import=tsx src/database/migrate-tenants.ts",
@@ -25,7 +24,7 @@
     "db:seed": "node --env-file-if-exists=../../.env --import=tsx src/database/seed.ts",
     "account:create-owner": "node --env-file-if-exists=../../.env --import=tsx src/database/create-starter-owner.ts",
     "account:set-trial-demo-logins": "node --env-file-if-exists=../../.env --import=tsx src/database/set-trial-demo-logins.ts",
-    "test": "node --import=tsx --test src/signup/*.test.ts src/auth/*.test.ts src/payments/*.test.ts src/health/*.test.ts src/portal/*.test.ts src/security/*.test.ts src/database/*.test.ts src/hrms/*.test.ts src/hrms/**/*.test.ts",
+    "test": "ZEFOHR_DATABASE_TARGET=production node --import=tsx --test src/signup/*.test.ts src/auth/*.test.ts src/payments/*.test.ts src/health/*.test.ts src/portal/*.test.ts src/security/*.test.ts src/database/*.test.ts src/platform/*.test.ts src/hrms/*.test.ts src/hrms/**/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

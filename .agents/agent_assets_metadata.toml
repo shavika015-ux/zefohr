@@ -1,0 +1,170 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "DI1qXLOTSIPplKc3CHcIK"
+uri = "file://docs/hrms-master-data-audit.html"
+type = "html"
+title = "ZefoHR HRMS Master-Data Audit"
+description = "Read-only audit covering the stack, existing master fields and routes, database counts, reusable patterns, and all six phases with gaps and approval boundaries."
+logical_id = "40db93e3-29ef-4dd7-8856-8181768c3729"
+content_hash = "sha256:8a79a641ec8fddcd191233e97cc07c082a9189b58d5287584ab91542c88dd216"
+size = 36449
+mtime_ms = 1795024668008
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/40db93e3-29ef-4dd7-8856-8181768c3729/d5a4fc4a-a795-4ed0-9f05-256596fd6968"
+storage_version_token = "1795024683710542"
+content_type = "text/html"
+
+[[outputs]]
+id = "PVwNDeiFBzGem3bY0EOLd"
+uri = "file://docs/legal-entity-migration-preview.html"
+type = "html"
+title = "Legal-entity migration preview"
+description = "Schema proposal, current trial counts, compatibility rules and test results. Shared migration, company seeds and employee mappings remain unapplied."
+logical_id = "0a871ab8-af0c-42e9-8c5f-6848b28220ea"
+content_hash = "sha256:52ebce2c547b77937294e030d31cf579c1f2d9300025e601f1e9adb5afafd142"
+size = 4804
+mtime_ms = 1795025497707
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/0a871ab8-af0c-42e9-8c5f-6848b28220ea/a381876d-0ac0-47a4-a19c-585e5887f484"
+storage_version_token = "1795025551510596"
+content_type = "text/html"
+
+[[outputs]]
+id = "LOwqJhcJZb8-_GXgOFr5V"
+uri = "file://generated-artifacts/zefohr-hrms-step-by-step-flow.pdf"
+type = "pdf"
+title = "ZefoHR HRMS step-by-step flow"
+description = "Seven-page guide for company setup, employee records, attendance, leave, payroll, and employee/manager self-service."
+logical_id = "be688a59-084a-4bf0-8fc8-aea805952906"
+content_hash = "sha256:f5c52f3ff95815423df4fca79af8e4e9baabfcf1f6150ce25c95152eeb1219c3"
+size = 146856
+mtime_ms = 1796492941857
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/be688a59-084a-4bf0-8fc8-aea805952906/42ac48af-7887-4735-8c13-3765f88182c2"
+storage_version_token = "1796492987253874"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "3iuerTDPpmQtRAsLOIzFw"
+uri = "file://generated-artifacts/azora-indian-employee-import.xlsx"
+type = "table"
+title = "Updated AZORA001 employee import workbook"
+description = "Includes 8 fictional Indian demo employees, an India work location, Engineering department, four designations, an active Engineering demo cost center linked to the department, and the reporting hierarchy. Review the preview before importing; example.org emails create pending logins without sending setup emails."
+logical_id = "9ef81537-0a20-4460-b3e3-7a84c2ffb6a9"
+content_hash = "sha256:4cc8df7ad18231c75cc2703e84a804a12c115db2ba64c68aa86d0b7e04992919"
+size = 14518
+mtime_ms = 1796751345948
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/9ef81537-0a20-4460-b3e3-7a84c2ffb6a9/1600133a-65d0-4579-8e82-2bf0fac8f899"
+storage_version_token = "1796751421683774"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+[[outputs]]
+id = "S4HpjLaxKABoTjaXs9U0g"
+uri = "file://generated-artifacts/azora-indian-employee-import-corrected.xlsx"
+type = "table"
+title = "Corrected AZORA001 employee import workbook"
+description = "Removes the unverified India Office location that failed the workspace's active location-code checks. Keeps Indian nationality and country code, Engineering department, four designations, linked cost center, eight employee rows, and manager relationships. Mock preview validates all rows with existing masters matched."
+logical_id = "8ca3808f-7419-467e-9dff-ac0534c4af7d"
+content_hash = "sha256:bee930098899d7f8598e8c7b94455a43f4cd86c6adf34956d84517f215071bd9"
+size = 14412
+mtime_ms = 1796752060805
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/8ca3808f-7419-467e-9dff-ac0534c4af7d/682f0fd8-ff67-4734-8146-7d72e3d8cf08"
+storage_version_token = "1796752076179399"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+[[outputs]]
+id = "EgIhYMNxwrjSMblTF411D"
+uri = "file://generated-artifacts/zefohr-approval-routing-guide.pdf"
+type = "pdf"
+title = "ZefoHR approval routing and response guide"
+description = "Five-page PDF covering current document, leave, attendance, tax and payroll routes, plus clearly marked suggested response times."
+logical_id = "720d155d-26b7-49d3-b038-55d55a8fb6ea"
+content_hash = "sha256:fd166f998e9edcc5e957729fd1297a65cac961efd404440011ea8d02f7642c88"
+size = 99924
+mtime_ms = 1796843334562
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/720d155d-26b7-49d3-b038-55d55a8fb6ea/bef7a22b-2408-4560-a662-896c9685b861"
+storage_version_token = "1796843383983963"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "4X6XBQ9pLCB0A34BGtiED"
+uri = "file://generated-artifacts/zefohr-current.dump"
+type = "unspecified"
+title = "Website database dump"
+description = "Verified one-time archive of the Replit development website database. Contains account, CMS, and lead records; keep it private."
+logical_id = "72197e70-e902-4284-be8f-7bd549b05b22"
+content_hash = "sha256:95321a5ce386b5f0e90dcc52a8acaac9a2e507db870df05f20265b0a957d6243"
+size = 128572
+mtime_ms = 1796985078116
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/72197e70-e902-4284-be8f-7bd549b05b22/c40f04be-7f54-47c0-97ac-9e6d6462ddc4"
+storage_version_token = "1796985109324487"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "9HmsttobFVP5bxQDBZ1vS"
+uri = "file://generated-artifacts/zefohr-platform-trial.dump"
+type = "unspecified"
+title = "Platform trial database dump"
+description = "Verified private PostgreSQL archive of the development trial HRMS database. Contains tenant schema and any current records."
+logical_id = "fcd33618-eb07-42f4-a2fa-6771752cbca4"
+content_hash = "sha256:67661cf2dc6a743c6b2079c7ace49c85779d2b691c678789d9057fe8b1aee846"
+size = 600643
+mtime_ms = 1796985575208
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/fcd33618-eb07-42f4-a2fa-6771752cbca4/0bd3085d-02b4-4025-8b88-9f925e473916"
+storage_version_token = "1796985637150480"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "scGVdn9uZEMzZfe5YsCG9"
+uri = "file://generated-artifacts/zefohr-platform-trial-portable.sql"
+type = "unspecified"
+title = "Portable trial database SQL"
+description = "SQL export with unsupported pg_attver metadata and source ownership commands removed. Restore into a new empty PostgreSQL database; contains private trial HRMS data."
+logical_id = "485e0e22-e948-42cd-9372-302f52291be0"
+content_hash = "sha256:25198809ba20c77d5f93076002ebc901d3479abb9e136d4e0e2e3480b51c9bc4"
+size = 777103
+mtime_ms = 1796987940699
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/485e0e22-e948-42cd-9372-302f52291be0/c8079b13-acc0-44cd-afae-f74d918a4d32"
+storage_version_token = "1796987953644675"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "R5mZ0v1znwSJKFvqfhoaN"
+uri = "file://generated-artifacts/zefohr-platform-trial-portable.backup"
+type = "unspecified"
+title = "PostgreSQL custom trial backup"
+description = "Validated custom-format .backup archive for pgAdmin. It was rebuilt without the unsupported pg_attver metadata; use PostgreSQL 17 pg_restore and skip restoring object ownership."
+logical_id = "54f7ca79-6a68-48a9-b6b2-9a40491ae8c8"
+content_hash = "sha256:35c1729aae7e715bd78e2fb5d1f1173e36b1f05e22042dd77ae6908f8a8e0d51"
+size = 491818
+mtime_ms = 1796990552064
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/54f7ca79-6a68-48a9-b6b2-9a40491ae8c8/18eeb57f-fe9f-4ddb-b0b6-4b237f0763c9"
+storage_version_token = "1796990567503136"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "aTTdKYPTwuTJUl3Ccquxe"
+uri = "file://generated-artifacts/zefohr-platform-trial-pgadmin.backup"
+type = "unspecified"
+title = "Corrected PostgreSQL trial backup"
+description = "Custom-format .backup rebuilt with pg_attver removed and objects owned by the standard postgres role. Verified restoring successfully into a fresh PostgreSQL 17 database without suppressing ownership."
+logical_id = "9c21723c-3bf6-448c-9e94-fc21baa8f491"
+content_hash = "sha256:828cb7fe85d3f600c46941a68a012e31e409a15233ab9185bede6ab6f7cb4f6b"
+size = 493222
+mtime_ms = 1797001069689
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/9c21723c-3bf6-448c-9e94-fc21baa8f491/35fa00fb-216d-4396-b57d-6e68c43732f8"
+storage_version_token = "1797001096327576"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "cN43-H62tiAgxGIVzO0U4"
+uri = "file://generated-artifacts/zefohr-platform-control-plane-pgadmin.backup"
+type = "unspecified"
+title = "Platform control-plane database backup"
+description = "Validated custom-format .backup for the third local database. Restored successfully in a clean PostgreSQL 17 test database; owner is postgres. Contains private organisation, subscription, and platform data."
+logical_id = "3af2b425-2bad-4880-9132-6f57633d56e5"
+content_hash = "sha256:e8da172eca133318349c6848db20529d339879fddedf5b754c402c1218d117b1"
+size = 151184
+mtime_ms = 1797004148704
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:9d92263b-05b3-43c5-bc50-fb0365b88b44/3af2b425-2bad-4880-9132-6f57633d56e5/e9899874-88b7-4d29-89c8-909f6450f52f"
+storage_version_token = "1797004160547621"
+content_type = "application/octet-stream"

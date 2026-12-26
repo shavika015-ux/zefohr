@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { PlatformDatabase } from "../../database/platform-database.js";
 import { TenantDbService } from "../../database/tenant-db.service.js";
@@ -91,8 +93,16 @@ export class WorkScheduleService {
           WHERE h.tenant_id=$1 ORDER BY h.holiday_date DESC,h.created_at DESC LIMIT 500`,
         [tenantId],
       );
+      const templateProvenanceReady=calendarSchemaReady?await client.query(`SELECT
+        EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+          AND table_name='core_holiday_calendars' AND column_name='source_template_name')
+        AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+          AND table_name='core_holiday_calendars' AND column_name='source_template_version') AS ready`):null;
       const calendars=calendarSchemaReady?await client.query(
         `SELECT c.id,c.code,c.name,c.calendar_year,c.optional_holiday_limit,c.status,
+          ${templateProvenanceReady?.rows[0]?.ready===true
+            ?"c.source_template_name,c.source_template_version"
+            :"NULL::text AS source_template_name,NULL::integer AS source_template_version"},
           COALESCE(json_agg(json_build_object('id',l.id,'name',l.name,'city',l.city) ORDER BY l.name,l.id)
             FILTER(WHERE l.id IS NOT NULL),'[]'::json) AS locations
          FROM core_holiday_calendars c LEFT JOIN core_holiday_calendar_locations a
@@ -233,10 +243,10 @@ export class WorkScheduleService {
           WHERE tenant_id=$1 AND id=$2 AND status='active' FOR SHARE`,[tenantId,input.calendar_id]);
         if(!calendar.rowCount||Number(calendar.rows[0].calendar_year)!==Number(input.holiday_date.slice(0,4)))
           throw new ConflictException("Choose an active holiday calendar for the holiday’s year.");
-        const assigned=await client.query(`SELECT 1 FROM core_holiday_calendar_locations
+        const assigned=input.location_id?await client.query(`SELECT 1 FROM core_holiday_calendar_locations
           WHERE tenant_id=$1 AND calendar_id=$2 AND location_id=$3`,
-        [tenantId,input.calendar_id,input.location_id]);
-        if(!input.location_id||!assigned.rowCount)
+        [tenantId,input.calendar_id,input.location_id]):null;
+        if(input.location_id&&!assigned?.rowCount)
           throw new ConflictException("Choose a location assigned to this holiday calendar.");
         const result=await client.query(
           `INSERT INTO core_holidays(tenant_id,holiday_date,name,kind,location_id,calendar_id,created_by,updated_by)
@@ -259,6 +269,64 @@ export class WorkScheduleService {
     return holiday;
   }
 
+  async updateHoliday(user:CoreUser,id:string,input:WorkHolidayInput){
+    this.requireManager(user);
+    const tenantId=this.requireTenant(user);
+    return this.tenantDb.withTenantTransaction(async client=>{
+      const beforeResult=await client.query(
+        "SELECT * FROM core_holidays WHERE tenant_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE",
+        [tenantId,id],
+      );
+      const before=beforeResult.rows[0];
+      if(!before)throw new NotFoundException("Active holiday not found.");
+      const calendarReady=await this.calendarSchemaReady(client);
+      if(input.calendar_id&&!calendarReady)
+        throw new ConflictException("Holiday calendar setup is awaiting its database migration.");
+      if(input.calendar_id){
+        const calendar=await client.query(
+          `SELECT id,calendar_year FROM core_holiday_calendars
+           WHERE tenant_id=$1 AND id=$2 AND status='active' FOR SHARE`,
+          [tenantId,input.calendar_id],
+        );
+        if(!calendar.rowCount||Number(calendar.rows[0].calendar_year)!==Number(input.holiday_date.slice(0,4)))
+          throw new ConflictException("Choose an active holiday calendar for the holiday’s year.");
+        if(input.location_id){
+          const assigned=await client.query(
+            `SELECT 1 FROM core_holiday_calendar_locations
+             WHERE tenant_id=$1 AND calendar_id=$2 AND location_id=$3`,
+            [tenantId,input.calendar_id,input.location_id],
+          );
+          if(!assigned.rowCount)throw new ConflictException("Choose a location assigned to this holiday calendar.");
+        }
+      }
+      if(input.location_id){
+        const location=await client.query(
+          "SELECT 1 FROM core_locations WHERE tenant_id=$1 AND id=$2 AND archived_at IS NULL",
+          [tenantId,input.location_id],
+        );
+        if(!location.rowCount)throw new ConflictException("Choose an active work location.");
+      }
+      const updated=calendarReady
+        ? await client.query(
+          `UPDATE core_holidays SET holiday_date=$3,name=$4,kind=$5,location_id=$6,calendar_id=$7,
+             updated_by=$8,updated_at=now()
+           WHERE tenant_id=$1 AND id=$2
+           RETURNING id,holiday_date,name,kind,location_id,calendar_id,archived_at,created_at`,
+          [tenantId,id,input.holiday_date,input.name,input.kind,input.location_id,input.calendar_id,user.id],
+        )
+        : await client.query(
+          `UPDATE core_holidays SET holiday_date=$3,name=$4,kind=$5,location_id=$6,updated_by=$7,updated_at=now()
+           WHERE tenant_id=$1 AND id=$2
+           RETURNING id,holiday_date,name,kind,location_id,archived_at,created_at`,
+          [tenantId,id,input.holiday_date,input.name,input.kind,input.location_id,user.id],
+        );
+      const after=updated.rows[0]!;
+      await this.auditSetupMaster(client,user,"holidays",id,"updated",before,after,
+        ["holiday_date","name","kind","location_id",...(calendarReady?["calendar_id"]:[])]);
+      return after;
+    });
+  }
+
   async createCalendar(user:CoreUser,input:WorkHolidayCalendarInput){
     this.requireManager(user);
     const tenantId=this.requireTenant(user);
@@ -275,6 +343,135 @@ export class WorkScheduleService {
       const after={...created,location_ids:[...input.location_ids].sort()};
       await this.auditCalendarInTransaction(client,user,created.id,"created",null,after);
       return {...created,location_ids:input.location_ids};
+    });
+  }
+
+  async listPublishedHolidayTemplates(user:CoreUser){
+    this.requireManager(user);
+    this.requireTenant(user);
+    try{
+      const result=await this.parentDb.query(
+        `SELECT t.id,t.state_id,s.name AS state_name,s.code AS state_code,
+                t.calendar_year,t.version,t.name,t.optional_holiday_limit,t.published_at,
+                COALESCE(json_agg(json_build_object(
+                  'holiday_date',h.holiday_date::text,'name',h.name,'kind',h.kind,
+                  'source_reference',h.source_reference
+                ) ORDER BY h.holiday_date,h.sort_order,h.id) FILTER(WHERE h.id IS NOT NULL),'[]'::json) AS holidays
+         FROM platform_holiday_templates t
+         LEFT JOIN platform_geo_states s ON s.id=t.state_id
+         LEFT JOIN platform_geo_countries c ON c.id=s.country_id
+         LEFT JOIN platform_holiday_template_dates h ON h.template_id=t.id AND h.archived_at IS NULL
+         WHERE t.status='published' AND (t.state_id IS NULL OR (s.status='active' AND c.status='active'))
+         GROUP BY t.id,s.id
+         ORDER BY t.calendar_year DESC,s.name NULLS FIRST,t.version DESC,t.name`,
+      );
+      return {items:result.rows};
+    }catch(error){
+      const code=(error as {code?:string})?.code;
+      if(code==="42P01"||code==="42703")
+        throw new ServiceUnavailableException("Published holiday templates are awaiting the platform database migration.");
+      throw error;
+    }
+  }
+
+  async copyPublishedHolidayTemplate(
+    user:CoreUser,id:string,input:{name:string;location_ids:string[]},
+  ){
+    this.requireManager(user);
+    const tenantId=this.requireTenant(user);
+    if(!input.name.trim()||input.name.trim().length>160)
+      throw new BadRequestException("Enter a company calendar name.");
+    if(!input.location_ids.length)
+      throw new ConflictException("Assign the copied calendar to at least one active work location.");
+    let sourceResult;
+    let datesResult;
+    try{
+      sourceResult=await this.parentDb.query(
+        `SELECT t.id,t.state_id,s.name AS state_name,s.code AS state_code,
+                t.calendar_year,t.version,t.name,t.optional_holiday_limit,t.status,
+                s.status AS state_status,c.status AS country_status
+         FROM platform_holiday_templates t LEFT JOIN platform_geo_states s ON s.id=t.state_id
+         LEFT JOIN platform_geo_countries c ON c.id=s.country_id
+         WHERE t.id=$1`,
+        [id],
+      );
+      datesResult=await this.parentDb.query(
+        `SELECT holiday_date::text,name,kind FROM platform_holiday_template_dates
+         WHERE template_id=$1 AND archived_at IS NULL ORDER BY holiday_date,sort_order,id`,
+        [id],
+      );
+    }catch(error){
+      const code=(error as {code?:string})?.code;
+      if(code==="42P01"||code==="42703")
+        throw new ServiceUnavailableException("Published holiday templates are awaiting the platform database migration.");
+      throw error;
+    }
+    const source=sourceResult.rows[0];
+    if(!source||source.status!=="published")throw new NotFoundException("Published holiday template not found.");
+    if(source.state_id&&(source.state_status!=="active"||source.country_status!=="active"))
+      throw new ConflictException("This state’s template is not available for new company calendars.");
+    if(!datesResult.rowCount)throw new ConflictException("This published template has no holiday dates to copy.");
+    return this.tenantDb.withTenantTransaction(async client=>{
+      await this.requireCalendarSchema(client);
+      const provenanceReady=await client.query(`SELECT
+        EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+          AND table_name='core_holiday_calendars' AND column_name='source_template_id')
+        AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+          AND table_name='core_holiday_calendars' AND column_name='source_template_version')
+        AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+          AND table_name='core_holiday_calendars' AND column_name='source_template_name') AS ready`);
+      if(provenanceReady.rows[0]?.ready!==true)
+        throw new ConflictException("Company holiday-template copying is awaiting the approved tenant database migration.");
+      await this.validateCalendarLocations(client,tenantId,input.location_ids);
+      if(source.state_id){
+        const selected=await client.query(
+          `SELECT id,state FROM core_locations WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND archived_at IS NULL`,
+          [tenantId,input.location_ids],
+        );
+        const expected=new Set([String(source.state_name).trim().toLocaleLowerCase(),String(source.state_code).trim().toLocaleLowerCase()]);
+        const unmatched=selected.rows.filter(row=>!row.state||!expected.has(String(row.state).trim().toLocaleLowerCase()));
+        if(unmatched.length)throw new ConflictException("A state-scoped template can only be copied to work locations in that state.");
+      }
+      const overlapping=await client.query(
+        `SELECT c.name,cl.location_id FROM core_holiday_calendars c
+         JOIN core_holiday_calendar_locations cl ON cl.tenant_id=c.tenant_id AND cl.calendar_id=c.id
+         WHERE c.tenant_id=$1 AND c.calendar_year=$2 AND c.status='active'
+           AND cl.location_id=ANY($3::uuid[]) LIMIT 1`,
+        [tenantId,source.calendar_year,input.location_ids],
+      );
+      if(overlapping.rowCount)
+        throw new ConflictException(`A selected location already has an active ${source.calendar_year} calendar (${overlapping.rows[0].name}).`);
+      const holidayDates=datesResult.rows.map(row=>row.holiday_date);
+      const collisions=await client.query(
+        `SELECT holiday_date::text,name FROM core_holidays
+         WHERE tenant_id=$1 AND archived_at IS NULL AND holiday_date=ANY($2::date[]) LIMIT 1`,
+        [tenantId,holidayDates],
+      );
+      if(collisions.rowCount)
+        throw new ConflictException(`A selected date already has an active company holiday: ${collisions.rows[0].name} (${collisions.rows[0].holiday_date}).`);
+      const created=(await client.query(
+        `INSERT INTO core_holiday_calendars
+         (tenant_id,code,name,calendar_year,optional_holiday_limit,status,created_by,updated_by,
+          source_template_id,source_template_version,source_template_name)
+         VALUES($1,'TPL-'||$4||'-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,8)),
+          $2,$4,$5,'active',$3,$3,$6,$7,$8)
+         RETURNING id,code,name,calendar_year,optional_holiday_limit,status,
+                   source_template_id,source_template_version,source_template_name,created_at,updated_at`,
+        [tenantId,input.name.trim(),user.id,source.calendar_year,source.optional_holiday_limit,
+          source.id,source.version,source.name],
+      )).rows[0];
+      await this.replaceCalendarLocations(client,tenantId,created.id,input.location_ids,user.id);
+      for(const holiday of datesResult.rows){
+        await client.query(
+          `INSERT INTO core_holidays
+           (tenant_id,holiday_date,name,kind,location_id,calendar_id,created_by,updated_by)
+           VALUES($1,$2,$3,$4,NULL,$5,$6,$6)`,
+          [tenantId,holiday.holiday_date,holiday.name,holiday.kind,created.id,user.id],
+        );
+      }
+      const after={...created,location_ids:[...input.location_ids].sort(),copied_holidays:datesResult.rowCount};
+      await this.auditCalendarInTransaction(client,user,created.id,"created",null,after);
+      return {...created,location_ids:input.location_ids,copied_holidays:datesResult.rowCount};
     });
   }
 
@@ -333,11 +530,13 @@ export class WorkScheduleService {
       (tenant_id,calendar_id,location_id,created_by) VALUES($1,$2,$3,$4)`,[tenantId,calendarId,locationId,userId]);
   }
   private async auditCalendarInTransaction(client:import("pg").PoolClient,user:CoreUser,id:string,action:string,before:unknown,after:unknown){
+    const afterValue=after as {source_template_id?:string|null};
+    const fields=["code","name","calendar_year","optional_holiday_limit","status","location_ids"];
+    if(afterValue?.source_template_id)fields.push("source_template_id","source_template_version");
     await client.query(`INSERT INTO core_master_audit(tenant_id,master_key,record_id,actor_user_id,action,before_value,after_value,changed_fields)
       VALUES($1,'holiday-calendars',$2,$3,$4,$5::jsonb,$6::jsonb,$7::text[])`,
     [user.tenantId,id,user.id,action,before?JSON.stringify(before):null,JSON.stringify(after),
-      action==="created"?["code","name","calendar_year","optional_holiday_limit","status","location_ids"]:
-        ["code","name","calendar_year","optional_holiday_limit","status","location_ids"]]);
+      fields]);
   }
 
   async archiveHoliday(user: CoreUser, id: string, ip: string) {

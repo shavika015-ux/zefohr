@@ -1,7 +1,8 @@
 import {
-  ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException,
+  ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional, ServiceUnavailableException,
 } from "@nestjs/common";
 import { TenantDbService } from "../../database/tenant-db.service.js";
+import { PlatformDatabase } from "../../database/platform-database.js";
 import type { CoreUser } from "../core/core.service.js";
 import { hasExplicitPermission } from "../../security/user-permissions.js";
 import type {
@@ -20,10 +21,26 @@ const masterColumns = [
   "minimum_service_years", "calculation_months_divisor", "maximum_amount", "eligibility_wage_ceiling",
   "minimum_bonus_rate", "maximum_bonus_rate", "annual_limit", "requires_bank", "contribution_months",
 ] as const;
+const salaryMasterLabels = [
+  ["company-setup:payroll:component_type","earning","Earning"],
+  ["company-setup:payroll:component_type","deduction","Deduction"],
+  ["company-setup:payroll:component_type","employer_contribution","Employer contribution"],
+  ["company-setup:payroll:component_type","reimbursement","Reimbursement"],
+  ["company-setup:payroll:calculation_basis","manual","Not configured"],
+  ["company-setup:payroll:calculation_basis","fixed_amount","Fixed amount"],
+  ["company-setup:payroll:calculation_basis","percent_of_gross","Percentage of gross"],
+  ["company-setup:payroll:calculation_basis","formula","Formula (configured on template)"],
+  ["company-setup:payroll:template_calculation_method","fixed_monthly","Fixed monthly amount"],
+  ["company-setup:payroll:template_calculation_method","percent_of_ctc","% of monthly CTC"],
+  ["company-setup:payroll:template_calculation_method","formula","Formula"],
+] as const;
 
 @Injectable()
 export class PayrollConfigurationService {
-  constructor(@Inject(TenantDbService) private readonly db: TenantDbService) {}
+  constructor(
+    @Inject(TenantDbService) private readonly db: TenantDbService,
+    @Optional() @Inject(PlatformDatabase) private readonly platform?: PlatformDatabase,
+  ) {}
 
   async periods(user: CoreUser) {
     const tenantId = this.tenant(user);
@@ -111,6 +128,61 @@ export class PayrollConfigurationService {
         [tenantId,type],
       );
       return { items: result.rows };
+    });
+  }
+
+  async salaryMasterOptions(user: CoreUser) {
+    this.tenant(user);
+    return this.db.withTenantTransaction(async client => {
+      await this.ready(client);
+      await this.allow(client,user,"view");
+      let systemSettingsReady = false;
+      let current = new Map<string,string>();
+      if (this.platform?.isConfigured) {
+        const table = await this.platform.query<{ ready: boolean }>(
+          "SELECT to_regclass('public.platform_company_setup_options') IS NOT NULL AS ready",
+        );
+        if (table.rows[0]?.ready) {
+          const result = await this.platform.query<{
+            master_key: string; code: string; name: string; is_active: boolean;
+          }>(
+            `SELECT master_key,code,name,is_active
+             FROM platform_company_setup_options
+             WHERE master_key=ANY($1::text[])`,
+            [[...new Set(salaryMasterLabels.map(([key]) => key))]],
+          );
+          current = new Map(result.rows.filter(row => row.is_active).map(row => [`${row.master_key}:${row.code}`,row.name]));
+          systemSettingsReady = true;
+        }
+      }
+      const items = salaryMasterLabels.map(([master_key,code,name]) => ({
+        master_key,code,name:current.get(`${master_key}:${code}`)??name,
+      }));
+      return { items, systemSettingsReady };
+    });
+  }
+
+  async publishedStatutoryRuleSets(user: CoreUser, date: string, stateCode?: string) {
+    this.tenant(user);
+    return this.db.withTenantTransaction(async client => {
+      await this.ready(client);
+      await this.allow(client,user,"view");
+      if (!this.platform?.isConfigured) return { items: [], ready: false, date };
+      const table = await this.platform.query<{ ready: boolean }>(
+        "SELECT to_regclass('public.platform_statutory_rule_sets') IS NOT NULL AS ready",
+      );
+      if (!table.rows[0]?.ready) return { items: [], ready: false, date };
+      const result = await this.platform.query(
+        `SELECT id,rule_code,jurisdiction_type,state_code,zone_code,version,
+                effective_from,effective_to,rule_data,source_title,source_reference,source_url
+         FROM platform_statutory_rule_sets
+         WHERE status='published' AND effective_from<=$1::date
+           AND (effective_to IS NULL OR effective_to >= $1::date)
+           AND (jurisdiction_type='all_india' OR ($2::text IS NOT NULL AND state_code=$2))
+         ORDER BY rule_code,jurisdiction_type,zone_code,version DESC`,
+        [date,stateCode ?? null],
+      );
+      return { items: result.rows, ready: true, date, state_code: stateCode ?? null };
     });
   }
 

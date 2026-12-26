@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Archive, CalendarClock, CirclePlus, Clock3, Edit3, RotateCcw } from "lucide-react";
+import { Archive, CalendarClock, CirclePlus, Clock3, Copy, Edit3, RotateCcw } from "lucide-react";
 import { ApiError, api } from "../../../lib/api";
 import { EmptyState, LoadingState } from "../../../components/ui";
 import { PageHeading } from "../../../components/workspace-layout";
@@ -44,7 +44,8 @@ type Holiday = {
   archived_at: string | null;
 };
 type Location = { id: string; name: string; city: string | null; state: string | null };
-type HolidayCalendar={id:string;code:string;name:string;calendar_year:number;optional_holiday_limit:number;status:"active"|"inactive";locations:Location[]};
+type HolidayCalendar={id:string;code:string;name:string;calendar_year:number;optional_holiday_limit:number;status:"active"|"inactive";locations:Location[];source_template_name?:string|null;source_template_version?:number|null};
+type PublishedHolidayTemplate={id:string;state_id:string|null;state_name:string|null;state_code:string|null;calendar_year:number;version:number;name:string;optional_holiday_limit:number;holidays:Array<{holiday_date:string;name:string;kind:"public"|"optional";source_reference:string|null}>};
 type Shift = {
   id: string;
   name: string;
@@ -164,8 +165,14 @@ export function WorkSchedulePage() {
   const [holidayKind, setHolidayKind] = useState<Holiday["kind"]>("company");
   const [holidayLocationId, setHolidayLocationId] = useState("");
   const [holidayCalendarId,setHolidayCalendarId]=useState("");
+  const [editingHolidayId,setEditingHolidayId]=useState<string|null>(null);
   const [calendarForm,setCalendarForm]=useState<CalendarForm>(newCalendarForm);
   const [editingCalendarId,setEditingCalendarId]=useState<string|null>(null);
+  const [templateCopyOpen,setTemplateCopyOpen]=useState(false);
+  const [publishedTemplates,setPublishedTemplates]=useState<PublishedHolidayTemplate[]>([]);
+  const [selectedTemplateId,setSelectedTemplateId]=useState("");
+  const [templateCopyName,setTemplateCopyName]=useState("");
+  const [templateCopyLocationIds,setTemplateCopyLocationIds]=useState<string[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [shiftForm, setShiftForm] = useState<ShiftForm>(blankShift);
   const [editingShift, setEditingShift] = useState<string | null>(null);
@@ -245,12 +252,12 @@ export function WorkSchedulePage() {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
     try {
-      await api("/hrms/work-schedule/holidays", {
-        method: "POST",
+      await api(editingHolidayId?`/hrms/work-schedule/holidays/${editingHolidayId}`:"/hrms/work-schedule/holidays", {
+        method: editingHolidayId?"PATCH":"POST",
         body: JSON.stringify({ holiday_date: holidayDate, name: holidayName.trim(), kind: holidayKind, location_id: holidayLocationId || null,calendar_id:holidayCalendarId||null }),
       });
-      setHolidayName(""); setHolidayDate(""); setHolidayKind("company"); setHolidayLocationId("");setHolidayCalendarId("");
-      setNotice("Holiday added to the work calendar.");
+      setHolidayName(""); setHolidayDate(""); setHolidayKind("company"); setHolidayLocationId("");setHolidayCalendarId("");setEditingHolidayId(null);
+      setNotice(editingHolidayId?"Holiday updated in the work calendar.":"Holiday added to the work calendar.");
       await load();
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not add holiday.");
@@ -276,6 +283,66 @@ export function WorkSchedulePage() {
       optional_holiday_limit:calendar.optional_holiday_limit,status:calendar.status,
       location_ids:calendar.locations.map(location=>location.id)});
     setError("");setNotice("");
+  };
+  const selectedTemplate=publishedTemplates.find(template=>template.id===selectedTemplateId)??null;
+  const templateEligibleLocations=selectedTemplate?.state_id
+    ?locations.filter(location=>{
+      const locationState=location.state?.trim().toLocaleLowerCase();
+      return Boolean(locationState&&[selectedTemplate.state_name,selectedTemplate.state_code]
+        .some(value=>value?.trim().toLocaleLowerCase()===locationState));
+    })
+    :locations;
+  const openTemplateCopy=async()=>{
+    setBusy(true);setError("");setNotice("");
+    try{
+      const result=await api<{items:PublishedHolidayTemplate[]}>("/hrms/work-schedule/calendars/templates");
+      setPublishedTemplates(result.items);
+      setSelectedTemplateId(result.items[0]?.id??"");
+      setTemplateCopyName(result.items[0]?`${result.items[0].name} · ${result.items[0].calendar_year}`:"");
+      const first=result.items[0];
+      setTemplateCopyLocationIds(first?.state_id?locations.filter(location=>{
+        const locationState=location.state?.trim().toLocaleLowerCase();
+        return Boolean(locationState&&[first.state_name,first.state_code].some(value=>value?.trim().toLocaleLowerCase()===locationState));
+      }).map(location=>location.id):[]);
+      setTemplateCopyOpen(true);
+    }catch(problem){setError(problem instanceof Error?problem.message:"Could not load published calendar templates.");}
+    finally{setBusy(false);}
+  };
+  const chooseTemplate=(id:string)=>{
+    const chosen=publishedTemplates.find(template=>template.id===id);
+    setSelectedTemplateId(id);
+    setTemplateCopyName(chosen?`${chosen.name} · ${chosen.calendar_year}`:"");
+    setTemplateCopyLocationIds(chosen?.state_id?locations.filter(location=>{
+      const locationState=location.state?.trim().toLocaleLowerCase();
+      return Boolean(locationState&&[chosen.state_name,chosen.state_code].some(value=>value?.trim().toLocaleLowerCase()===locationState));
+    }).map(location=>location.id):[]);
+  };
+  const copyPublishedTemplate=async()=>{
+    if(!selectedTemplateId||!templateCopyLocationIds.length)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const copied=await api<HolidayCalendar&{copied_holidays:number}>(
+        `/hrms/work-schedule/calendars/templates/${selectedTemplateId}/copy`,
+        {method:"POST",body:JSON.stringify({name:templateCopyName.trim(),location_ids:templateCopyLocationIds})},
+      );
+      setTemplateCopyOpen(false);
+      setNotice(`Copied ${copied.copied_holidays} holidays into ${copied.name}. The platform template remains unchanged.`);
+      await load();
+    }catch(problem){setError(problem instanceof Error?problem.message:"Could not copy this calendar template.");}
+    finally{setBusy(false);}
+  };
+  const editHoliday=(holiday:Holiday)=>{
+    setEditingHolidayId(holiday.id);
+    setHolidayName(holiday.name);
+    setHolidayDate(holiday.holiday_date.slice(0,10));
+    setHolidayKind(holiday.kind);
+    setHolidayLocationId(holiday.location_id??"");
+    setHolidayCalendarId(holiday.calendar_id??"");
+    setError("");setNotice("");
+  };
+  const cancelHolidayEdit=()=>{
+    setEditingHolidayId(null);setHolidayName("");setHolidayDate("");setHolidayKind("company");
+    setHolidayLocationId("");setHolidayCalendarId("");
   };
 
   const updateHolidayStatus = async (holiday: Holiday) => {
@@ -487,7 +554,8 @@ export function WorkSchedulePage() {
     </> : tab==="calendars"?<>
       {!calendarSchemaReady?<section className="panel schedule-note"><div className="module-icon blue"><CalendarClock size={18}/></div><div><strong>Holiday calendars are waiting for the approved database migration</strong><p>Existing holiday entries remain unchanged. Calendar setup becomes available after the schema is applied.</p></div></section>:<>
         <section className="panel schedule-form">
-          <div className="section-heading"><div><h2>{editingCalendarId?"Edit holiday calendar":"Create holiday calendar"}</h2><p>Create an annual calendar and assign it to one or more active work locations.</p></div><CalendarClock size={20}/></div>
+          <div className="section-heading"><div><h2>{editingCalendarId?"Edit holiday calendar":"Create holiday calendar"}</h2><p>Create an annual calendar and assign it to one or more active work locations.</p></div>
+            <div className="template-copy-actions"><button type="button" className="secondary-button compact-button" disabled={busy} onClick={()=>void openTemplateCopy()}><Copy size={14}/>Copy published template</button><CalendarClock size={20}/></div></div>
           <form className="hr-form-grid" onSubmit={event=>void saveCalendar(event)}>
             <label>Calendar code<input required maxLength={40} value={calendarForm.code} onChange={event=>setCalendarForm({...calendarForm,code:event.target.value.toUpperCase()})} placeholder="e.g. DELHI-2026"/></label>
             <label>Calendar name<input required maxLength={160} value={calendarForm.name} onChange={event=>setCalendarForm({...calendarForm,name:event.target.value})} placeholder="e.g. Delhi 2026"/></label>
@@ -500,26 +568,56 @@ export function WorkSchedulePage() {
             <div className="hr-form-actions"><button className="primary-button" disabled={busy||!locations.length}>{editingCalendarId?"Save calendar":"Create calendar"}</button>{editingCalendarId&&<button type="button" className="secondary-button" onClick={()=>{setCalendarForm(newCalendarForm());setEditingCalendarId(null);}}>Cancel edit</button>}</div>
           </form>
         </section>
+        {templateCopyOpen&&<section className="panel schedule-form template-copy-panel" aria-label="Copy a published holiday calendar template">
+          <div className="section-heading"><div><h2>Copy published template</h2><p>Copy dates into a new company-owned calendar. Changes here will not update the platform template.</p></div>
+            <button type="button" className="secondary-button compact-button" onClick={()=>setTemplateCopyOpen(false)} disabled={busy}>Close</button></div>
+          {!publishedTemplates.length?<div className="schedule-note"><CalendarClock size={16}/><p>No published templates are available. Ask the platform administrator to publish a verified state or All India template.</p></div>:<>
+            <div className="hr-form-grid">
+              <label>Published template<select value={selectedTemplateId} onChange={event=>chooseTemplate(event.target.value)}>
+                {publishedTemplates.map(template=><option key={template.id} value={template.id}>
+                  {template.name} · {template.calendar_year} · {template.state_name??"All India"} · v{template.version}
+                </option>)}</select></label>
+              <label>Company calendar name<input required maxLength={160} value={templateCopyName} onChange={event=>setTemplateCopyName(event.target.value)}/></label>
+              {selectedTemplate&&<p className="template-copy-summary">{selectedTemplate.holidays.length} dated holidays · {selectedTemplate.optional_holiday_limit} optional holidays per employee · {selectedTemplate.state_name??"All India"}</p>}
+              <fieldset className="schedule-days hr-full-field"><legend>Work locations</legend><p>Select the active work locations that should use this calendar.</p><div className="schedule-day-options">
+                {templateEligibleLocations.map(location=><label key={location.id}><input type="checkbox" checked={templateCopyLocationIds.includes(location.id)}
+                  onChange={event=>setTemplateCopyLocationIds(current=>event.target.checked?[...current,location.id]:current.filter(id=>id!==location.id))}/>
+                  <span>{location.name}{location.city?` · ${location.city}`:""}{location.state?` · ${location.state}`:""}</span></label>)}
+              </div>{selectedTemplate?.state_id&&!templateEligibleLocations.length&&<span className="muted-copy">No active work location matches the state on this template. Update the location’s saved state before copying it.</span>}
+                {!locations.length&&<span className="muted-copy">Create active work locations before copying a calendar.</span>}</fieldset>
+              <div className="hr-form-actions"><button type="button" className="primary-button" disabled={busy||!selectedTemplate||!templateCopyName.trim()||!templateCopyLocationIds.length} onClick={()=>void copyPublishedTemplate()}>
+                {busy?"Copying…":"Copy into company calendar"}
+              </button></div>
+            </div>
+          </>}
+        </section>}
         <section className="panel schedule-list-panel">
           <div className="section-heading"><div><h2>Location calendars</h2><p>{calendars.length} calendars configured</p></div></div>
           {!calendars.length?<EmptyState title="No holiday calendars yet">Create one calendar for each year and location group you need.</EmptyState>:
             <div className="schedule-list">{calendars.map(calendar=><article className="schedule-item" key={calendar.id}>
               <div className="schedule-item-icon"><CalendarClock size={18}/></div>
-              <div className="schedule-item-main"><strong>{calendar.name} · {calendar.calendar_year}</strong><small>{calendar.code} · {calendar.status} · {calendar.optional_holiday_limit} optional holidays per employee · {calendar.locations.map(location=>location.name).join(", ")}</small></div>
+               <div className="schedule-item-main"><strong>{calendar.name} · {calendar.calendar_year}</strong><small>{calendar.code} · {calendar.status} · {calendar.optional_holiday_limit} optional holidays per employee · {calendar.locations.map(location=>location.name).join(", ")}{calendar.source_template_name?` · copied from ${calendar.source_template_name} v${calendar.source_template_version}`:""}</small></div>
               <button type="button" className="secondary-button compact-button" disabled={busy} onClick={()=>editCalendar(calendar)}><Edit3 size={14}/>Edit</button>
             </article>)}</div>}
        </section>
       </>}
      </> : tab === "holidays" ? <>
-      <section className="panel schedule-form">
-        <div className="section-heading"><div><h2>Add a holiday</h2><p>Keep public, company, and optional holidays in one tenant calendar.</p></div><CirclePlus size={20} /></div>
+       <section className="panel schedule-form">
+         <div className="section-heading"><div><h2>{editingHolidayId?"Edit holiday":"Add a holiday"}</h2><p>Keep public, company, and optional holidays in one tenant calendar.</p></div><CirclePlus size={20} /></div>
         <form className="hr-form-grid" onSubmit={(event) => void addHoliday(event)}>
           <label>Holiday name<input required maxLength={160} value={holidayName} onChange={(event) => setHolidayName(event.target.value)} /></label>
           <label>Date<input required type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} /></label>
           <label>Holiday type<select value={holidayKind} onChange={(event) => setHolidayKind(event.target.value as Holiday["kind"])}><option value="company">Company</option><option value="public">Public</option><option value="optional">Optional</option></select></label>
-          {calendarSchemaReady&&<label>Annual calendar<select value={holidayCalendarId} onChange={event=>{setHolidayCalendarId(event.target.value);setHolidayLocationId("");}}><option value="">Existing unassigned holiday</option>{calendars.filter(calendar=>calendar.status==="active").map(calendar=><option key={calendar.id} value={calendar.id}>{calendar.name} · {calendar.calendar_year}</option>)}</select></label>}
-          <label>Location<select value={holidayLocationId} onChange={(event) => setHolidayLocationId(event.target.value)} required={Boolean(holidayCalendarId)}><option value="">{holidayCalendarId?"Choose calendar location":"All locations"}</option>{(holidayCalendarId?calendars.find(calendar=>calendar.id===holidayCalendarId)?.locations??[]:locations).map((location) => <option key={location.id} value={location.id}>{location.name}{location.city ? ` · ${location.city}` : ""}</option>)}</select></label>
-          <div className="hr-form-actions"><button className="primary-button" disabled={busy}>Add holiday</button></div>
+           {calendarSchemaReady&&<label>Annual calendar<select value={holidayCalendarId} onChange={event=>{setHolidayCalendarId(event.target.value);setHolidayLocationId("");}}>
+             <option value="">Existing unassigned holiday</option>
+             {editingHolidayId&&holidayCalendarId&&!calendars.some(calendar=>calendar.id===holidayCalendarId)&&<option value={holidayCalendarId}>Current calendar</option>}
+             {calendars.filter(calendar=>calendar.status==="active").map(calendar=><option key={calendar.id} value={calendar.id}>{calendar.name} · {calendar.calendar_year}</option>)}
+           </select></label>}
+           <label>Location<select value={holidayLocationId} onChange={(event) => setHolidayLocationId(event.target.value)}>
+             <option value="">{holidayCalendarId?"All assigned locations":"All locations"}</option>
+             {(holidayCalendarId?calendars.find(calendar=>calendar.id===holidayCalendarId)?.locations??[]:locations).map((location) => <option key={location.id} value={location.id}>{location.name}{location.city ? ` · ${location.city}` : ""}</option>)}
+           </select></label>
+           <div className="hr-form-actions"><button className="primary-button" disabled={busy}>{editingHolidayId?"Update holiday":"Add holiday"}</button>{editingHolidayId&&<button type="button" className="secondary-button" onClick={cancelHolidayEdit} disabled={busy}>Cancel edit</button>}</div>
         </form>
       </section>
       <section className="panel schedule-list-panel">
@@ -530,7 +628,8 @@ export function WorkSchedulePage() {
           ? <EmptyState title={showArchived ? "No holidays yet" : "No active holidays"}>Add the dates your team observes.</EmptyState>
           : <div className="schedule-list">{holidays.filter((holiday) => showArchived || !holiday.archived_at).map((holiday) => <article className={`schedule-item ${holiday.archived_at ? "is-archived" : ""}`} key={holiday.id}>
             <div className="schedule-item-icon"><CalendarClock size={18} /></div><div className="schedule-item-main"><strong>{holiday.name}</strong><small>{dateText(holiday.holiday_date)} · {holiday.kind} · {holiday.location_name || "All locations"}{holiday.calendar_name?` · ${holiday.calendar_name}`:""} {holiday.archived_at ? "· Archived" : ""}</small></div>
-            <button className="secondary-button compact-button" type="button" disabled={busy} onClick={() => void updateHolidayStatus(holiday)}>{holiday.archived_at ? <RotateCcw size={14} /> : <Archive size={14} />}{holiday.archived_at ? "Restore" : "Archive"}</button>
+             {!holiday.archived_at&&<button className="secondary-button compact-button" type="button" disabled={busy} onClick={()=>editHoliday(holiday)}><Edit3 size={14}/>Edit</button>}
+             <button className="secondary-button compact-button" type="button" disabled={busy} onClick={() => void updateHolidayStatus(holiday)}>{holiday.archived_at ? <RotateCcw size={14} /> : <Archive size={14} />}{holiday.archived_at ? "Restore" : "Archive"}</button>
           </article>)}</div>}
       </section>
     </> : tab==="shifts" ? <>

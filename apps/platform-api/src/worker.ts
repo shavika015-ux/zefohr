@@ -7,6 +7,7 @@ import {
   tenantTablesFromManifest,
 } from "./database/tenant-provisioning.js";
 import { runMissedPunchOutSweep } from "./hrms/attendance/missed-punch-job.js";
+import { getPlatformDatabaseUrl, getTrialDatabaseUrl } from "./database/runtime-connections.js";
 
 type PlatformEvent = {
   eventId: string;
@@ -14,7 +15,12 @@ type PlatformEvent = {
   payload: { tenant_id?: string; job_id?: string };
 };
 
-const parentConnectionString = process.env.PARENT_DATABASE_URL;
+const platformApiPrefix = process.env.PLATFORM_API_ROUTE_PREFIX?.trim().replace(/^\/+|\/+$/g, "");
+const platformApiPort = Number(process.env.PLATFORM_API_PORT ?? 8000);
+const platformApiHealthUrl = process.env.PLATFORM_API_HEALTH_URL?.trim() ||
+  `http://127.0.0.1:${platformApiPort}/${[platformApiPrefix,"api/v1","healthz"].filter(Boolean).join("/")}`;
+
+const parentConnectionString = getPlatformDatabaseUrl();
 if (!parentConnectionString) {
   throw new Error("PARENT_DATABASE_URL must be set to run the platform worker.");
 }
@@ -30,6 +36,65 @@ const boss = new PgBoss({
   max: 5,
   migrate: false,
 });
+let monitorTimer: NodeJS.Timeout | undefined;
+
+async function recordServiceCheck(
+  serviceCode: "platform_api" | "platform_worker" | "platform_database",
+  status: "healthy" | "unhealthy",
+  responseMs: number | null,
+  errorCode: string | null,
+) {
+  const sampledAt = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+  await parent.query(
+    `WITH sample AS (
+       INSERT INTO platform_service_checks(service_code,sampled_at,status,response_ms,error_code)
+       VALUES($1,$2,$3,$4,$5)
+       ON CONFLICT(service_code,sampled_at) DO UPDATE SET
+         status=EXCLUDED.status,response_ms=EXCLUDED.response_ms,error_code=EXCLUDED.error_code
+       RETURNING service_code,sampled_at,status,error_code
+     )
+     INSERT INTO platform_service_incidents(service_code,started_at,error_code)
+     SELECT service_code,sampled_at,COALESCE(error_code,'HEALTH_CHECK_FAILED')
+     FROM sample WHERE status='unhealthy'
+     ON CONFLICT(service_code) WHERE resolved_at IS NULL
+     DO UPDATE SET error_code=EXCLUDED.error_code`,
+    [serviceCode,sampledAt,status,responseMs,errorCode],
+  );
+  if (status === "healthy") {
+    await parent.query(
+      `UPDATE platform_service_incidents SET resolved_at=$2
+       WHERE service_code=$1 AND resolved_at IS NULL`,
+      [serviceCode,sampledAt],
+    );
+  }
+}
+
+async function samplePlatformHealth() {
+  const databaseStarted = Date.now();
+  try {
+    await parent.query("SELECT 1");
+    await recordServiceCheck("platform_database","healthy",Date.now()-databaseStarted,null);
+    await recordServiceCheck("platform_worker","healthy",null,null);
+  } catch {
+    // A database outage prevents the worker from writing its own health sample.
+    return;
+  }
+
+  const apiStarted = Date.now();
+  try {
+    const response = await fetch(platformApiHealthUrl,{signal:AbortSignal.timeout(4_000)});
+    await recordServiceCheck(
+      "platform_api",
+      response.ok ? "healthy" : "unhealthy",
+      Date.now()-apiStarted,
+      response.ok ? null : `HTTP_${response.status}`,
+    );
+  } catch (error) {
+    const rawCode = (error as NodeJS.ErrnoException).code;
+    const errorCode = rawCode && /^[A-Z0-9_-]{1,80}$/.test(rawCode) ? rawCode : "HEALTH_PROBE_FAILED";
+    await recordServiceCheck("platform_api","unhealthy",Date.now()-apiStarted,errorCode);
+  }
+}
 
 boss.on("error", (error) => {
   console.error(JSON.stringify({
@@ -76,7 +141,7 @@ async function provisionTrial(event: PlatformEvent) {
     const expectedTables = tenantTablesFromManifest(migrations);
     latestVersion = expectedMigrations.at(-1);
     if (tenantInfo.rows[0].db_mode === "shared") {
-  const trialUrl = process.env.TRIAL_DATABASE_URL;
+  const trialUrl = getTrialDatabaseUrl();
   if (!trialUrl) throw new Error("TRIAL_DATABASE_URL is not configured.");
 
   const trial = new Pool({
@@ -306,7 +371,11 @@ console.info(JSON.stringify({
   message: "Platform worker started",
 }));
 
+void samplePlatformHealth();
+monitorTimer = setInterval(() => { void samplePlatformHealth(); }, 60_000);
+
 const shutdown = async () => {
+  if (monitorTimer) clearInterval(monitorTimer);
   await boss.stop({ graceful: true, timeout: 10_000 });
   await parent.end();
   process.exit(0);

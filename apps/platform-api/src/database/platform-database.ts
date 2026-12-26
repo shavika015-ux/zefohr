@@ -6,6 +6,7 @@ import {
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { platformSchema } from "./schema.js";
+import { getPlatformDatabaseUrl } from "./runtime-connections.js";
 
 @Injectable()
 export class PlatformDatabase implements OnApplicationShutdown {
@@ -13,7 +14,7 @@ export class PlatformDatabase implements OnApplicationShutdown {
   readonly orm?: NodePgDatabase<typeof platformSchema>;
 
   constructor() {
-    const connectionString = process.env.PARENT_DATABASE_URL;
+    const connectionString = getPlatformDatabaseUrl();
     if (connectionString) {
       this.pool = new Pool({
         connectionString,

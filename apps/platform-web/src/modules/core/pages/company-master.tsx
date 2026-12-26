@@ -8,9 +8,9 @@ const reg = (name: string, label: string, hint: string, maxLength: number, place
 
 export const companyMasterConfig: MasterConfig = {
   key: "companies",
-  title: "Companies",
+  title: "Organization Details",
   singular: "company",
-  description: "Legal employers in this workspace. Unknown legal details stay visibly blank until verified.",
+  description: "Manage verified legal company records for this workspace. Unknown details stay blank until verified.",
   sections: [
     { id: "identity", title: "Identity" },
     { id: "registrations", title: "Statutory registrations", note: "Write-only. Saved values are never displayed; only whether one is on file." },

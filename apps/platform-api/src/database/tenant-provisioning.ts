@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
+import { getPlatformDatabaseUrl, getTrialDatabaseUrl } from "./runtime-connections.js";
 
 type Migration = { version: string; sql: string; sha256: string };
 type EncryptedConnection = {
@@ -71,7 +72,7 @@ function databaseIdentity(connectionString: string) {
 
 function assertDedicatedTarget(connectionString: string) {
   const identity = databaseIdentity(connectionString);
-  for (const shared of [process.env.PARENT_DATABASE_URL, process.env.TRIAL_DATABASE_URL]) {
+  for (const shared of [getPlatformDatabaseUrl(), getTrialDatabaseUrl()]) {
     if (shared && identity === databaseIdentity(shared)) {
       throw new Error("Dedicated tenant database must not share a control-plane or trial database.");
     }

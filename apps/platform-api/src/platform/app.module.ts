@@ -18,6 +18,7 @@ import { PgBossService } from "./pg-boss.service.js";
 import { OutboxPublisherJob } from "./outbox-publisher.job.js";
 import { PlatformLogger } from "./platform-logger.js";
 import { PlatformAdminModule } from "./platform-admin.module.js";
+import { OwnerAdminTelemetryService } from "./owner-admin-telemetry.service.js";
 
 @Module({
   imports: [
@@ -38,6 +39,6 @@ import { PlatformAdminModule } from "./platform-admin.module.js";
     PlatformAdminModule,
   ],
   controllers: [HealthController],
-  providers: [PlatformLogger, PgBossService, OutboxPublisherJob],
+  providers: [PlatformLogger, PgBossService, OutboxPublisherJob, OwnerAdminTelemetryService],
 })
 export class AppModule {}

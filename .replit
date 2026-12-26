@@ -1,0 +1,82 @@
+modules = ["nodejs-24", "python-base-3.13", "postgresql-16"]
+
+[deployment]
+router = "application"
+deploymentTarget = "autoscale"
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "artifacts/api-server: Platform API"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "ZefoHR Platform Web"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "ZefoHR Platform Worker"
+
+[[workflows.workflow]]
+name = "ZefoHR Platform Web"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm run dev:platform-web"
+waitForPort = 5173
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow]]
+name = "ZefoHR Platform Worker"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm run dev:platform-worker"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[agent]
+expertMode = true
+
+[postMerge]
+path = "scripts/post-merge.sh"
+timeoutMs = 180000
+
+[userenv]
+
+[userenv.shared]
+SUPER_ADMIN_EMAIL = "admin@gifgor.com"
+
+[userenv.development]
+PLATFORM_API_URL = "http://127.0.0.1:8000"
+TRIAL_APP_ROLE = "zefohr_trial_app"
+WEBSITE_PUBLIC_URL = "https://9d92263b-05b3-43c5-bc50-fb0365b88b44-00-1oo39xyis113w.pike.replit.dev"
+CAPTCHA_MODE = "off"
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = "465"
+SMTP_USER = "shavika015@gmail.com"
+SMTP_FROM = "shavika015@gmail.com"
+SMTP_SECURE = "true"
+
+[userenv.production]
+PLATFORM_API_URL = "https://people-hub-hrms-website.replit.app/platform-api"
+ZEFOHR_DATABASE_TARGET = "production"
+WEBSITE_PUBLIC_URL = "https://people-hub-hrms-website.replit.app"
+
+[nix]
+channel = "stable-25_05"
+
+[objectStorage]
+defaultBucketID = "replit-objstore-5f9ea428-03b6-41b2-b13b-cbd5d26b6183"

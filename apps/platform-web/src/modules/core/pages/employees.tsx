@@ -1,3 +1,4 @@
+import {EmployeeAdditionalDetails} from "./employee-additional-details";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CirclePlus, ClipboardList, CreditCard, Download, Edit3, Eye, FileText, GraduationCap, History, Landmark, MapPin, Search, ShieldCheck, Trash2, Upload, UserCheck, UserRound, UsersRound, WalletCards, X } from "lucide-react";
 import { api, apiResponse, downloadBlob } from "../../../lib/api";
@@ -33,7 +34,7 @@ const employeeDetailSections:{key:EmployeeDetailSectionKey;label:string;icon:typ
   {key:"qualification_details",label:"Qualification Details",icon:GraduationCap},{key:"reporting_manager",label:"Reporting Manager",icon:UserCheck},{key:"statutory_info",label:"Statutory Info",icon:ShieldCheck},
 ];
 
-async function fetchActiveManagers(){
+export async function fetchActiveManagers(){
   const all:Employee[]=[];let cursor:string|null=null;
   for(let page=0;page<200;page++){
     const params=new URLSearchParams({limit:"100",status:"active"});
@@ -46,7 +47,7 @@ async function fetchActiveManagers(){
   throw new Error("The active employee manager list exceeds 20,000 records.");
 }
 
- export function EmployeesPage({createMode=false,detailsMode=false}:{createMode?:boolean;detailsMode?:boolean}){
+ export function EmployeesPage({detailsMode=false}:{detailsMode?:boolean}){
    const [,setLocation]=useLocation();
    const session=useSession();
    const visibleEmployeeDetailSections=employeeDetailSections.filter(({key})=>
@@ -106,7 +107,6 @@ async function fetchActiveManagers(){
             :"Employee added.");
           managerCandidatesRequest.current=null;await load(1);
           if(detailsMode&&savedEmployeeId){const [profileResult,files]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${savedEmployeeId}`),api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${savedEmployeeId}/documents`)]);setProfile(profileResult);setDocuments(files.items);}
-          if(createMode)setLocation("/employees");
         }catch(e){throw new Error(e instanceof Error?e.message:"Could not save employee.");}
         finally{setBusy(false);}
       };
@@ -114,7 +114,7 @@ async function fetchActiveManagers(){
      const chooseDetailSection=(section:EmployeeDetailSectionKey)=>{setNotice("");setProfileError("");if(section==="document"){setProfileSection("documents");setDetailEditor(null);return;}setProfileSection("overview");setDetailEditor(section);};
      const refreshSelectedProfile=async()=>{if(!profile)return;const id=profile.employee.id;managerCandidatesRequest.current=null;const [result,files,managers]=await Promise.all([api<EmployeeProfile>(`/hrms/core/employees/${id}`),api<{items:EmployeeDocument[]}>(`/hrms/core/employees/${id}/documents`),fetchActiveManagers()]);setProfile(result);setDocuments(files.items);setManagerCandidates(managers);};
      const chooseEmployee=(employee:Employee)=>{setDetailEditor(null);setSelectedEmployeeId(employee.id);setEmployeeLookup(`${employee.full_name} · ${employee.employee_code}`);setEmployeeLookupOpen(false);setEmployeeLookupError("");void openProfile(employee.id);};
-      const cancelWizard=()=>{const employeeId=editing?.id;setShowForm(false);setEditing(null);setSavedGovernmentIds(false);if(createMode)setLocation("/employees");else if(detailsMode&&employeeId)void openProfile(employeeId);};
+      const cancelWizard=()=>{const employeeId=editing?.id;setShowForm(false);setEditing(null);setSavedGovernmentIds(false);if(detailsMode&&employeeId)void openProfile(employeeId);};
       useEffect(()=>{
         if(!profile||profileSection!=="documents")return;
         let active=true;
@@ -169,8 +169,7 @@ async function fetchActiveManagers(){
    const showDocument=async(document:EmployeeDocument)=>{if(!profile)return;setPreviewBusy(document.id);setDocumentError("");try{const response=await apiResponse(`/hrms/core/employees/${profile.employee.id}/documents/${document.id}/content`);const blob=await response.blob();const url=URL.createObjectURL(blob);setPreview(current=>{if(current)URL.revokeObjectURL(current.url);return {url,blob,document};});}catch(e){setDocumentError(e instanceof Error?e.message:"Could not open the employee document.");}finally{setPreviewBusy(null);}};
    useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url);},[preview]);
   const addHistory=async(event:FormEvent)=>{event.preventDefault();if(!profile)return;setBusy(true);setProfileError("");try{await api(`/hrms/core/employees/${profile.employee.id}/history`,{method:"POST",body:JSON.stringify(historyForm)});setProfile(await api<EmployeeProfile>(`/hrms/core/employees/${profile.employee.id}`));setHistoryForm({...historyForm,details:""});setNotice("Employment history added.");}catch(e){setProfileError(e instanceof Error?e.message:"Could not add employment history.");}finally{setBusy(false);}};
-    useEffect(()=>{if(createMode)void start();},[]);
-     return <>{!showForm&&<PageHeading title={detailsMode?"Employee Details":"Employee Master"} description={detailsMode?"Search for an employee to view or add profile details.":"Find employee records and manage their profile details."} action={detailsMode?undefined:<div className="core-master-actions">{session.user?.permissionCodes?.includes("hrms.employees.create")&&<Link className="secondary-button" href="/upload"><Upload size={14}/>Import employees</Link>}<button className="primary-button" onClick={()=>void start()}><CirclePlus size={16}/>Add employee</button></div>}/>}
+     return <>{!showForm&&<PageHeading title={detailsMode?"Employee Details":"Employee Master"} description={detailsMode?"Search for an employee to view or add profile details.":"Find employee records and manage their profile details."} action={detailsMode?undefined:<div className="core-master-actions">{session.user?.permissionCodes?.includes("hrms.employees.create")&&<Link className="secondary-button" href="/upload"><Upload size={14}/>Import employees</Link>}<button className="primary-button" onClick={()=>setLocation("/employees/new")}><CirclePlus size={16}/>Add employee</button></div>}/>}
     {!detailsMode&&!showForm&&<div className="hr-directory-note"><UsersRound size={17}/><p>Government identifiers are encrypted and never shown in the directory. Compensation and bank details remain in separate payroll workflows.</p></div>}
     {!detailsMode&&summary&&!showForm&&<div className="hr-stat-grid"><div className="hr-stat-card"><span>Employees{summary.employee_limit!==null?` · limit ${summary.employee_limit}`:""}</span><strong>{summary.employees}{summary.employee_limit!==null?` / ${summary.employee_limit}`:""}</strong></div><div className="hr-stat-card"><span>Active employees</span><strong>{summary.active_employees}</strong></div><div className="hr-stat-card"><span>Departments</span><strong>{summary.departments}</strong></div></div>}
   {notice&&<p className="success-banner" role="status">{notice}</p>}{error&&<p className="error-banner" role="alert">{error}</p>}
@@ -229,6 +228,7 @@ async function fetchActiveManagers(){
         <button className={profileSection==="history"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="history"} onClick={()=>setProfileSection("history")}>Employment history</button>
           <button className="secondary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Modify employee</button>
        </div>}
+      {profileSection==="overview"&&<EmployeeAdditionalDetails employeeId={profile.employee.id}/>}
       {profileSection==="overview"&&!detailsMode&&<>
     <dl className="employee-profile-grid">
      <div><dt>Employment</dt><dd>{employmentNames[profile.employee.employment_type]}</dd></div><div><dt>Status</dt><dd>{statusNames[profile.employee.status]}</dd></div><div><dt>Job title</dt><dd>{profile.employee.job_title??"Not set"}</dd></div><div><dt>Department</dt><dd>{profile.employee.department_name??"Not assigned"}</dd></div><div><dt>Designation</dt><dd>{profile.employee.designation_name??"Not assigned"}</dd></div><div><dt>Location</dt><dd>{profile.employee.location_name??"Not assigned"}</dd></div><div><dt>Manager</dt><dd>{profile.employee.manager_name??"Not assigned"}</dd></div><div><dt>Hire date</dt><dd>{profile.employee.hire_date??"Not recorded"}</dd></div>
@@ -265,7 +265,7 @@ async function fetchActiveManagers(){
      </form></>}
     </section>}
     {detailEditor&&profile&&<EmployeeDetailSectionEditor section={detailEditor} employee={profile.employee} departments={departments} designations={designations} locations={locations} managers={managerCandidates} onClose={()=>setDetailEditor(null)} onSaved={refreshSelectedProfile}/>}
-    {!detailsMode&&(busy&&!page?<LoadingState/>:!page?<section className="panel"><EmptyState title="Employees are unavailable">Check your connection and try loading the directory again.</EmptyState><button className="secondary-button" onClick={()=>void load()}>Try again</button></section>:page.items.length===0?<section className="panel"><EmptyState title={search||status||department||employmentType?"No matching employees":"Your directory is ready"}>{search||status||department||employmentType?"Adjust the filters or add a new employee.":"Add employee records here. No demo employees are inserted into your workspace."}</EmptyState><button className="primary-button" onClick={()=>void start()}><CirclePlus size={15}/>Add your first employee</button></section>:<>
+    {!detailsMode&&(busy&&!page?<LoadingState/>:!page?<section className="panel"><EmptyState title="Employees are unavailable">Check your connection and try loading the directory again.</EmptyState><button className="secondary-button" onClick={()=>void load()}>Try again</button></section>:page.items.length===0?<section className="panel"><EmptyState title={search||status||department||employmentType?"No matching employees":"Your directory is ready"}>{search||status||department||employmentType?"Adjust the filters or add a new employee.":"Add employee records here. No demo employees are inserted into your workspace."}</EmptyState><button className="primary-button" onClick={()=>setLocation("/employees/new")}><CirclePlus size={15}/>Add your first employee</button></section>:<>
       <div className="hr-list-heading"><div><strong>{page.total??page.items.length} employees</strong><span> in this directory</span></div><label className="hr-mobile-sort">Sort by<select aria-label="Sort employees by" value={sortKey} onChange={event=>changeSort(event.target.value as EmployeeSortKey)}><option value="name">Employee</option><option value="department">Department</option><option value="role">Role</option><option value="employment_type">Employment</option><option value="status">Status</option></select></label></div>
       <div className="employee-table-panel">
         <div className="table-scroll hr-table-scroll"><table className="hr-table"><thead><tr>{sortHeader("Employee","name")}{sortHeader("Department","department")}{sortHeader("Role","role")}{sortHeader("Employment","employment_type")}{sortHeader("Status","status")}<th><span className="sr-only">Actions</span></th></tr></thead><tbody>{page.items.map(e=><tr key={e.id}><td><strong>{e.full_name}</strong><span>{e.employee_code}{e.work_email?` · ${e.work_email}`:""}</span></td><td>{e.department_name??"—"}</td><td>{e.job_title??"—"}</td><td>{employmentNames[e.employment_type]}</td><td><span className={`hr-status ${e.status}`}>{statusNames[e.status]}</span></td><td><div className="employee-row-actions"><button className="secondary-button compact-button" onClick={()=>void openProfile(e.id)}>Profile</button><button className="secondary-button compact-button" onClick={()=>start(e)}><Edit3 size={14}/>Edit</button></div></td></tr>)}</tbody></table></div>

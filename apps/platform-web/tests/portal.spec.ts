@@ -69,7 +69,7 @@ test("unconfigured workspace shows an honest setup state without fake billing", 
 test("approved workspace shows API-provided plan and module entitlements", async ({ page }, testInfo) => {
   await configured(page);
   await page.goto("/platform/");
-  await expect(page.getByRole("heading", { name: "Welcome, Preview." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome, Preview" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "HRMS Core", exact: true })).toBeVisible();
   await expect(page.getByText("Trial · 14 days left", { exact: true })).toBeVisible();
   const hero = page.locator(".workspace-hero");
@@ -232,7 +232,7 @@ test("HR dashboard shows tenant metrics and only requests permitted module panel
   const fifthCard = metricCards.nth(4);
   await expect(identity).toBeVisible();
   await expect(page.getByText("draft using the signup name only", { exact: false })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Review company" })).toHaveAttribute("href", "/platform/masters/companies");
+  await expect(page.getByRole("link", { name: "Review company" })).toHaveAttribute("href", "/platform/settings/account");
   await expect(page.getByRole("tablist", { name: "Overview sections" })).toBeVisible();
   await expect(topRow).toBeVisible();
   const heroBox = await subscriptionHero.boundingBox();
@@ -318,7 +318,7 @@ test("signed-out visitors can sign in and sign out without storing tokens in web
   await page.route("**/platform/api/v1/auth/csrf", (route) => route.fulfill({ status: 401, json: { message: "Session expired." } }));
   await page.route("**/platform/api/v1/auth/login", (route) => {
     const body = route.request().postDataJSON();
-    expect(body.email).toBe("reviewer@example.test");
+    expect(body.identifier).toBe("reviewer@example.test");
     return route.fulfill({ json: { user, csrf_token: "csrf-fixture" } });
   });
   await page.route("**/platform/api/v1/auth/logout", (route) => {
@@ -326,13 +326,17 @@ test("signed-out visitors can sign in and sign out without storing tokens in web
     return route.fulfill({ json: { success: true } });
   });
   await page.goto("/platform/login");
-  await page.getByLabel("Email address", { exact: true }).fill("reviewer@example.test");
+  await expect(page.getByRole("heading", { name: "One place for every part of your people operations" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign up now" })).toHaveAttribute("href", "/register?mode=trial");
+  await expect(page.getByRole("button", { name: "Google" })).toBeDisabled();
+  await page.getByLabel("Email address or employee ID", { exact: true }).fill("reviewer@example.test");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Password", { exact: true }).fill("FixturePassword123");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Welcome, Preview." })).toBeVisible();
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
   await page.getByRole("button", { name: /Sign out/ }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to ZefoHR" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });
 
 test("expired access sessions refresh before the portal is loaded", async ({ page }) => {
@@ -349,7 +353,7 @@ test("expired access sessions refresh before the portal is loaded", async ({ pag
     return route.fulfill({ json: { user, csrf_token: "rotated-csrf" } });
   });
   await page.goto("/platform/");
-  await expect(page.getByRole("heading", { name: "Welcome, Preview." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome, Preview" })).toBeVisible();
   expect(refreshed).toBe(true);
 });
 
@@ -613,16 +617,21 @@ test("workspace owners can invite and resend a member setup email", async ({ pag
   await expect(page.getByRole("status")).toHaveText("A new setup invitation was sent to sam@example.test.");
 });
 
-test("workspace has no horizontal overflow and mobile navigation works", async ({ page, isMobile }) => {
+test("workspace stays within desktop, tablet and mobile widths and mobile navigation works", async ({ page }, testInfo) => {
   await configured(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/platform/");
-  await expect(page.getByRole("heading", { name: "Your people workspace, together." })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  if (isMobile) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await page.getByRole("navigation", { name: "Mobile workspace navigation" }).getByRole("link", { name: "Payment history", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Payment history." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome, Preview" })).toBeVisible();
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (width === 768) await page.screenshot({ path: testInfo.outputPath("workspace-tablet.png"), fullPage: true });
   }
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const mobileNavigation = page.getByRole("navigation", { name: "Mobile workspace navigation" });
+  await mobileNavigation.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("link", { name: "Payment history", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Payment history" })).toBeVisible();
 });
 
 test("attendance screen records and updates a daily employee record", async ({ page }) => {
@@ -734,6 +743,50 @@ test("HR can configure workdays, add a holiday and create a default shift", asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test("HR can copy a published holiday template into an independent company calendar",async({page})=>{
+  const location={id:"73000000-0000-4000-8000-000000000003",name:"Mumbai HQ",city:"Mumbai",state:"Maharashtra"};
+  const template={
+    id:"74000000-0000-4000-8000-000000000004",state_id:null,state_name:null,state_code:null,
+    calendar_year:2027,version:1,name:"All India official list",optional_holiday_limit:1,
+    holidays:[{holiday_date:"2027-01-26",name:"Republic Day",kind:"public",source_reference:"Official notice"}],
+  };
+  let calendars:Record<string,unknown>[]=[];
+  let requestBody:Record<string,unknown>|null=null;
+  const settings={timezone:"Asia/Kolkata",working_days:[true,true,true,true,true,false,false],
+    starts_at:"09:00:00",ends_at:"18:00:00",break_minutes:60,grace_minutes:10,half_day_hours:4,full_day_hours:8};
+  await configured(page,"owner",["hrms.attendance.manage"],{enabledModules:["hrms_core","attendance"]});
+  await page.route("**/platform/api/v1/hrms/**",async route=>{
+    const url=new URL(route.request().url());
+    const path=url.pathname.replace("/platform/api/v1","");
+    const json=(body:unknown,status=200)=>route.fulfill({status,json:body});
+    if(path==="/hrms/work-schedule"&&route.request().method()==="GET")
+      return json({settings,settings_configured:true,holidays:[],calendars,calendar_schema_ready:true,
+        shifts:[],locations:[location],attendance_setup_ready:false,weekly_off_policies:[],shift_rosters:[],employees:[]});
+    if(path==="/hrms/work-schedule/calendars/templates")
+      return json({items:[template]});
+    if(path===`/hrms/work-schedule/calendars/templates/${template.id}/copy`&&route.request().method()==="POST"){
+      requestBody=route.request().postDataJSON() as Record<string,unknown>;
+      const calendar={id:"75000000-0000-4000-8000-000000000005",code:"TPL-2027-12345678",
+        name:requestBody.name,calendar_year:2027,optional_holiday_limit:1,status:"active",
+        source_template_name:template.name,source_template_version:template.version,locations:[location],copied_holidays:1};
+      calendars=[calendar];
+      return json(calendar);
+    }
+    return json({message:`Unexpected endpoint: ${path}`},404);
+  });
+  await page.goto("/platform/work-schedule");
+  await page.getByRole("button",{name:"Holiday calendars"}).click();
+  await page.getByRole("button",{name:"Copy published template"}).click();
+  const copyPanel=page.locator(".template-copy-panel");
+  await expect(copyPanel.getByLabel("Published template")).toHaveValue(template.id);
+  await copyPanel.getByRole("checkbox").check();
+  await copyPanel.getByLabel("Company calendar name").fill("Mumbai 2027 company copy");
+  await copyPanel.getByRole("button",{name:"Copy into company calendar"}).click();
+  await expect(page.getByText("Copied 1 holidays into Mumbai 2027 company copy.",{exact:false})).toBeVisible();
+  await expect(page.getByText(/copied from All India official list v1/)).toBeVisible();
+  expect(requestBody?.location_ids).toEqual([location.id]);
+});
+
 test("employee directory filters by employment type and loads the next page", async ({ page, isMobile }) => {
   const contractor = {
     id: "20000000-0000-4000-8000-000000000021",
@@ -780,7 +833,7 @@ test("employee directory filters by employment type and loads the next page", as
   expect(employeeCalls.filter((url) => url.searchParams.has("employment_type")).at(-1)?.searchParams.get("cursor")).toBe("contractors-next");
 });
 
-test("HR can create and edit an employee with validated core work details", async ({ page, isMobile }) => {
+test("HR can create and edit an employee with validated core work details", async ({ page, isMobile }, testInfo) => {
   const employeeId = "20000000-0000-4000-8000-000000000031";
   const managerId = "20000000-0000-4000-8000-000000000032";
   const managerCandidate = {
@@ -793,6 +846,7 @@ test("HR can create and edit an employee with validated core work details", asyn
   let createBody: Record<string, unknown> | null = null;
   let updateBody: Record<string, unknown> | null = null;
   await configured(page,"owner",["hrms.employees.view","hrms.employees.create","hrms.masters.view"]);
+  const savedSections: string[] = [];
   await page.route("**/platform/api/v1/hrms/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/platform/api/v1", "");
@@ -823,6 +877,13 @@ test("HR can create and edit an employee with validated core work details", asyn
       };
       return json(record);
     }
+    if (path.startsWith(`/hrms/core/employees/${employeeId}/details/`) && route.request().method() === "PUT") {
+      savedSections.push(path.split("/").pop()!);
+      return json({ saved: true });
+    }
+    if (/^\/hrms\/masters\/(companies|employee-categories|document-types|grades)$/.test(path)) {
+      return json({ items: [], total: 0, page: 1, page_size: 100 });
+    }
     if (path === `/hrms/core/employees/${employeeId}` && route.request().method() === "PATCH") {
       updateBody = route.request().postDataJSON();
       record = { ...record, ...updateBody, department_name: null, manager_name: null };
@@ -839,46 +900,49 @@ test("HR can create and edit an employee with validated core work details", asyn
   });
   await page.goto("/platform/employees");
   await page.getByRole("button", { name: "Add employee" }).click();
-  const form = page.locator(".ew-wizard");
-  await form.getByRole("button",{name:"Next",exact:true}).click();
-  await expect(form.getByText("Enter an employee ID.",{exact:true})).toBeVisible();
-  await form.getByLabel("Employee ID").fill("E-301");
-  await form.getByLabel("Full name").fill("Riya Kapoor");
-  await form.getByLabel("Work email").fill("riya@example.test");
-  await form.getByLabel("Work phone").fill("+91 98765 43210");
-  await form.getByRole("button",{name:"Next",exact:true}).click();
-  await form.getByLabel("Date of birth").fill("1995-03-10");
-  await form.getByLabel("Personal email").fill("riya.personal@example.test");
-  await form.getByRole("button",{name:"Next",exact:true}).click();
-  await form.locator("#ew-current-address").fill("Sector 63");
-  await form.locator("#ew-current-country").selectOption("IN");
-  await form.locator("#ew-current-state").selectOption("Uttar Pradesh");
-  await form.locator("#ew-current-city").selectOption("Noida");
-  await form.getByRole("checkbox",{name:"Permanent address is the same as current",exact:false}).check();
-  await expect(form.locator("#ew-permanent-address")).toHaveValue("Sector 63");
-  await expect(form.locator("#ew-permanent-address")).toBeDisabled();
-  await form.getByRole("button",{name:"Next",exact:true}).click();
-  await form.getByLabel("Employment type").selectOption("full_time");
-  await form.getByLabel("Reporting manager").selectOption(managerId);
-  await form.getByLabel("Job title").fill("People Operations Specialist");
-  await form.getByLabel("Joining date").fill("2026-03-01");
-  await form.getByRole("button",{name:"Next",exact:true}).click();
-  await form.getByLabel("PAN", {exact:false}).first().fill("ABCDE1234F");
-  await form.locator("#ew-aadhaar").fill("123");
-  await form.getByRole("button",{name:"Next",exact:true}).click();
-  await expect(form.getByText("Aadhaar must contain exactly 12 digits.")).toBeVisible();
-  await form.locator("#ew-aadhaar").fill("123456789012");
-  await form.getByRole("button",{name:"Next",exact:true}).click();
+  const add = page.locator(".ae-page");
+  await expect(add.getByRole("heading", { name: "Add Employee" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("add-employee.png"), fullPage: true });
+  await add.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(add.getByRole("button", { name: "Employee ID is required." })).toBeVisible();
   expect(createBody).toBeNull();
-  await form.getByLabel("Confirmation date").fill("2026-06-01");
-  await form.getByRole("button",{name:"Section 1: Basic Information",exact:false}).click();
-  await expect(form.getByLabel("Full name")).toHaveValue("Riya Kapoor");
-  await page.evaluate(()=>window.scrollTo(0,0));
-  await page.screenshot({path:`../../generated-artifacts/employee-master-${isMobile?"mobile":"desktop"}.png`,fullPage:true});
-  await form.getByRole("button",{name:"Section 6: Pay Structure",exact:false}).click();
+  const basic = add.getByRole("button", { name: "Basic & personal information", exact: false });
+  await basic.click();
+  await expect(basic).toHaveAttribute("aria-expanded", "false");
+  await basic.click();
+  await add.getByRole("button", { name: "Expand all" }).click();
+  const field = (label: string) => add.getByRole("textbox", { name: new RegExp(`^${label}`) });
+  await field("Employee ID").fill("E-301");
+  await field("First name").fill("Riya");
+  await field("Last name").fill("Kapoor");
+  await field("Father's").fill("Anil Kapoor");
+  await add.getByRole("combobox", { name: /^Gender \*/ }).selectOption("female");
+  await add.getByLabel(/^Date of birth \*/).fill("1995-03-10");
+  await add.getByLabel(/^Date of joining \*/).fill("2026-03-01");
+  await add.getByLabel(/^Reporting manager/).selectOption(managerId);
+  await add.getByLabel("Probation (months)").fill("3");
+  await add.getByRole("combobox", { name: /^Differently abled/ }).selectOption("no");
+  await add.getByLabel("Passport number").fill("P1234567");
+  await add.getByRole("button", { name: "Save draft" }).click();
+  expect(await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith("zefohr-add-employee-draft"))?.[1] ?? "")).not.toContain("P1234567");
+  await field("Mobile number").fill("+91 98765 43210");
+  await field("Official email").fill("riya@example.test");
+  await field("Emergency contact name").fill("Anil Kapoor");
+  await field("Emergency mobile").fill("+91 98765 00000");
+  await add.getByRole("textbox", { name: /^Address line 1/ }).first().fill("Sector 63");
+  await add.getByRole("combobox", { name: /^State/ }).first().selectOption("Uttar Pradesh");
+  await add.getByRole("textbox", { name: /^City/ }).first().fill("Noida");
+  await add.getByRole("textbox", { name: /^PIN code/ }).first().fill("201301");
+  await add.getByLabel("Aadhaar number").fill("123");
+  await add.getByLabel("PAN number").fill("ABCDE1234F");
+  await add.getByLabel("Bank account number").fill("123456789");
+  await add.getByLabel("IFSC").fill("HDFC0001234");
+  await add.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(add.getByRole("button", { name: "Aadhaar must be 12 digits." })).toBeVisible();
+  await add.getByLabel("Aadhaar number").fill("123456789012");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole("button", { name: "Create employee" }).click();
-  await expect(page.getByRole("status")).toHaveText("Employee added.");
+  await add.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(add.getByRole("status")).toContainText("Riya Kapoor was added.");
   expect(createBody).toMatchObject({
     employee_code: "E-301",
     full_name: "Riya Kapoor",
@@ -889,10 +953,14 @@ test("HR can create and edit an employee with validated core work details", asyn
     confirmation_date:"2026-06-01",
     date_of_birth:"1995-03-10",
     current_address:"Sector 63",
+    permanent_address:"Sector 63",
     permanent_same_as_current:true,
     pan:"ABCDE1234F",
     aadhaar:"123456789012",
   });
+  expect(savedSections).toEqual(["family_details", "bank_details", "additional_details"]);
+  await add.getByRole("link", { name: "View employees" }).click();
+  const form = page.locator(".ew-wizard");
   if (isMobile) {
     await page.getByRole("button", { name: "Edit employee" }).click();
   } else {
@@ -1053,11 +1121,45 @@ test("work locations keep country and time zone while being archived", async ({ 
   const locationId = "60000000-0000-4000-8000-000000000002";
   let location: Record<string, unknown> | null = null;
   let submitted: Record<string, unknown> | null = null;
-  await configured(page);
+  await configured(page, "owner", ["hrms.masters.view", "hrms.masters.create", "hrms.masters.edit"]);
+  await page.route("**/platform/api/v1/hrms/core/locations/extensions/meta", (route) => route.fulfill({
+    json: { ready: true, validation_date: "2026-11-18", can_seed: false },
+  }));
+  await page.route("**/platform/api/v1/hrms/reference-masters/**", async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace("/platform/api/v1", "");
+    if (path === "/hrms/reference-masters/geography/seed-india-defaults") {
+      return route.fulfill({ json: { totalCreated: 0 } });
+    }
+    if (path === "/hrms/reference-masters/countries") {
+      return route.fulfill({ json: { items: [{ id: "country-in", code: "IN", name: "India", status: "active" }], total: 1 } });
+    }
+    if (path === "/hrms/reference-masters/states") {
+      return route.fulfill({ json: { items: [{ id: "state-up", code: "UP", name: "Uttar Pradesh", status: "active" }], total: 1 } });
+    }
+    if (path === "/hrms/reference-masters/cities") {
+      return route.fulfill({ json: { items: [{ id: "city-noida", code: "NOI", name: "Noida", status: "active" }], total: 1 } });
+    }
+    if (path === "/hrms/reference-masters/location_codes") {
+      const items = Array.from({ length: 100 }, (_, index) => ({
+        id: `location-code-${index + 1}`,
+        code: `LOC-${String(index + 1).padStart(4, "0")}`,
+        name: `LOC-${String(index + 1).padStart(4, "0")}`,
+        status: "active",
+        is_used: false,
+      }));
+      return route.fulfill({ json: { items, total: items.length } });
+    }
+    return route.fulfill({ status: 404, json: { message: `Unexpected reference master endpoint: ${path}` } });
+  });
+  await page.route("**/platform/api/v1/hrms/masters/companies**", (route) => route.fulfill({
+    json: { items: [{ id: "company-1", code: "northwind", status: "active", legal_name: "Northwind India Private Limited" }], total: 1 },
+  }));
   await page.route("**/platform/api/v1/hrms/core/locations**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/platform/api/v1", "");
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
+    if (path === "/hrms/core/locations/extensions/meta") return json({ ready: true, validation_date: "2026-11-18", can_seed: false });
     if (path === "/hrms/core/locations" && route.request().method() === "GET") {
       const includeArchived = url.searchParams.get("include_archived") === "true";
       return json({ items: location && (!location.archived_at || includeArchived) ? [location] : [], next_cursor: null });
@@ -1075,13 +1177,15 @@ test("work locations keep country and time zone while being archived", async ({ 
     return json({ message: "Unexpected location endpoint" }, 404);
   });
   await page.goto("/platform/locations");
-  await expect(page.getByRole("heading", { name: "Work locations." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Work locations", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add location", exact: true }).click();
   await page.getByLabel("Location name").fill("Noida Office");
-  await page.getByLabel("City").fill("Noida");
-  await page.getByLabel("State or region").fill("Uttar Pradesh");
-  await page.getByLabel("Country code").fill("IN");
-  await page.getByLabel("Time zone").fill("Asia/Kolkata");
+  await page.getByLabel("Country code").selectOption("IN");
+  await page.getByLabel("State or region").selectOption("Uttar Pradesh");
+  await page.getByRole("combobox", { name: /^City/ }).selectOption("Noida");
+  await page.getByLabel("Time zone").selectOption("Asia/Kolkata");
+  await page.locator(".hr-form-grid").getByLabel("Company").selectOption("company-1");
+  await page.getByLabel("Location code").selectOption("LOC-0001");
   await page.getByRole("button", { name: "Create location" }).click();
   await expect(page.getByText("Noida Office", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
@@ -1492,7 +1596,7 @@ test("employees can request attendance corrections without choosing another empl
 });
 
 test("managers get a team attendance view and can approve a pending correction", async ({ page }) => {
-  await configured(page, "manager");
+  await configured(page, "manager", ["hrms.attendance.view", "hrms.attendance.approve"], { enabledModules: ["attendance"] });
   let decided = false;
   const correction = {
     id: "30000000-0000-4000-8000-000000000001",
@@ -1542,7 +1646,7 @@ test("managers get a team attendance view and can approve a pending correction",
   await expect(page.getByRole("heading", { name: "Attendance corrections" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Direct Report" })).toBeVisible();
   await page.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByRole("status")).toContainText("Correction approved and attendance updated");
+  await expect(page.getByText("Correction approved and attendance updated.", { exact: true })).toBeVisible();
   expect(decided).toBe(true);
 });
 
@@ -1658,7 +1762,7 @@ test("managers review scoped leave requests from the team calendar", async ({ pa
   const start = new Date(today.getFullYear(), today.getMonth(), Math.min(today.getDate()+2, monthEnd));
   const startsOn = `${start.getFullYear()}-${String(start.getMonth()+1).padStart(2,"0")}-${String(start.getDate()).padStart(2,"0")}`;
   let status: "pending" | "approved" = "pending";
-  await configured(page, "manager");
+  await configured(page, "manager", ["hrms.leave.approve"], { enabledModules: ["leave"] });
   await page.route("**/platform/api/v1/hrms/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/platform/api/v1", "");
@@ -1685,7 +1789,7 @@ test("managers review scoped leave requests from the team calendar", async ({ pa
   await expect(page.getByRole("heading", { name: "Leave calendar" })).toBeVisible();
   await expect(page.getByText("Sam Rivera", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByRole("status")).toContainText("Leave request approved");
+  await expect(page.getByText("Leave request approved.", { exact: true })).toBeVisible();
   await expect(page.getByText("Approved", { exact: true })).toBeVisible();
 });
 
@@ -1724,13 +1828,13 @@ test("payroll administrators configure and archive employer-defined setup", asyn
   await page.getByRole("button",{name:"Create pay group"}).click();
   await expect(page.getByRole("status")).toContainText("Pay group created");
   await expect(page.getByText("Operations",{exact:true})).toBeVisible();
-  await page.getByRole("tab",{name:/Pay components/}).click();
-  await page.getByRole("button",{name:"Add component"}).click();
-  await page.getByRole("textbox",{name:"Code",exact:true}).fill("travel_allowance");
-  await page.getByRole("textbox",{name:"Name",exact:true}).fill("Travel allowance");
+  await page.goto("/platform/payroll/salary-components");
+  await page.getByRole("link",{name:"Add salary component"}).click();
+  await page.getByLabel("Component name").fill("Travel allowance");
+  await page.getByLabel("Component code").fill("travel_allowance");
   await page.getByLabel("Component type").selectOption("earning");
-  await page.getByLabel("Calculation basis").selectOption("manual");
-  await page.getByRole("button",{name:"Create component"}).click();
+  await page.getByLabel("Calculated as").selectOption("manual");
+  await page.getByRole("button",{name:"Save component"}).click();
   await expect(page.getByText("Travel allowance",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Archive Travel allowance"}).click();
   await expect(page.getByText("Archived",{exact:true})).toBeVisible();
@@ -1797,47 +1901,50 @@ test("employee dashboard shows only the signed-in employee's own records",async(
       records:[{id:"attendance-one",work_date:"2026-11-18",status:"present"}],
       corrections:[{id:"correction-one",request_status:"pending",work_date:"2026-11-17"}],
     });
+    if(path==="/hrms/attendance/my/holidays")return json({timezone:"Asia/Kolkata",items:[]});
+    if(path==="/hrms/leave/my/balances")return json({timezone:"Asia/Kolkata",as_of:"2026-12-24",
+      items:[{id:"balance-one",code:"annual",name:"Annual leave",available_days:8,used_days:2,configured:true}],
+    });
     if(path==="/hrms/leave/my")return json({employee:{full_name:"Jordan Lee",employee_code:"E-101"},
-      timezone:"Asia/Kolkata",items:[{id:"leave-one",leave_type:"Annual leave",
+      timezone:"Asia/Kolkata",items:[{id:"leave-one",leave_type:"annual",
         starts_on:"2026-12-01",ends_on:"2026-12-02",status:"pending"}],
     });
+    if(path==="/hrms/leave/my/types")return json({items:[{code:"annual",name:"Annual leave"}]});
     if(path==="/hrms/core/onboarding/my-tasks")return json({employee:{full_name:"Jordan Lee"},
       items:[{id:"task-one",title:"Review the handbook",due_date:"2026-11-25",status:"in_progress"}],
     });
-    if(path==="/hrms/payroll/my")return json({employee:{employee_code:"E-101",full_name:"Jordan Lee"},
-       items:[
-         {run_id:"run-one",period_start:"2026-10-01",period_end:"2026-10-31",
-           gross_amount:"50000.00",deductions_amount:"5000.00",net_amount:"45000.00",currency:"INR",
-           locked_at:"2026-11-01T08:00:00Z"},
-         {run_id:"run-unlocked",period_start:"2026-11-01",period_end:"2026-11-30",
-           gross_amount:"100000.00",deductions_amount:"1000.00",net_amount:"99000.00",currency:"INR",
-           locked_at:null},
-       ],
-    });
+    if(path==="/hrms/payroll/my/periods")return json({items:[
+      {run_id:"run-one",period_start:"2026-10-01",period_end:"2026-10-31",locked_at:"2026-11-01T08:00:00Z"},
+      {run_id:"run-unlocked",period_start:"2026-11-01",period_end:"2026-11-30",locked_at:null},
+    ]});
+    if(path==="/hrms/core/employees/me/documents")return json({items:[]});
     return route.fulfill({status:404,json:{message:"Unexpected employee-home request"}});
   });
   await page.goto("/platform/");
-  await expect(page.getByRole("heading",{name:/Your day,/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Good (morning|afternoon|evening),/})).toBeVisible();
   await expect(page.getByText("Jordan Lee",{exact:true})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"Attendance"})).toBeVisible();
-  await expect(page.getByText("1 correction request pending")).toBeVisible();
-  await expect(page.getByRole("heading",{name:"My leave"})).toBeVisible();
-  await expect(page.getByText("Annual leave",{exact:true})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"Your next steps"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"This week"})).toBeVisible();
+  await expect(page.locator(".employee-kpi.rust").getByText("2",{exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Onboarding"})).toBeVisible();
   await expect(page.getByText("Review the handbook").first()).toBeVisible();
+  await page.getByRole("tab",{name:"Leave"}).click();
+  await expect(page.getByRole("heading",{name:"Leave balances"})).toBeVisible();
+  await expect(page.getByText("Annual leave",{exact:true}).first()).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("employee-dashboard.png"),fullPage:true});
+  await page.getByRole("tab",{name:"Payslips & documents"}).click();
   await expect(page.getByRole("heading",{name:"My payslips"})).toBeVisible();
-  await expect(page.locator(".employee-dashboard-payslip-amount").first()).toContainText("45,000");
-  await expect(page.getByText("99,000",{exact:false})).toHaveCount(0);
-  await expect(page.getByRole("link",{name:"View my attendance"}).first()).toHaveAttribute("href","/platform/my-attendance");
-  await expect(page.getByRole("link",{name:"Plan time away"}).first()).toHaveAttribute("href","/platform/my-leave");
+  await expect(page.getByRole("button",{name:"Download payslip for Oct 2026"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Download payslip for Nov 2026"})).toHaveCount(0);
+  await expect(page.getByRole("link",{name:"View my attendance"}).first()).toHaveAttribute("href","#employee-tabs");
+  await expect(page.getByRole("link",{name:"Plan time away"}).first()).toHaveAttribute("href","#employee-tabs");
   await expect(page.getByText("Casey Morgan",{exact:true})).toHaveCount(0);
   await expect(page.getByText("Team at a glance",{exact:true})).toHaveCount(0);
   expect(calls).toEqual(expect.arrayContaining([
     "/hrms/core/employees/me","/hrms/attendance/my","/hrms/leave/my",
-    "/hrms/core/onboarding/my-tasks","/hrms/payroll/my",
+    "/hrms/attendance/my/holidays","/hrms/leave/my/balances","/hrms/leave/my/types",
+    "/hrms/core/onboarding/my-tasks","/hrms/payroll/my/periods","/hrms/core/employees/me/documents",
   ]));
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-  await page.screenshot({path:testInfo.outputPath("employee-dashboard.png"),fullPage:true});
 });
 
 test("employee payslip shows saved component lines and prints without workspace controls",async({page},testInfo)=>{

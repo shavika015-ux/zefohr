@@ -6,8 +6,18 @@ import type { EmployeeDetailSection, EmployeeDetailSectionData } from "./employe
 import { decryptEmployeeSection, encryptEmployeeSection } from "./employee-detail-sections.crypto.js";
 import { hasExplicitPermission } from "../../security/user-permissions.js";
 
+const storageKey=(section:EmployeeDetailSection):Exclude<EmployeeDetailSection,"additional_details">=>section==="additional_details"?"pf_tax_location":section;
 const hrRoles=new Set(["owner","admin","hr_admin"]);
 const sensitiveSections=new Set<EmployeeDetailSection>(["bank_details","pf_tax_location"]);
+const secretFields=["passport_number","licence_number","voter_number","visa_number","frro_number","coc_number"];
+const hint=(value:unknown)=>typeof value==="string"&&value?`•••• ${value.slice(-4)}`:value;
+/** Government numbers are never sent back in full. */
+export function maskAdditionalDetails(input:Record<string,unknown>) {
+  const data={...input};
+  for(const key of secretFields)if(key in data)data[key]=hint(data[key]);
+  if(Array.isArray(data.family))data.family=data.family.map((row:Record<string,unknown>)=>({...row,aadhaar:hint(row.aadhaar)}));
+  return data;
+}
 const blankData:Partial<Record<EmployeeDetailSection,Record<string,unknown>>> = {
   family_details:{members:[]},
   nominee_details:{nominees:[]},
@@ -34,9 +44,13 @@ export class EmployeeDetailSectionsService {
          FROM core_employee_detail_sections s
          JOIN core_employees e ON e.tenant_id=s.tenant_id AND e.id=s.employee_id
          WHERE s.tenant_id=$1 AND s.employee_id=$2 AND s.section_key=$3`,
-        [tenantId,employeeId,section],
+        [tenantId,employeeId,storageKey(section)],
       );
       const row=result.rows[0];
+      if(section==="additional_details"){
+        const stored=row?decryptEmployeeSection(tenantId,employeeId,"pf_tax_location",row).additional as Record<string,unknown>|undefined:undefined;
+        return {section_key:section,saved:Boolean(stored),data:maskAdditionalDetails(stored??{})};
+      }
       if(!row){
         const data={...(blankData[section]??{})};
         if(section==="pf_tax_location")data.tax_location_id=employee.rows[0].tax_location_id??null;
@@ -81,11 +95,15 @@ export class EmployeeDetailSectionsService {
       const existing=await client.query(
         `SELECT data,encrypted_data,encryption_nonce,encryption_tag,encryption_key_id
          FROM core_employee_detail_sections WHERE tenant_id=$1 AND employee_id=$2 AND section_key=$3 FOR UPDATE`,
-        [tenantId,employeeId,section],
+        [tenantId,employeeId,storageKey(section)],
       );
       const currentRow=existing.rows[0];
       let data=input as unknown as Record<string,unknown>;
-      if(sensitiveSections.has(section)){
+      if(section==="additional_details"){
+        // Lives beside the PF numbers in the same encrypted record and leaves them untouched.
+        const previous=currentRow?decryptEmployeeSection(tenantId,employeeId,"pf_tax_location",currentRow):{};
+        data={...previous,additional:{...(previous.additional as Record<string,unknown>|undefined),...data}};
+      } else if(sensitiveSections.has(section)){
         const previous=currentRow
           ?decryptEmployeeSection(tenantId,employeeId,section,currentRow)
           :{};
@@ -112,8 +130,10 @@ export class EmployeeDetailSectionsService {
           [tenantId,employeeId,submitted.tax_location_id??null],
         );
       }
-      const encrypted=sensitiveSections.has(section)?encryptEmployeeSection(tenantId,employeeId,section,data):null;
-      const plain=sensitiveSections.has(section)?{}:data;
+      const key=storageKey(section);
+      const secret=sensitiveSections.has(key);
+      const encrypted=secret?encryptEmployeeSection(tenantId,employeeId,key,data):null;
+      const plain=secret?{}:data;
       await client.query(
         `INSERT INTO core_employee_detail_sections
            (tenant_id,employee_id,section_key,data,encrypted_data,encryption_nonce,encryption_tag,encryption_key_id,created_by,updated_by)
@@ -122,7 +142,7 @@ export class EmployeeDetailSectionsService {
            data=EXCLUDED.data,encrypted_data=EXCLUDED.encrypted_data,
            encryption_nonce=EXCLUDED.encryption_nonce,encryption_tag=EXCLUDED.encryption_tag,
            encryption_key_id=EXCLUDED.encryption_key_id,updated_by=EXCLUDED.updated_by,updated_at=now()`,
-        [tenantId,employeeId,section,JSON.stringify(plain),encrypted?.ciphertext??null,
+        [tenantId,employeeId,key,JSON.stringify(plain),encrypted?.ciphertext??null,
           encrypted?.nonce??null,encrypted?.tag??null,encrypted?.key_id??null,user.id],
       );
       return {section_key:section,saved:true};

@@ -8,7 +8,8 @@ interface SessionContextValue {
   user: User | null;
   error: string;
   reload: () => Promise<void>;
-  login: (identifier: string, password: string) => Promise<void>;
+  login: (identifier: string, password: string) => Promise<{ mfaRequired: boolean; challengeToken?: string }>;
+  completeMfa: (challengeToken: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 const Context = createContext<SessionContextValue | null>(null);
@@ -60,13 +61,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const login = async (identifier: string, password: string) => {
     setActiveRolePreference(null);
-    await api<{ user: User }>("/auth/login", {
+    const result = await api<{ user?: User; mfa_required?: boolean; challenge_token?: string }>("/auth/login", {
       method: "POST", body: JSON.stringify({ identifier, password }),
     }, false);
+    if (result.mfa_required && result.challenge_token) {
+      return { mfaRequired: true, challengeToken: result.challenge_token };
+    }
+    if (!result.user) throw new Error("Sign in could not be completed.");
     const session = await api<{ user: User }>("/auth/me");
     ++generation.current;
     setActiveRolePreference(session.user.activeRoleCode ?? null);
     setUser(session.user);
+    setState("signed_in");
+    return { mfaRequired: false };
+  };
+  const completeMfa = async (challengeToken: string, code: string) => {
+    await api<{ user: User }>("/auth/login/mfa", {
+      method: "POST", body: JSON.stringify({ challenge_token: challengeToken, code }),
+    }, false);
+    const result = await api<{ user: User }>("/auth/me");
+    ++generation.current;
+    setActiveRolePreference(result.user.activeRoleCode ?? null);
+    setUser(result.user);
     setState("signed_in");
   };
   const logout = async () => {
@@ -77,7 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setState("signed_out");
   };
-  return <Context.Provider value={{ state, user, error, reload, login, logout }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ state, user, error, reload, login, completeMfa, logout }}>{children}</Context.Provider>;
 }
 
 export function useSession() {

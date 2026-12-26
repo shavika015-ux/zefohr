@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PayrollConfigurationService } from "./payroll-configuration.service.js";
+import type { PlatformDatabase } from "../../database/platform-database.js";
 import {
   payrollConfigurationMasterSchema, payrollPeriodSchema,
 } from "./payroll-configuration.schema.js";
@@ -81,4 +82,55 @@ test("pay period creation writes the record and tenant audit in one transaction"
   assert.ok(audit);
   assert.equal(insert.params[0],tenantId);
   assert.equal(audit.params[0],tenantId);
+});
+
+test("salary labels fall back safely until shared platform options are ready",async()=>{
+  const tenantClient={query:async()=>({rows:[{ready:true}],rowCount:1})};
+  const db={withTenantTransaction:<T>(work:(connection:typeof tenantClient)=>Promise<T>)=>work(tenantClient)} as never;
+  const service=new PayrollConfigurationService(db);
+  const result=await service.salaryMasterOptions(user);
+  assert.equal(result.systemSettingsReady,false);
+  assert.equal(result.items.find(item=>item.code==="earning")?.name,"Earning");
+  assert.equal(result.items.some(item=>item.name.includes("₹")),false);
+});
+
+test("salary labels use active shared values without dropping supported codes",async()=>{
+  const tenantClient={query:async()=>({rows:[{ready:true}],rowCount:1})};
+  const db={withTenantTransaction:<T>(work:(connection:typeof tenantClient)=>Promise<T>)=>work(tenantClient)} as never;
+  const platform={
+    isConfigured:true,
+    query:async(sql:string)=>sql.includes("to_regclass")
+      ? {rows:[{ready:true}],rowCount:1}
+      : {rows:[
+        {master_key:"company-setup:payroll:component_type",code:"earning",name:"Pay item",is_active:true},
+        {master_key:"company-setup:payroll:component_type",code:"deduction",name:"Inactive label",is_active:false},
+      ],rowCount:2},
+  } as unknown as PlatformDatabase;
+  const result=await new PayrollConfigurationService(db,platform).salaryMasterOptions(user);
+  assert.equal(result.systemSettingsReady,true);
+  assert.equal(result.items.find(item=>item.code==="earning")?.name,"Pay item");
+  assert.equal(result.items.find(item=>item.code==="deduction")?.name,"Deduction");
+  assert.equal(result.items.length,11);
+});
+
+test("published statutory references are date- and state-filtered and read-only",async()=>{
+  const tenantClient={query:async()=>({rows:[{ready:true}],rowCount:1})};
+  const db={withTenantTransaction:<T>(work:(connection:typeof tenantClient)=>Promise<T>)=>work(tenantClient)} as never;
+  const calls:Array<{sql:string;params:unknown[]}>=[];
+  const platform={
+    isConfigured:true,
+    query:async(sql:string,params:unknown[]=[]):Promise<{rows:Record<string,unknown>[];rowCount:number}>=>{
+      calls.push({sql,params});
+      return sql.includes("to_regclass")
+        ? {rows:[{ready:true}],rowCount:1}
+        : {rows:[{id:"published-1",rule_code:"pf",status:"published"}],rowCount:1};
+    },
+  } as unknown as PlatformDatabase;
+  const result=await new PayrollConfigurationService(db,platform)
+    .publishedStatutoryRuleSets(user,"2026-04-01","MH");
+  assert.equal(result.ready,true);
+  assert.equal(result.items[0]?.rule_code,"pf");
+  assert.deepEqual(calls[1]?.params,["2026-04-01","MH"]);
+  assert.match(calls[1]?.sql??"",/status='published'/);
+  assert.match(calls[1]?.sql??"",/effective_from<=\$1::date/);
 });

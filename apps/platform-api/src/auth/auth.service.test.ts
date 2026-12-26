@@ -26,6 +26,8 @@ test("employee ID and password create the same tenant-scoped session as email si
       workspace_name: "Demo Workspace",
     };
     let employeeLookup: { sql: string; values: readonly unknown[] } | undefined;
+    let refreshInsert: { sql: string; values: readonly unknown[] } | undefined;
+    let signInAudit: { sql: string; values: readonly unknown[] } | undefined;
     let transactionCount = 0;
     const database = {
       transaction: async (work: (client: { query: (sql: string, values?: readonly unknown[]) => Promise<unknown> }) => Promise<unknown>) => {
@@ -55,6 +57,14 @@ test("employee ID and password create the same tenant-scoped session as email si
                 rowCount: 1,
               };
             }
+            if (sql.includes("INSERT INTO refresh_tokens")) {
+              refreshInsert = { sql, values };
+              return { rows: [], rowCount: 1 };
+            }
+            if (sql.includes("auth.sign_in.succeeded")) {
+              signInAudit = { sql, values };
+              return { rows: [], rowCount: 1 };
+            }
             return { rows: [], rowCount: 1 };
           },
         };
@@ -63,10 +73,16 @@ test("employee ID and password create the same tenant-scoped session as email si
       query: async () => ({ rows: [], rowCount: 1 }),
     } as unknown as PlatformDatabase;
 
-    const session = await new AuthService(database, {} as never).login("emp001", password, "127.0.0.1");
+    const session = await new AuthService(database, {} as never).login("emp001", password, "");
+    assert.equal("mfa_required" in session, false);
+    if ("mfa_required" in session) throw new Error("This test account should not require MFA.");
 
     assert.match(employeeLookup?.sql ?? "", /upper\(u\.employee_code\)=upper\(\$1\)/);
     assert.deepEqual(employeeLookup?.values, ["EMP001"]);
+    assert.match(refreshInsert?.sql ?? "", /NULLIF\(\$4::text,''\)::inet/);
+    assert.equal(refreshInsert?.values[3], "");
+    assert.match(signInAudit?.sql ?? "", /entity_id,\s*ip_address\)[\s\S]*VALUES\(\$1,\$2,'auth\.sign_in\.succeeded','account',\$3,NULLIF\(\$4::text,''\)::inet\)/);
+    assert.deepEqual(signInAudit?.values, [user.id,user.tenant_id,user.id,""]);
     assert.equal(session.user.id, user.id);
     assert.equal(session.user.tenantId, user.tenant_id);
     assert.equal(transactionCount, 2);

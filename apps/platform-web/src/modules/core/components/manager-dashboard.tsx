@@ -219,7 +219,7 @@ function PanelState({ title, detail, retry, error = false }: {
 
 function AttendanceRing({ team }: { team: TeamAttendance }) {
   const categories = [
-    { key: "present", label: "Present", count: team.items.filter((item) => item.status === "present").length, color: "#367f75" },
+    { key: "present", label: "Present", count: team.items.filter((item) => item.status === "present").length, color: "#36517f" },
     { key: "home", label: "Working remotely", count: team.items.filter((item) => item.status === "work_from_home").length, color: "#688296" },
     { key: "half", label: "Half day", count: team.summary.half_day, color: "#d0a14f" },
     { key: "leave", label: "On leave", count: team.summary.on_leave, color: "#6e7e99" },

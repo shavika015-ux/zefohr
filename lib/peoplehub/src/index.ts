@@ -15,6 +15,7 @@ export const logger=pino({level:process.env.LOG_LEVEL||"info",redact:["req.heade
 export function configureApp(app:Express) {
   app.set("trust proxy",1);
   app.use(pinoHttp({logger,serializers:{req(req){return {id:req.id,method:req.method,url:req.url?.split("?")[0]};},res(res){return {statusCode:res.statusCode};}}}));
+  const allowHttp = process.env.ALLOW_HTTP === "true";
   app.use(helmet({contentSecurityPolicy:{
     directives:{
       defaultSrc:["'self'"],scriptSrc:["'self'","'unsafe-inline'","https://www.googletagmanager.com","https://www.google.com","https://www.gstatic.com","https://js.hcaptcha.com","https://newassets.hcaptcha.com"],
@@ -22,9 +23,9 @@ export function configureApp(app:Express) {
       fontSrc:["'self'","https://fonts.gstatic.com","data:"],imgSrc:["'self'","https:","data:"],
       frameSrc:["'self'","https://www.google.com","https://recaptcha.google.com","https://hcaptcha.com","https://*.hcaptcha.com"],
       connectSrc:["'self'","https:","ws:","wss:"],frameAncestors:["'self'","https://*.replit.dev","https://*.replit.com","https://replit.com"],
-      upgradeInsecureRequests:process.env.NODE_ENV==="production"?[]:null,
+      upgradeInsecureRequests:process.env.NODE_ENV==="production"&&!allowHttp?[]:null,
     },
-  },crossOriginEmbedderPolicy:false,frameguard:false}));
+  },hsts:allowHttp?false:undefined,crossOriginEmbedderPolicy:false,frameguard:false}));
   app.use(compression());
   app.use(express.json({limit:"3mb"}));
   app.use(cookieParser());

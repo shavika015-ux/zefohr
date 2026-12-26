@@ -63,7 +63,6 @@ Required for database-backed development:
 - `PLATFORM_API_URL`: the internal website-to-platform API address.
 - `WEBSITE_PUBLIC_URL`: trusted public website base URL for password-setup links.
 - Captcha verification configuration before public signup.
- //"build": "tsc -p tsconfig.json && mkdir -p dist/database && cp -R src/database/tenant-migrations dist/database/",
 - `IMAGEKIT_PRIVATE_KEY` and `IMAGEKIT_URL_ENDPOINT`: required for private HRMS
   employee document uploads, downloads, and deletion. Documents are stored only
   in ImageKit; the private key belongs only in the server environment. Existing

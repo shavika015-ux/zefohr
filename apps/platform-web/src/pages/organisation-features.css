@@ -1,6 +1,6 @@
-.platform-admin-note { display: flex; align-items: flex-start; gap: 11px; padding: 14px 17px; margin: 0 0 18px; border: 1px solid #cfe8e9; border-radius: 12px; background: #f1fbfb; color: #28777d; }
+.platform-admin-note { display: flex; align-items: flex-start; gap: 11px; padding: 14px 17px; margin: 0 0 18px; border: 1px solid #cfd9e9; border-radius: 12px; background: #f1f5fb; color: #28477d; }
 .platform-admin-note svg { flex: 0 0 auto; margin-top: 2px; }
-.platform-admin-note p { color: #496d78; font-size: 11px; line-height: 1.7; }
+.platform-admin-note p { color: #495a78; font-size: 11px; line-height: 1.7; }
 .platform-admin-panel { padding: 0; overflow: hidden; }
 .platform-admin-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 21px 23px; border-bottom: 1px solid #e9eff2; }
 .platform-admin-toolbar h2 { font-size: 15px; color: #213c57; }
@@ -12,7 +12,7 @@
 .organisation-feature-list { display: grid; gap: 14px; padding: 18px; }
 .organisation-feature-card { overflow: hidden; border: 1px solid #e1eaf0; border-radius: 13px; background: #fff; }
 .organisation-feature-header { display: flex; align-items: center; gap: 11px; padding: 15px 17px; border-bottom: 1px solid #edf1f3; }
-.organisation-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 11px; background: #e9f5f7; color: #248590; }
+.organisation-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 11px; background: #e9eef7; color: #244c90; }
 .organisation-ident { min-width: 0; flex: 1; }
 .organisation-ident h3 { overflow-wrap: anywhere; color: #27435c; font-size: 13px; }
 .organisation-ident p { margin-top: 4px; overflow-wrap: anywhere; color: #6b8193; font-size: 10px; text-transform: capitalize; }
@@ -27,7 +27,7 @@
 .feature-toggle.is-enabled { border-color: #cfe8d9; background: #eff9f2; color: #377654; }
 .feature-toggle:disabled { cursor: wait; opacity: .7; }
 .feature-toggle-loading { padding: 3px 2px; }
-.platform-admin-empty { display: grid; justify-items: center; gap: 8px; padding: 50px 18px; color: #61939a; text-align: center; }
+.platform-admin-empty { display: grid; justify-items: center; gap: 8px; padding: 50px 18px; color: #61769a; text-align: center; }
 .platform-admin-empty h3 { color: #345068; font-size: 13px; }
 .platform-admin-empty p { color: #72889a; font-size: 11px; }
 @media (max-width: 680px) {

@@ -1,6 +1,6 @@
 .hrd-dashboard {
   --hrd-navy: #173b50;
-  --hrd-teal: #397f75;
+  --hrd-teal: #39537f;
   --hrd-coral: #ae634b;
   --hrd-gold: #d0a34f;
   --hrd-ink: #213f4d;
@@ -25,9 +25,9 @@
   min-height: 98px;
   padding: 20px 24px;
   border-radius: 18px;
-  background: linear-gradient(112deg, #173b50, #123541);
+  background: linear-gradient(112deg, #173366, #122341);
   color: #fff;
-  box-shadow: 0 8px 18px rgba(22, 59, 76, 0.12);
+  box-shadow: 0 8px 18px rgba(22, 46, 90, 0.12);
 }
 
 .hrd-hero::after {
@@ -59,7 +59,7 @@
   text-transform: uppercase;
 }
 
-.hrd-hero h1 {
+.hrd-dashboard .hrd-hero h1 {
   margin: 0;
   color: #fff;
   font-size: clamp(22px, 2.2vw, 30px);
@@ -70,7 +70,7 @@
 
 .hrd-hero p {
   margin: 7px 0 0;
-  color: #c4d2d2;
+  color: #c4c9d2;
   font-size: 13px;
 }
 
@@ -117,7 +117,7 @@
 .hrd-text-button:focus-visible,
 .hrd-request-actions button:focus-visible,
 .hrd-state button:focus-visible {
-  outline: 3px solid #9fd4cb;
+  outline: 3px solid #9fb2d4;
   outline-offset: 2px;
 }
 
@@ -344,7 +344,7 @@
   border: 1px solid #dfe7e3;
   border-radius: 8px;
   background: #f8faf8;
-  color: #466066;
+  color: #465266;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
@@ -373,7 +373,7 @@
   height: 34px;
   border-radius: 10px;
   background: #e8f0eb;
-  color: #387d70;
+  color: #38517d;
   font-size: 11px;
   font-weight: 700;
 }
@@ -381,7 +381,7 @@
 .hrd-avatar.gold { background: #f3e7c9; color: #9c7127; }
 .hrd-avatar.coral { background: #f3e4dd; color: #a8563f; }
 .hrd-avatar.navy { background: #e5edf0; color: #315b6b; }
-.hrd-avatar.teal { background: #dfeeea; color: #27786b; }
+.hrd-avatar.teal { background: #dfe5ee; color: #274578; }
 
 .hrd-alerts {
   display: grid;
@@ -496,7 +496,7 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  color: #4f686f;
+  color: #4f5b6f;
   font-size: 12px;
 }
 
@@ -646,7 +646,7 @@
 }
 
 .hrd-leave-date {
-  color: #5b7278;
+  color: #5b6678;
   font-size: 11px;
   font-weight: 600;
 }
@@ -808,7 +808,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 0 4px;
-  color: #4f676d;
+  color: #4f5a6d;
   font-size: 12px;
 }
 
@@ -850,7 +850,7 @@
   border: 1px solid #e5ece8;
   border-radius: 12px;
   background: #f9fbfa;
-  color: #4f686f;
+  color: #4f5b6f;
   font-size: 12px;
 }
 

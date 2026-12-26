@@ -1,0 +1,39 @@
+- [Marketing scope](marketing-scope.md) — Additive HRMS rollout; preserve the marketing site; no competitor names or “sample” replacement labels.
+- [SSR integration pitfalls](ssr-integration.md) — Lottie v3 API differs from v2; keep client/server provider trees identical.
+- [Brand image input](brand-input.md) — Brand logos use image browsing and preview, not a URL field.
+- [Product and service imagery](product-imagery.md) — Real workplace photography replaces rejected clay-like graphics; retain custom uploads and removals.
+- [Page-wise authoring](page-authoring.md) — Preserve existing pages; admins add sections and dynamic pages and select them inside mega-menu submenus.
+- [Marketing layout controls](marketing-layouts.md) — Preserve existing section layouts by default; let admins adjust row-by-row column counts.
+- [npm-only package management](npm-only.md) — Use npm for this project; do not add pnpm files.
+- [Simple integration editing](integration-editor.md) — Integration entries offer only Text or Image, with the selected input and image preview; no extra catalogue fields.
+- [NestJS runtime](nest-runtime.md) — tsx needs explicit injection tokens; a successful startup/typecheck does not prove dependencies resolve.
+- [Database runtime privileges](database-runtime-privileges.md) — Keep app roles restricted; validate URLs and Neon’s semicolon-splitting migration preview.
+- [Session revocation](session-revocation.md) — Password resets invalidate access and refresh sessions per user, including concurrent logins.
+- [Core HRMS role boundaries](core-hrms-roles.md) — Keep manager access team-scoped and payroll access separate, with distinct preparer and approver identities.
+- [HRMS module boundaries](hrms-module-boundaries.md) — Keep Core, Attendance, Leave, and Payroll in separate web and API feature folders.
+- [Reporting relationship duplicates](reporting-relationship-duplicates.md) — Show primary and existing typed links during setup; reject overlapping duplicate links without forbidding distinct relationship types.
+- [HR master archive behavior](core-hrms-archiving.md) — Archive records reversibly; preserve existing employee links while excluding archived records from new assignments.
+- [Leave policy configuration](leave-policies.md) — Support configurable monthly accrual and annual grants; do not prefill leave amounts.
+- [Employee document storage](employee-document-storage.md) — Platform employee documents use private ImageKit storage only; migrate legacy references before access.
+- [Employee profile privacy](employee-profile-privacy.md) — Government identifiers are write-only in routine HR forms; blank preserves, explicit removal clears.
+- [Master-data boundaries](master-data-extension-rules.md) — Additive extensions only; preserve protected screens and user edits; optional modules and workflow activation need approval.
+- [Legal-entity scoping](legal-entity-scoping.md) — NULL company means unassigned; mapped relationships stay in one company; preserve legacy identifier uniqueness and tenant authorization.
+- [New master audit](new-master-audit.md) — New master writes and audit events commit together; a future general viewer must include tenant-local history.
+- [Organisation catalogue boundaries](organisation-catalogue-decisions.md) — Grades and bands stay distinct; catalogue names imply no benefits; seed identity survives user renames.
+- [Designation catalogue scope](designation-catalogue-scope.md) — Keep user-added designation catalogue entries limited to their owning company.
+- [Platform migration tracking](platform-migration-tracking.md) — Neon-applied control-plane migrations still need an entry in `schema_migrations` for the app runner.
+- [Website and billing plan source](plan-catalog-source.md) — Use website pricing as the plan source, with a reviewed server-side catalog sync before checkout.
+- [Module access defaults](trial-entitlements.md) — All current and new organisations receive active modules by default; Super Admin can change access per tenant.
+- [Attendance capture scope](attendance-capture.md) — Use manual entry and monthly spreadsheet imports for now; defer device, GPS, and mobile integrations.
+- [Attendance mark rules](attendance-mark-rules.md) — Separate rolling late and early-exit counts; the threshold-triggering day becomes a half-day.
+- [Role switching scope](role-switching-scope.md) — HRMS active-role permissions apply across HRMS modules, not the separate marketing website or CMS.
+- [Payroll reversals](payroll-reversals.md) — Super Admin may reverse locked, unpaid runs with a reason; preserve originals and require corrected runs to pass review again.
+- [PostgreSQL date values](postgres-date-values.md) — Normalize payroll date-only values to ISO before slicing periods; this runtime may return JavaScript `Date` objects.
+- [Payroll employee eligibility](payroll-employee-eligibility.md) — Show active employees who fail payroll checks as blocked rows with a clear reason, rather than hiding them.
+- [Payroll payslip snapshots](payroll-payslip-snapshots.md) — Preserve locked-time component lines; never rebuild old payslips from current salary settings.
+- [Platform navigation](platform-navigation.md) — Keep module destinations in short section tabs under the header (no breadcrumb), not a side submenu.
+- [Platform palette](platform-palette.md) — Match the supplied HRMS reference with navy navigation and cool blue accents; keep the marketing site unchanged.
+- [Setup-first login](setup-first-login.md) — Setup-capable admins land on the saved seven-step checklist; show the dashboard action only after every step verifies complete.
+- [Company setup location flow](location-setup-flow.md) — Create locations through Work Locations; keep geography selection in the master and compliance settings in setup.
+- [Pay-cycle option rollout](pay-cycle-options.md) — Seed temporary cycle choices in Company Setup masters; keep payroll processing monthly until those settings are configured.
+- [Owner Admin design](owner-admin-design.md) — Follow the supplied PDF layout; show real records only, never its sample figures.

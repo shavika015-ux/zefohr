@@ -3,17 +3,19 @@ import {
   ParseUUIDPipe,Patch,Post,Put,Query,Req,UseGuards,
 } from "@nestjs/common";
 import type {FastifyRequest} from "fastify";
+import { z } from "zod";
 import {AuthGuard} from "../../auth/auth.guard.js";
 import {RequireModule,RequireModuleGuard,RequirePermission,RequirePermissionGuard,SubscriptionStateGuard} from "../../security/authorization.js";
 import type {CoreUser} from "../core/core.service.js";
 import {
   employeePayStructureSchema,payComponentCreateSchema,payComponentUpdateSchema,payGroupCreateSchema,
   payGroupUpdateSchema,salaryStructureCreateSchema,salaryStructureImportSchema,salaryStructureListSchema,
-  salaryStructurePreviewSchema,statutoryContributionRuleListSchema,statutoryContributionRuleSchema,
+  salaryStructurePreviewSchema,statutoryContributionRuleEffectiveSchema,statutoryContributionRuleListSchema,statutoryContributionRuleSchema,
 } from "./payroll.schema.js";
 import {PayrollSetupService} from "./payroll-setup.service.js";
 import {SalaryStructuresService} from "./salary-structures.service.js";
 import {StatutoryContributionsService} from "./statutory-contributions.service.js";
+import {PayrollConfigurationService} from "./payroll-configuration.service.js";
 
 type Request=FastifyRequest&{user:CoreUser};
 const invalid=()=>new BadRequestException("Review the pay group or component details and try again.");
@@ -53,6 +55,7 @@ export class PayrollSetupController{
     @Inject(PayrollSetupService) private readonly service:PayrollSetupService,
     @Inject(SalaryStructuresService) private readonly salaryStructures:SalaryStructuresService,
     @Inject(StatutoryContributionsService) private readonly statutoryContributions:StatutoryContributionsService,
+    @Inject(PayrollConfigurationService) private readonly payrollConfiguration:PayrollConfigurationService,
   ){}
 
   @Get("pay-groups") groups(@Req() request:Request){return this.service.groups(request.user);}
@@ -81,6 +84,21 @@ export class PayrollSetupController{
 
   @Get("components") components(@Req() request:Request){return this.service.components(request.user);}
 
+  @Get("salary-master-options")
+  salaryMasterOptions(@Req() request:Request){return this.payrollConfiguration.salaryMasterOptions(request.user);}
+
+  @Get("statutory-rule-sets")
+  statutoryRuleSets(@Req() request:Request,@Query() query:unknown){
+    const parsed=z.object({
+      date:z.string().date(),
+      state_code:z.string().regex(/^[A-Z]{2,3}$/).optional(),
+    }).strict().safeParse(query);
+    if(!parsed.success)throw invalidContribution();
+    return this.payrollConfiguration.publishedStatutoryRuleSets(
+      request.user,parsed.data.date,parsed.data.state_code,
+    );
+  }
+
   @Post("components")
   createComponent(@Req() request:Request,@Body() body:unknown){
     const parsed=payComponentCreateSchema.safeParse(body);if(!parsed.success)throw invalid();
@@ -108,6 +126,14 @@ export class PayrollSetupController{
     const parsed=statutoryContributionRuleListSchema.safeParse(query);
     if(!parsed.success)throw invalidContribution();
     return this.statutoryContributions.list(request.user,parsed.data.contribution_type).catch(mapContributionError);
+  }
+
+  @Get("statutory-contributions/effective")
+  statutoryContributionEffective(@Req() request:Request,@Query() query:unknown){
+    const parsed=statutoryContributionRuleEffectiveSchema.safeParse(query);
+    if(!parsed.success)throw invalidContribution();
+    return this.statutoryContributions.effective(request.user,parsed.data.contribution_type,parsed.data.date)
+      .catch(mapContributionError);
   }
 
   @Post("statutory-contributions")

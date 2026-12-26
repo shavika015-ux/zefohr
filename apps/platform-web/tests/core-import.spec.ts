@@ -81,7 +81,7 @@ async function mockCoreLists(page: Page) {
 test("department import offers templates and only creates after preview", async ({ page }) => {
   const calls = await mockImports(page);
   await page.goto("/platform/imports/departments");
-  await expect(page.getByRole("heading", { name: "Import departments." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import departments" })).toBeVisible();
   await expect(page.getByText("Department code", { exact: true })).toBeVisible();
 
   const templateDownload = page.waitForEvent("download");
@@ -117,7 +117,7 @@ test("department, designation, location and employee masters expose import links
 test("employee import keeps sensitive fields out and requires a work email", async ({ page }) => {
   await mockImports(page);
   await page.goto("/platform/upload");
-  await expect(page.getByRole("heading", { name: "Import employees." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import employees" })).toBeVisible();
   await expect(page.getByText(/excludes salary, bank details, PAN, Aadhaar/)).toBeVisible();
   await expect(page.getByText("Work email", { exact: true })).toBeVisible();
 });

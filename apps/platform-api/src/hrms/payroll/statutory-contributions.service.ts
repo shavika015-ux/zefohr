@@ -32,6 +32,26 @@ export class StatutoryContributionsService{
     });
   }
 
+  effective(user:CoreUser,contributionType:"pf"|"esi",date:string){
+    const tenantId=this.tenant(user);
+    return this.tenantDb.withTenantTransaction(async(client)=>{
+      await this.allow(client,user,"view");
+      const result=await client.query(
+        `SELECT r.id,r.contribution_type,r.wage_ceiling,r.employee_rate,r.employer_rate,
+                NULLIF(to_jsonb(r)->>'epf_rate','') AS epf_rate,
+                NULLIF(to_jsonb(r)->>'eps_rate','') AS eps_rate,
+                r.effective_from,r.effective_to,r.status,r.created_at,r.updated_at
+         FROM core_statutory_contribution_rules r
+         WHERE r.tenant_id=$1 AND r.contribution_type=$2 AND r.status='active'
+           AND r.effective_from<=$3::date AND (r.effective_to IS NULL OR r.effective_to>=$3::date)
+         ORDER BY r.effective_from DESC,r.id LIMIT 2`,
+        [tenantId,contributionType,date],
+      );
+      if(result.rows.length>1)throw new ConflictException("More than one active statutory rule covers the selected date.");
+      return {item:result.rows[0]??null,date,contribution_type:contributionType};
+    });
+  }
+
   audit(user:CoreUser,id:string){
     const tenantId=this.tenant(user);
     return this.tenantDb.withTenantTransaction(async(client)=>{

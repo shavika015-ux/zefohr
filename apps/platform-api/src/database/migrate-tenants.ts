@@ -160,6 +160,12 @@ try {
       `GRANT SELECT,INSERT,UPDATE ON TABLE core_legal_entities TO "${appRole}"`,
     );
     await client.query(`REVOKE DELETE ON TABLE core_legal_entities FROM "${appRole}"`);
+    await client.query(`GRANT SELECT,INSERT,UPDATE ON TABLE core_company_setup_settings TO "${appRole}"`);
+    await client.query(`GRANT SELECT,INSERT,UPDATE ON TABLE core_company_setup_secrets TO "${appRole}"`);
+    await client.query(`GRANT SELECT,INSERT,UPDATE ON TABLE core_company_setup_option_masters TO "${appRole}"`);
+    await client.query(`REVOKE DELETE ON TABLE core_company_setup_option_masters FROM "${appRole}"`);
+    await client.query(`GRANT SELECT,INSERT,UPDATE ON TABLE core_minimum_wage_rates TO "${appRole}"`);
+    await client.query(`REVOKE DELETE ON TABLE core_minimum_wage_rates FROM "${appRole}"`);
     await client.query(`GRANT SELECT,INSERT ON TABLE core_master_audit TO "${appRole}"`);
     await client.query(`REVOKE UPDATE,DELETE ON TABLE core_master_audit FROM "${appRole}"`);
     await client.query(`GRANT SELECT ON TABLE core_master_action_permissions TO "${appRole}"`);

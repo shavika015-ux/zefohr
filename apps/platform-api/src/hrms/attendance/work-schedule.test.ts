@@ -125,6 +125,91 @@ test("holiday calendar changes and their audit event commit in one tenant transa
   assert.ok(statements.filter(item=>!item.sql.includes("to_regclass")).every(item=>item.params[0]===owner.tenantId));
 });
 
+test("published holiday templates copy into an independent tenant calendar with an audit event",async()=>{
+  const tenantStatements:{sql:string;params:unknown[]}[]=[];
+  const platformStatements:string[]=[];
+  const calendarId="60000000-0000-4000-8000-000000000006";
+  const locationId="20000000-0000-4000-8000-000000000001";
+  const templateId="70000000-0000-4000-8000-000000000007";
+  const tenantDb={
+    withTenantTransaction:async(work:(client:unknown)=>Promise<unknown>)=>work({
+      query:async(sql:string,params:unknown[]=[]):Promise<{rows:Record<string,unknown>[];rowCount:number}>=>{
+        tenantStatements.push({sql,params});
+        if(sql.includes("to_regclass('public.core_holiday_calendars')"))return {rows:[{ready:true}],rowCount:1};
+        if(sql.includes("information_schema.columns"))return {rows:[{ready:true}],rowCount:1};
+        if(sql.includes("FROM core_locations"))return {rows:[{id:locationId,state:"Delhi"}],rowCount:1};
+        if(sql.includes("FROM core_holiday_calendars c"))return {rows:[],rowCount:0};
+        if(sql.includes("FROM core_holidays"))return {rows:[],rowCount:0};
+        if(sql.startsWith("INSERT INTO core_holiday_calendars"))return {rows:[{
+          id:calendarId,code:"TPL-2027-12345678",name:"Delhi company calendar",calendar_year:2027,
+          optional_holiday_limit:1,status:"active",source_template_id:templateId,source_template_version:2,
+          source_template_name:"Delhi official holidays",
+        }],rowCount:1};
+        return {rows:[],rowCount:1};
+      },
+    }),
+  } as unknown as TenantDbService;
+  const parentDb={
+    query:async(sql:string)=>{
+      platformStatements.push(sql);
+      if(sql.includes("FROM platform_holiday_templates t"))return {rows:[{
+        id:templateId,state_id:"80000000-0000-4000-8000-000000000008",state_name:"Delhi",state_code:"DL",
+        calendar_year:2027,version:2,name:"Delhi official holidays",optional_holiday_limit:1,
+        status:"published",state_status:"active",country_status:"active",
+      }],rowCount:1};
+      if(sql.includes("FROM platform_holiday_template_dates"))return {rows:[{
+        holiday_date:"2027-01-26",name:"Republic Day",kind:"public",
+      }],rowCount:1};
+      return {rows:[],rowCount:0};
+    },
+  } as unknown as PlatformDatabase;
+  const service=new WorkScheduleService(tenantDb,parentDb);
+  const copied=await service.copyPublishedHolidayTemplate(owner,templateId,{
+    name:"Delhi company calendar",location_ids:[locationId],
+  });
+  assert.equal(copied.id,calendarId);
+  assert.equal(copied.copied_holidays,1);
+  assert.ok(tenantStatements.some(({sql})=>sql.includes("INSERT INTO core_holidays")));
+  const auditIndex=tenantStatements.findIndex(({sql})=>sql.includes("INSERT INTO core_master_audit"));
+  const holidayIndex=tenantStatements.findIndex(({sql})=>sql.includes("INSERT INTO core_holidays"));
+  assert.ok(auditIndex>holidayIndex);
+  assert.ok(platformStatements.every((sql)=>!/(INSERT|UPDATE|DELETE)/i.test(sql)));
+});
+
+test("company administrators can edit a copied calendar holiday for all assigned locations",async()=>{
+  const statements:{sql:string;params:unknown[]}[]=[];
+  const holidayId="90000000-0000-4000-8000-000000000009";
+  const calendarId="80000000-0000-4000-8000-000000000008";
+  const tenantDb={
+    withTenantTransaction:async(work:(client:unknown)=>Promise<unknown>)=>work({
+      query:async(sql:string,params:unknown[]=[]):Promise<{rows:Record<string,unknown>[];rowCount:number}>=>{
+        statements.push({sql,params});
+        if(sql.startsWith("SELECT * FROM core_holidays"))return {rows:[{
+          id:holidayId,holiday_date:"2027-01-26",name:"Republic Day",kind:"public",location_id:null,
+          calendar_id:calendarId,archived_at:null,
+        }],rowCount:1};
+        if(sql.includes("to_regclass('public.core_holiday_calendars')"))return {rows:[{ready:true}],rowCount:1};
+        if(sql.includes("FROM core_holiday_calendars"))return {rows:[{id:calendarId,calendar_year:2027}],rowCount:1};
+        if(sql.startsWith("UPDATE core_holidays"))return {rows:[{
+          id:holidayId,holiday_date:"2027-01-27",name:"Republic Day observed",kind:"public",
+          location_id:null,calendar_id:calendarId,archived_at:null,
+        }],rowCount:1};
+        return {rows:[],rowCount:1};
+      },
+    }),
+  } as unknown as TenantDbService;
+  const service=new WorkScheduleService(tenantDb,{} as PlatformDatabase);
+  const result=await service.updateHoliday(owner,holidayId,{
+    holiday_date:"2027-01-27",name:"Republic Day observed",kind:"public",
+    location_id:null,calendar_id:calendarId,
+  });
+  assert.equal(result.name,"Republic Day observed");
+  const update=statements.find(({sql})=>sql.startsWith("UPDATE core_holidays"));
+  assert.equal(update?.params[5],null);
+  assert.equal(update?.params[6],calendarId);
+  assert.ok(statements.some(({sql})=>sql.includes("INSERT INTO core_master_audit")));
+});
+
 test("the first tenant shift becomes default under a tenant-scoped lock", async () => {
   const statements: Array<{ sql: string; params: unknown[] }> = [];
   const tenantDb = {

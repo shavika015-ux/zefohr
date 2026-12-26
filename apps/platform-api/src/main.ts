@@ -6,6 +6,7 @@ import {
 } from "@nestjs/platform-fastify";
 import { AppModule } from "./platform/app.module.js";
 import { PlatformLogger } from "./platform/platform-logger.js";
+import { OwnerAdminTelemetryService } from "./platform/owner-admin-telemetry.service.js";
 import helmet from "@fastify/helmet";
 
 const port = Number(process.env.PLATFORM_API_PORT ?? process.env.PORT ?? 8000);
@@ -19,6 +20,20 @@ const app = await NestFactory.create<NestFastifyApplication>(
   { bufferLogs: true },
 );
 const fastify = app.getHttpAdapter().getInstance();
+const telemetry = app.get(OwnerAdminTelemetryService);
+const requestStartedAt = new WeakMap<object, bigint>();
+fastify.addHook("onRequest", (request, _reply, done) => {
+  requestStartedAt.set(request, process.hrtime.bigint());
+  done();
+});
+fastify.addHook("onResponse", (request, reply, done) => {
+  const startedAt = requestStartedAt.get(request);
+  if (startedAt !== undefined) {
+    telemetry.recordResponse(reply.statusCode, Number(process.hrtime.bigint() - startedAt) / 1_000_000);
+    requestStartedAt.delete(request);
+  }
+  done();
+});
 const binaryUploadParser = { parseAs: "buffer" as const, bodyLimit: 10 * 1024 * 1024 };
 const parseBinaryUpload = (_request: unknown, body: Buffer, done: (error: Error | null, value?: Buffer) => void) =>
   done(null, body);
@@ -28,7 +43,9 @@ for (const contentType of [
 ]) {
   fastify.addContentTypeParser(contentType, binaryUploadParser, parseBinaryUpload);
 }
-await fastify.register(helmet);
+await fastify.register(helmet, {
+  hsts: process.env.ALLOW_HTTP === "true" ? false : undefined,
+});
 app.useLogger(app.get(PlatformLogger));
 const routePrefix = process.env.PLATFORM_API_ROUTE_PREFIX?.trim().replace(/^\/+|\/+$/g, "");
 if (routePrefix && !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(routePrefix)) {

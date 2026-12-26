@@ -369,6 +369,16 @@ export class CoreController {
     return this.locationExtensions.meta(request.user);
   }
 
+  @Get("locations/global-geography/:kind")
+  @RequirePermission("hrms.masters.view")
+  @AllowDuringReadOnly()
+  globalLocationGeography(
+    @Req() request:CoreRequest,@Param("kind") kind:string,
+    @Query("country_code") countryCode?:string,@Query("state_name") stateName?:string,
+  ){
+    return this.locationExtensions.globalGeography(request.user,kind,countryCode,stateName);
+  }
+
   @Post("location-catalogue/preview")
   @RequirePermission("hrms.masters.view")
   @AllowDuringReadOnly()

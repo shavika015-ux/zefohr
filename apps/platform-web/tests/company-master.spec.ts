@@ -86,10 +86,10 @@ async function mock(page: Page, opts: Opts = {}): Promise<Log> {
   return log;
 }
 
-const open = (page: Page) => page.goto("/platform/masters/companies");
+const open = (page: Page) => page.goto("/platform/settings/account?view=records");
 
 async function blockBlobImages(page: Page) {
-  await page.route("**/platform/masters/companies", async (route) => {
+  await page.route("**/platform/settings/account?view=records", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,
@@ -98,16 +98,17 @@ async function blockBlobImages(page: Page) {
   });
 }
 
-test("list sends server sort direction and filters", async ({ page }) => {
+test("list sends server sort direction and filters", async ({ page }, testInfo) => {
   const log = await mock(page);
   await open(page);
   await expect(page.getByRole("cell", { name: "KVL-MUM", exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("company-setup.png"), fullPage: true });
   await expect(page.getByText("Legal name not provided")).toBeVisible();
   await page.getByLabel("Order").selectOption("desc");
   await expect.poll(() => log.list.at(-1)?.searchParams.get("direction")).toBe("desc");
   expect(log.list.at(-1)?.searchParams.has("order")).toBe(false);
   await page.getByRole("combobox", { name: "Filter by status" }).selectOption("draft");
-  await page.getByLabel("Search companies").fill("kaveri");
+  await page.getByLabel("Search organization details").fill("kaveri");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect.poll(() => log.list.at(-1)?.searchParams.get("search")).toBe("kaveri");
   expect(log.list.at(-1)?.searchParams.get("status")).toBe("draft");

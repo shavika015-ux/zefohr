@@ -8,6 +8,7 @@ export interface AccessClaims {
   exp: number;
   iss: "zefohr-platform";
   credential_version?: string;
+  sid?: string;
 }
 
 const signingSecret = () => {
@@ -28,6 +29,7 @@ export function createAccessToken(input: {
   tenantId: string | null;
   role: string;
   credentialVersion?: string;
+  sessionId?: string;
   now?: number;
 }) {
   const now = input.now ?? Math.floor(Date.now() / 1000);
@@ -37,6 +39,7 @@ export function createAccessToken(input: {
     tenant_id: input.tenantId,
     role: input.role,
     credential_version: input.credentialVersion,
+    sid: input.sessionId,
     iat: now,
     exp: now + 15 * 60,
     iss: "zefohr-platform",
@@ -65,6 +68,8 @@ export function verifyAccessToken(token: string, now = Math.floor(Date.now() / 1
       typeof claims.role !== "string" ||
       (claims.credential_version !== undefined &&
         (typeof claims.credential_version !== "string" || !/^\d{1,30}$/.test(claims.credential_version))) ||
+      (claims.sid !== undefined &&
+        (typeof claims.sid !== "string" || !/^[0-9a-f-]{36}$/i.test(claims.sid))) ||
       (claims.tenant_id !== null && typeof claims.tenant_id !== "string") ||
       !Number.isInteger(claims.iat) ||
       !Number.isInteger(claims.exp) ||

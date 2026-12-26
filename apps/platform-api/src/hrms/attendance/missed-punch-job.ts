@@ -1,4 +1,5 @@
 import { Pool, type PoolClient } from "pg";
+import { getTrialDatabaseUrl } from "../../database/runtime-connections.js";
 import { createEmployeeNotification } from "../notifications/notification-events.js";
 import {
   deriveAttendanceStatusFromMinutes,
@@ -141,7 +142,7 @@ export async function processMissedPunchOutsForTenant(
 }
 
 export async function runMissedPunchOutSweep(parent: Pool, now = new Date()): Promise<{ closedCount: number }> {
-  const trialUrl = process.env.TRIAL_DATABASE_URL;
+  const trialUrl = getTrialDatabaseUrl();
   if (!trialUrl) return { closedCount: 0 };
   const tenants = await parent.query<{ id: string }>(
     `SELECT id FROM tenants WHERE status='active' AND db_mode='shared' LIMIT 500`,

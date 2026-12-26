@@ -3,18 +3,18 @@
   --md-muted: #788c91;
   --md-line: #dfe8e5;
   --md-paper: #fcfdfa;
-  --md-teal: #347f75;
+  --md-teal: #34507f;
   display: grid;
   align-content: start;
   gap: 14px;
   color: var(--md-ink);
   margin: 10px 0 18px;
-  font-family: "DM Sans", "Segoe UI", sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 .manager-dashboard button, .manager-dashboard input, .manager-dashboard select { font: inherit; }
 .manager-dashboard button { cursor: pointer; }
 .manager-dashboard button:focus-visible, .manager-dashboard a:focus-visible, .manager-dashboard input:focus-visible, .manager-dashboard select:focus-visible {
-  outline: 2px solid #347f75;
+  outline: 2px solid #34507f;
   outline-offset: 2px;
 }
 
@@ -29,7 +29,7 @@
   border-radius: 18px;
   padding: 26px clamp(20px, 3vw, 32px);
   color: #f7faf5;
-  background: linear-gradient(108deg, #173e4f 0%, #176b70 58%, #438d80 100%);
+  background: linear-gradient(108deg, #173e4f 0%, #173870 58%, #435e8d 100%);
   box-shadow: 0 12px 28px #173e4f1a;
 }
 .md-hero-orbits {
@@ -62,7 +62,7 @@
 .md-hero h2 {
   margin-top: 10px;
   color: #f7faf5;
-  font-family: "Outfit", sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(26px, 3.2vw, 36px);
   font-weight: 600;
   letter-spacing: -.045em;
@@ -92,7 +92,7 @@
   min-height: 36px;
   border-radius: 9px;
   padding: 0 14px;
-  color: #20494b;
+  color: #20304b;
   background: #e4edc7;
   font-size: 11px;
   font-weight: 700;
@@ -141,15 +141,15 @@
   background: var(--tone);
   content: "";
 }
-.md-kpi.teal { --tone: #367f75; }
-.md-kpi.navy { --tone: #1b4655; }
+.md-kpi.teal { --tone: #36517f; }
+.md-kpi.navy { --tone: #1b3055; }
 .md-kpi.rust { --tone: #a85e49; }
 .md-kpi.gold { --tone: #d0a14f; }
 .md-kpi > span { color: #355462; font-size: 11px; font-weight: 700; }
 .md-kpi strong {
   margin-top: 3px;
   color: var(--tone);
-  font-family: "Outfit", sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
   font-size: 27px;
   font-weight: 600;
   letter-spacing: -.04em;
@@ -227,7 +227,7 @@
 .md-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .md-panel-heading h3 {
   color: #1e4252;
-  font-family: "Outfit", sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
   font-size: 15.5px;
   font-weight: 650;
   letter-spacing: -.02em;
@@ -239,12 +239,12 @@
   gap: 4px;
   margin-top: 16px;
   align-self: flex-start;
-  color: #2f7d73;
+  color: #2f4c7d;
   font-size: 11.5px;
   font-weight: 700;
   text-decoration: none;
 }
-.md-panel-link:hover { color: #1e5e57; text-decoration: underline; }
+.md-panel-link:hover { color: #1e355e; text-decoration: underline; }
 .md-panel-caption { margin-top: 10px; color: #80939d; font-size: 10.5px; }
 
 .md-attendance-summary {
@@ -257,7 +257,7 @@
 .md-attendance-big { display: grid; gap: 4px; }
 .md-attendance-big strong {
   color: #193e4e;
-  font-family: "Outfit", sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
   font-size: 40px;
   font-weight: 700;
   letter-spacing: -.05em;
@@ -271,7 +271,7 @@
 .md-ring-track { stroke: #e6ecea; }
 .md-ring-segment { stroke-linecap: round; }
 .md-ring-center { position: absolute; display: grid; text-align: center; gap: 2px; }
-.md-ring-center strong { color: #1e4252; font-family: "Outfit", sans-serif; font-size: 20px; font-weight: 700; line-height: 1; }
+.md-ring-center strong { color: #1e4252; font-family: "Inter", ui-sans-serif, system-ui, sans-serif; font-size: 20px; font-weight: 700; line-height: 1; }
 .md-ring-center span { color: #7e9096; font-size: 9.5px; }
 .md-attendance-legend {
   display: grid;
@@ -279,10 +279,10 @@
   gap: 11px 22px;
   margin-top: 22px;
 }
-.md-legend-item { display: flex; align-items: center; gap: 8px; min-width: 0; color: #677e86; font-size: 11.5px; }
+.md-legend-item { display: flex; align-items: center; gap: 8px; min-width: 0; color: #677286; font-size: 11.5px; }
 .md-legend-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; }
-.md-legend-item strong { margin-left: auto; color: #214554; font-family: "Outfit", sans-serif; font-size: 12.5px; font-weight: 700; }
-.md-present { background: #367f75; }
+.md-legend-item strong { margin-left: auto; color: #214554; font-family: "Inter", ui-sans-serif, system-ui, sans-serif; font-size: 12.5px; font-weight: 700; }
+.md-present { background: #36517f; }
 .md-home { background: #688296; }
 .md-half { background: #d0a14f; }
 .md-leave { background: #6e7e99; }
@@ -299,7 +299,7 @@
   font-weight: 700;
 }
 .md-count-pill.pending { background: #faf2dc; color: #9c7426; }
-.md-count-pill.approved { background: #e6f4ee; color: #307a67; }
+.md-count-pill.approved { background: #e6f4ee; color: #304b7a; }
 .md-empty-box {
   display: grid;
   place-items: center;
@@ -314,7 +314,7 @@
   color: #7c9095;
   text-align: center;
 }
-.md-empty-box svg { color: #56958b; margin-bottom: 2px; }
+.md-empty-box svg { color: #566d95; margin-bottom: 2px; }
 .md-empty-box strong { color: #1f4454; font-size: 13px; font-weight: 700; }
 .md-empty-box span { font-size: 11px; }
 
@@ -330,11 +330,11 @@
   height: 34px;
   border-radius: 10px;
   color: #fff;
-  font-family: "Outfit", sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
   font-size: 11.5px;
   font-weight: 700;
 }
-.md-avatar.teal { background: #367f75; }
+.md-avatar.teal { background: #36517f; }
 .md-avatar.gold { background: #c89941; }
 .md-leave-person { display: grid; flex: 1 1 auto; min-width: 0; gap: 2px; }
 .md-leave-person strong { overflow: hidden; color: #244858; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -350,7 +350,7 @@
   white-space: nowrap;
 }
 .md-status.pending, .md-status.unmarked { background: #faf2dc; color: #9c7426; }
-.md-status.approved { background: #e6f4ee; color: #2f7a66; }
+.md-status.approved { background: #e6f4ee; color: #2f4b7a; }
 .md-status.remote { background: #e8f1f5; color: #436e82; }
 .md-status.half-day { background: #f8f0dc; color: #957029; }
 .md-status.leave { background: #edf0f6; color: #526480; }
@@ -424,7 +424,7 @@
   font-weight: 700;
 }
 .md-type-pill.gold { background: #faf2dc; color: #9c7426; }
-.md-type-pill.teal { background: #e6f4ee; color: #2f7a66; }
+.md-type-pill.teal { background: #e6f4ee; color: #2f4b7a; }
 .md-type-pill.slate { background: #edf1f6; color: #4c627c; }
 .md-approval-sub { color: #7f9196; font-size: 10.5px; }
 .md-approval-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
@@ -451,8 +451,8 @@
   font-weight: 700;
   transition: background .15s ease, border-color .15s ease;
 }
-.md-approve-btn { border: 1px solid #347f75; background: #347f75; color: #fff; }
-.md-approve-btn:hover:not(:disabled) { background: #276860; border-color: #276860; }
+.md-approve-btn { border: 1px solid #34507f; background: #34507f; color: #fff; }
+.md-approve-btn:hover:not(:disabled) { background: #273f68; border-color: #273f68; }
 .md-reject-btn { border: 1px solid #d7a697; background: #fff; color: #a05442; }
 .md-reject-btn:hover:not(:disabled) { background: #fff5f2; border-color: #c48470; }
 .md-approve-btn:disabled, .md-reject-btn:disabled { opacity: .6; cursor: wait; }
@@ -462,24 +462,24 @@
   align-items: center;
   gap: 11px;
   min-height: 110px;
-  color: #4c8682;
+  color: #4c6186;
 }
 .md-state-copy { flex: 1; min-width: 0; }
 .md-state strong { display: block; color: #284b5c; font-size: 12px; }
 .md-state p { margin-top: 3px; color: #7b9099; font-size: 10.5px; line-height: 1.5; }
 .md-state button {
-  border: 1px solid #cddfdf;
+  border: 1px solid #cdd4df;
   border-radius: 8px;
-  background: #f7fbfa;
-  color: #317873;
+  background: #f7f8fb;
+  color: #314b78;
   padding: 7px 10px;
   font-size: 10.5px;
   font-weight: 650;
 }
 .md-state.error { color: #a55645; }
 .md-state.error button { border-color: #e8ceca; background: #fff9f7; color: #9c5345; }
-.md-skeleton-mark { flex: 0 0 20px; width: 20px; height: 20px; border-radius: 6px; background: #e3eeeb; animation: md-pulse 1.2s ease-in-out infinite; }
-.md-skeleton { border: 1px solid #e5edeb; border-radius: 14px; background: #eef4f1; animation: md-pulse 1.3s ease-in-out infinite; }
+.md-skeleton-mark { flex: 0 0 20px; width: 20px; height: 20px; border-radius: 6px; background: #e3e7ee; animation: md-pulse 1.2s ease-in-out infinite; }
+.md-skeleton { border: 1px solid #e5e8ed; border-radius: 14px; background: #eef4f1; animation: md-pulse 1.3s ease-in-out infinite; }
 .md-skeleton-metric { min-height: 90px; }
 .md-skeleton-panel { min-height: 220px; margin-top: 14px; }
 @keyframes md-pulse { 50% { opacity: .48; } }

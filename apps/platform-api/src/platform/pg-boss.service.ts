@@ -5,13 +5,14 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import PgBoss from "pg-boss";
+import { getPlatformDatabaseUrl } from "../database/runtime-connections.js";
 
 @Injectable()
 export class PgBossService implements OnModuleInit, OnApplicationShutdown {
   private boss?: PgBoss;
 
   async onModuleInit() {
-    const connectionString = process.env.PARENT_DATABASE_URL;
+    const connectionString = getPlatformDatabaseUrl();
     if (!connectionString) return;
     this.boss = new PgBoss({
       connectionString,
