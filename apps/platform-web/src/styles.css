@@ -3231,81 +3231,81 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
 
 /* Workspace header — light theme per PDF reference. */
 .workspace .topbar {
-  background: #f8fbfdf5;
-  border-bottom-color: #e2ebf1;
-  color: var(--ink);
+  background: var(--navy);
+  border-bottom-color: #001a52;
+  color: #fff;
 }
 .workspace .topbar-space-tab {
-  color: #71809a;
+  color: #a0b6c9;
 }
 .workspace .topbar-space-tab:hover,
 .workspace .topbar-space-tab.is-active {
-  color: #123f91;
+  color: #fff;
 }
 .workspace .topbar-space-tab.is-active::after {
   background: var(--cyan);
 }
 .workspace .topbar-page-title {
-  color: var(--ink);
+  color: #fff;
 }
-.workspace .setup-progress { color: #687f93; }
-.workspace .setup-progress strong { color: var(--ink); }
-.workspace .setup-progress-bar i { background: #dfe6f0; }
-.workspace .setup-progress-bar i.is-done { background: #123f91; }
-.workspace .setup-progress a { color: #123f91; }
+.workspace .setup-progress { color: #a0b6c9; }
+.workspace .setup-progress strong { color: #fff; }
+.workspace .setup-progress-bar i { background: #ffffff24; }
+.workspace .setup-progress-bar i.is-done { background: #4ba3f5; }
+.workspace .setup-progress a { color: #82caff; }
 .workspace .topbar-leading,
 .workspace .account-controls {
-  color: var(--ink);
+  color: #fff;
 }
 .workspace .topbar .icon-button,
 .workspace .topbar .account-button {
-  color: #5f7c91;
+  color: #a0b6c9;
 }
 .workspace .topbar .icon-button:hover,
 .workspace .topbar .account-button:hover {
-  background: #eaf1f5;
-  color: var(--ink);
+  background: #ffffff1c;
+  color: #fff;
 }
 .workspace .topbar .icon-button.is-active {
-  background: #eaf3fc;
-  color: #123f91;
+  background: #ffffff20;
+  color: #fff;
 }
 .workspace .topbar-quick-add {
-  border-color: #113453;
-  background: #113453;
+  border-color: #ffffff30;
+  background: #ffffff14;
   color: #fff;
 }
 .workspace .topbar-quick-add:hover {
-  border-color: #17466c;
-  background: #17466c;
+  border-color: #ffffff50;
+  background: #ffffff24;
 }
 .workspace .topbar .active-role-switcher,
 .workspace .topbar .account-name {
-  color: #405a72;
+  color: #a0b6c9;
 }
 .workspace .topbar .active-role-switcher select {
-  border-color: #cfd9e8;
-  background-color: #fff;
-  color: #405a72;
+  border-color: #ffffff30;
+  background-color: #ffffff14;
+  color: #fff;
 }
 .workspace .topbar .workspace-status {
-  border-color: #ccdaf1;
-  background: #ecf2fb;
-  color: #234580;
+  border-color: #ffffff24;
+  background: #ffffff14;
+  color: #c3daf5;
 }
 .workspace .topbar .workspace-status.is-setup {
-  border-color: #f2dfb1;
-  background: #fff8e9;
-  color: #8e651a;
+  border-color: #f2dfb180;
+  background: #ffffff14;
+  color: #f5d98a;
 }
 .workspace .topbar .workspace-status i {
-  background: #1351bd;
+  background: #4ba3f5;
 }
 .workspace .topbar .workspace-status.is-setup i {
-  background: #c08a21;
+  background: #f5d98a;
 }
 .workspace .topbar .notification-badge {
-  border-color: #f8fbfd;
+  border-color: var(--navy);
 }
 .workspace .mobile-brand {
   color: #fff;
