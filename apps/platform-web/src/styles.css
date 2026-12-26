@@ -1125,6 +1125,21 @@ td.uar-check { color:#123f91; font-size:15px; }
 .uar-checkbox input:checked + span::after { color:#fff; }
 .uar-checkbox-disabled span { background:#f4f7fb; border-color:#e0e6ee; cursor:default; }
 .uar-checkbox-disabled span::after { display:none; }
+.uar-audit-search { display:flex; align-items:center; gap:8px; min-width:180px; height:36px; padding:0 12px; border:1px solid #d4e1e8; border-radius:10px; background:#fff; color:#7a8599; }
+.uar-audit-search input { border:none; outline:none; background:transparent; font:inherit; font-size:12px; color:#0f1b3d; width:100%; }
+.uar-audit-search input::placeholder { color:#a0aec0; }
+.uar-audit-table { width:100%; border-collapse:collapse; }
+.uar-audit-table th { padding:10px 20px; background:#f8f9fb; color:#7a8599; font-size:11px; font-weight:600; text-align:left; border-top:1px solid #eef1f6; border-bottom:1px solid #eef1f6; white-space:nowrap; }
+.uar-audit-table td { padding:14px 20px; border-bottom:1px solid #f0f3f8; font-size:12px; color:#0f1b3d; vertical-align:middle; }
+.uar-audit-table td strong { font-weight:600; text-transform:capitalize; }
+.uar-audit-table td small { color:#7a8599; font-size:10px; }
+.uar-audit-table td time { color:#7a8599; font-size:11px; white-space:nowrap; }
+.uar-audit-table tr:last-child td { border-bottom:none; }
+.uar-audit-change { display:inline-flex; align-items:center; gap:4px; font-size:11px; }
+.uar-audit-before { color:#c62828; font-weight:600; }
+.uar-audit-after { color:#129a82; font-weight:600; }
+.uar-audit-pager { display:flex; align-items:center; justify-content:space-between; padding:12px 20px 16px; color:#7a8599; font-size:11px; }
+.uar-audit-pager-controls { display:flex; align-items:center; gap:10px; }
 .uar-role-picker { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; padding-top:12px; border-top:1px solid #dfe6f0; }
 .uar-role-pill { padding:6px 14px; border:1px solid #dfe6f0; border-radius:10px; background:#f4f7fb; color:#55627a; font:inherit; font-size:11px; font-weight:600; cursor:pointer; transition:all .15s; }
 .uar-role-pill:hover { border-color:#00297a; color:#00297a; }

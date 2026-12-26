@@ -795,24 +795,45 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
         </div>)}
 
     {activeTab === "audit" && <>
-      <div className="section-heading"><div><h2>User and role change history</h2><p>Append-only workspace events for invitations, role changes and permission updates.</p></div><button className="secondary-button" disabled={auditLoading} onClick={()=>void loadAudit()}><History size={14}/>Refresh</button></div>
-      <form className="hr-toolbar" role="search" onSubmit={event=>{event.preventDefault();void loadAudit(1,auditSearch);}}>
-        <label className="hr-search"><Search size={16}/><input aria-label="Search access audit log" placeholder="Search actor, action or item" value={auditSearch} onChange={event=>setAuditSearch(event.target.value)}/></label>
-        <button className="secondary-button" disabled={auditLoading}>Search</button>
-      </form>
-      {auditLoading&&!auditPage?<LoadingState label="Loading access audit events…"/>:!auditPage?<section className="panel"><EmptyState title="Access audit is unavailable">Try refreshing the audit log.</EmptyState><button className="secondary-button" onClick={()=>void loadAudit()}>Retry</button></section>:auditPage.items.length===0?<section className="panel"><EmptyState title="No matching access events">Role and permission changes will appear here as they occur.</EmptyState></section>:
-        <div className="team-audit-list">{auditPage.items.map(event=><article className="panel" key={event.id}>
-          <div className="team-audit-heading"><strong>{event.action.replaceAll("."," ").replaceAll("_"," ")}</strong><time>{formatDateTime(event.created_at)}</time></div>
-          <p>Changed by {event.actor_name} · {event.entity}{event.entity_id?` · ${event.entity_id.slice(0,8)}`:""}</p>
-          {event.before_permission_codes&&event.after_permission_codes&&<div className="team-audit-permissions">
-            <span>{event.before_permission_codes.length} permissions before</span><span>→</span><span>{event.after_permission_codes.length} permissions after</span>
+      <div className="uar-main">
+        <div className="uar-sub-header">
+          <div className="uar-sub-header-text"><h2>Audit logs</h2><span className="uar-subtitle">Invitations, role changes and permission updates</span></div>
+          <div className="uar-sub-actions">
+            <div className="uar-audit-search">
+              <Search size={14} />
+              <input type="text" placeholder="Search logs..." value={auditSearch} onChange={event => setAuditSearch(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void loadAudit(1, auditSearch); } }} />
+            </div>
+            <button type="button" className="uar-btn-outline" disabled={auditLoading} onClick={() => void loadAudit()}><History size={14} /> Refresh</button>
+          </div>
+        </div>
+
+        {auditLoading && !auditPage ? <div style={{ padding: "40px 24px", textAlign: "center", color: "#7a8599" }}>Loading audit events…</div>
+          : !auditPage ? <div style={{ padding: "40px 24px", textAlign: "center", color: "#7a8599" }}>Audit log unavailable. <button type="button" className="text-button" onClick={() => void loadAudit()}>Retry</button></div>
+          : auditPage.items.length === 0 ? <div style={{ padding: "40px 24px", textAlign: "center", color: "#7a8599" }}>No matching audit events found.</div>
+          : <div className="uar-role-table-wrap">
+            <table className="uar-audit-table">
+              <thead><tr><th>Action</th><th>Changed by</th><th>Entity</th><th>Changes</th><th>Date</th></tr></thead>
+              <tbody>{auditPage.items.map(event => <tr key={event.id}>
+                <td><strong>{event.action.replaceAll(".", " ").replaceAll("_", " ")}</strong></td>
+                <td>{event.actor_name}</td>
+                <td>{event.entity}{event.entity_id ? <small> · {event.entity_id.slice(0, 8)}</small> : ""}</td>
+                <td>{event.before_permission_codes && event.after_permission_codes
+                  ? <span className="uar-audit-change"><span className="uar-audit-before">{event.before_permission_codes.length}</span> → <span className="uar-audit-after">{event.after_permission_codes.length}</span></span>
+                  : <span className="uar-dash">—</span>}</td>
+                <td><time>{formatDateTime(event.created_at)}</time></td>
+              </tr>)}</tbody>
+            </table>
           </div>}
-        </article>)}</div>}
-      {auditPage&&<div className="mp-pager"><span>{auditPage.total} events</span><div>
-        <button className="secondary-button compact-button" disabled={auditPageNumber<=1||auditLoading} onClick={()=>void loadAudit(auditPageNumber-1)}>Previous</button>
-        <span>Page {auditPageNumber} of {Math.max(1,Math.ceil(auditPage.total/auditPage.page_size))}</span>
-        <button className="secondary-button compact-button" disabled={auditPageNumber>=Math.ceil(auditPage.total/auditPage.page_size)||auditLoading} onClick={()=>void loadAudit(auditPageNumber+1)}>Next</button>
-      </div></div>}
+
+        {auditPage && <div className="uar-audit-pager">
+          <span>{auditPage.total} events</span>
+          <div className="uar-audit-pager-controls">
+            <button type="button" className="uar-btn-outline" style={{ minHeight: 32, padding: "0 12px", fontSize: 11 }} disabled={auditPageNumber <= 1 || auditLoading} onClick={() => void loadAudit(auditPageNumber - 1)}>Previous</button>
+            <span>Page {auditPageNumber} of {Math.max(1, Math.ceil(auditPage.total / auditPage.page_size))}</span>
+            <button type="button" className="uar-btn-outline" style={{ minHeight: 32, padding: "0 12px", fontSize: 11 }} disabled={auditPageNumber >= Math.ceil(auditPage.total / auditPage.page_size) || auditLoading} onClick={() => void loadAudit(auditPageNumber + 1)}>Next</button>
+          </div>
+        </div>}
+      </div>
     </>}
   </>;
 }
