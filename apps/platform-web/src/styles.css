@@ -3544,7 +3544,6 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
 .directory-scope-menu .directory-select-value { font-size: 12px; font-weight: 650; }
 .directory-scope-menu .directory-select-menu { width: max-content; min-width: 178px; }
 .directory-sort .directory-select-menu { right: 0; left: auto; }
-.directory-employment-filter .directory-select-menu { right: 0; left: auto; }
 @keyframes directory-menu-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 .directory-view-label {
   display: inline-flex;
@@ -3633,25 +3632,6 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
 .directory-filter .directory-select-label, .directory-sort .directory-select-label { padding-left: 0; }
 .directory-filter .directory-select-value, .directory-sort .directory-select-value { font-size: 11px; }
 .directory-sort { flex: 0 1 143px; min-width: 130px; margin-left: auto; }
-.directory-advanced-toggle {
-  display: inline-flex;
-  flex: 0 0 38px;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid #c8d5e5;
-  border-radius: 9px;
-  background: #fff;
-  color: #16458f;
-}
-.directory-advanced-toggle:hover, .directory-advanced-toggle.is-open { background: #edf4fc; border-color: #8fa9d1; }
-.directory-advanced-filters {
-  display: flex;
-  justify-content: flex-end;
-  padding: 8px 12px 0;
-}
-.directory-advanced-filters .directory-filter { flex: 0 1 190px; }
 .directory-view-toggle {
   display: inline-flex;
   flex: 0 0 auto;
@@ -3828,12 +3808,8 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
   .directory-search { grid-column: 1 / -1; width: 100%; max-width: none; }
   .directory-filter, .directory-sort { width: 100%; min-width: 0; min-height: 40px; height: auto; }
   .directory-department-filter, .directory-location-filter, .directory-status-filter { flex-basis: auto; }
-  .directory-advanced-toggle { width: 100%; height: 40px; }
   .directory-sort { grid-column: 1 / -1; margin: 0; }
   .directory-status-filter .directory-select-menu { right: 0; left: auto; }
-  .directory-employment-filter .directory-select-menu { right: 0; left: auto; }
-  .directory-advanced-filters { padding: 8px 0 0; }
-  .directory-advanced-filters .directory-filter { flex-basis: 100%; }
   .directory-applied-filters { padding-top: 9px; }
   .directory-view-toggle { grid-column: 1 / -1; justify-self: end; }
   .directory-table { display: none; }
