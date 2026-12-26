@@ -3558,6 +3558,8 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
 }
 .directory-search svg { top: 11px; left: 11px; }
 .directory-filter, .directory-sort {
+  flex-direction: row;
+  gap: 6px;
   flex: 0 1 auto;
   min-width: 0;
   height: 38px;
