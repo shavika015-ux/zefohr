@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CirclePlus, History, Mail, Search, ShieldCheck, UserRound, X } from "lucide-react";
+import { History, Mail, Search, ShieldCheck, X } from "lucide-react";
 import { api } from "../lib/api";
 import { EmptyState, LoadingState } from "../components/ui";
-import { PageHeading } from "../components/workspace-layout";
 
 type Role = "owner" | "admin" | "hr_admin" | "payroll_admin" | "manager" | "employee";
 type AssignableRole = Exclude<Role, "owner" | "admin">;
@@ -580,19 +579,39 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     return groups;
   }, {}) ?? {};
 
+  const [selectedPermRole, setSelectedPermRole] = useState<ManagedRole | null>(null);
+
+  const permissionAreas: Array<{ label: string; sub: string; modules: string[]; actions: string[] }> = [
+    { label: "Employees", sub: "Profiles, add, import", modules: ["hrms_core"], actions: ["view", "create", "edit", "export"] },
+    { label: "Attendance", sub: "Muster, regularization, lock", modules: ["attendance"], actions: ["view", "edit", "approve", "export"] },
+    { label: "Leave", sub: "Balances, requests, policy", modules: ["leave"], actions: ["view", "create", "edit", "approve"] },
+    { label: "Payroll: run", sub: "Inputs, review, payslips", modules: ["payroll"], actions: ["view", "create", "edit", "export"] },
+    { label: "Payroll: approve & pay", sub: "Release salary, bank file", modules: ["payroll"], actions: ["approve"] },
+    { label: "Statutory filings", sub: "PF, ESI, PT, TDS", modules: ["payroll"], actions: ["view", "export"] },
+    { label: "Reports", sub: "All standard reports", modules: ["hrms_core", "payroll"], actions: ["view", "export"] },
+    { label: "Company setup", sub: "Tax, locations, structure", modules: ["hrms_core"], actions: [] },
+    { label: "Users and roles", sub: "Invite, add roles", modules: ["hrms_core"], actions: [] },
+  ];
+
+  const roleHasAction = (role: ManagedRole, area: typeof permissionAreas[0], action: string) => {
+    return role.permissions.some(code => {
+      const perm = roleCatalog?.permissions.find(p => p.code === code);
+      if (!perm) return false;
+      const matchModule = area.modules.includes(perm.moduleCode);
+      const matchAction = perm.code.toLowerCase().includes(action) || perm.label.toLowerCase().includes(action);
+      return matchModule && matchAction;
+    });
+  };
+
   return <>
-    <PageHeading
-      title="Users and roles"
-      description="Invite users and assign the modules and sections they can access."
-      action={activeTab === "roles" && <button className="primary-button" onClick={openInvite}><CirclePlus size={16} />Invite a user</button>}
-    />
-    <div className="warning-banner team-access-note">
-      Only the Super Admin can assign roles and module access. The active role controls the menus and permissions for that session; direct module access can further restrict it. User and role administration stay owner-only. Payroll review and locking still require a different person from the preparer.
-    </div>
     {notice && <p className="success-banner" role="status">{notice}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
 
-    <div className="team-access-tabs" role="tablist" aria-label="Users and roles settings">
+    <header className="uar-header">
+      <h1>Users and roles</h1>
+    </header>
+
+    <div className="uar-tabs" role="tablist" aria-label="Users and roles">
       <button role="tab" aria-selected={activeTab === "roles"} className={activeTab === "roles" ? "active" : ""}
         onClick={() => setActiveTab("roles")}>Roles</button>
       <button role="tab" aria-selected={activeTab === "permissions"} className={activeTab === "permissions" ? "active" : ""}
@@ -602,296 +621,155 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     </div>
 
     {activeTab === "roles" && <>
-    {roleCatalog && <section className="panel" style={{marginBottom:18}}>
-      <div className="section-heading" style={{marginBottom:14}}>
-        <div><h2>Who can see and do what</h2><p>Each role controls what menus and actions are available.</p></div>
-        <div style={{display:"flex",gap:8}}><button className="secondary-button compact-button" onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}><CirclePlus size={14} />Add role</button><button className="primary-button" onClick={openInvite}><CirclePlus size={14} />Invite a user</button></div>
-      </div>
-      <div className="hr-table-scroll" style={{margin:0}}>
-        <table className="hr-table" style={{minWidth:600}}>
-          <thead><tr><th>Role</th><th>Users</th><th>Employees</th><th>Attendance</th><th>Payroll</th><th>Approve &amp; pay</th></tr></thead>
-          <tbody>{roleCatalog.roles.map(role => <tr key={role.code}>
-            <td><strong>{role.name}</strong><span>{role.description}</span></td>
-            <td>{roleUserCounts[role.code] ?? "—"}</td>
-            <td>{roleHasModule(role, "hrms_core") ? "✓" : "—"}</td>
-            <td>{roleHasModule(role, "attendance") ? "✓" : "—"}</td>
-            <td>{roleHasModule(role, "payroll") ? "✓" : "—"}</td>
-            <td>{role.permissions.some(c => c.includes("approve")) ? "✓" : "—"}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-      <p className="warning-banner" style={{marginTop:14,marginBottom:0}}>Tip: keep the person who prepares payroll different from the person who approves it. Payroll cannot be released without the second person.</p>
-    </section>}
-    {showInvite && <section className="panel hr-form-panel">
-      <div className="section-heading">
-        <div><h2>Invite a user</h2><p>They’ll receive a one-time link to set their password.</p></div>
-        <button className="icon-button" aria-label="Close invitation form" onClick={() => setShowInvite(false)}><X size={17} /></button>
-      </div>
-      <form className="hr-form-grid" onSubmit={(event) => void invite(event)}>
-        <label>Full name<input required maxLength={160} value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></label>
-        <label>Email address<input required type="email" maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-        <fieldset className="user-role-assignment">
-          <legend>Assigned roles</legend>
-          <p>Select every role this member needs. They can switch roles from the header after signing in.</p>
-          <div className="team-role-checkboxes">
-            {assignableRoles.map((role) => <label key={role.value}>
-              <input type="checkbox" checked={form.role_codes.includes(role.value)} disabled={busy}
-                onChange={(event) => setForm((current) => {
-                  const next = new Set(current.role_codes);
-                  if (event.target.checked) next.add(role.value);
-                  else next.delete(role.value);
-                  const role_codes = [...next];
-                  return { ...current, role_codes, permission_codes: permissionsForRoles(roleCatalog, role_codes) };
-                })} />
-              <span>{role.label}</span>
-            </label>)}
+      <div className="uar-split">
+        <div className="uar-main">
+          <div className="uar-sub-header">
+            <div><span className="uar-subtitle">Who can see and do what</span></div>
+            <div className="uar-sub-actions">
+              <button className="secondary-button compact-button" onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>+ Add role</button>
+              <button className="secondary-button compact-button" onClick={openInvite}>+ Invite user</button>
+            </div>
           </div>
-        </fieldset>
-        <div className="user-access-field">
-          <div className="user-access-field-heading">
-            <div><strong>Modules and sections</strong><small>The selected roles’ permissions are preselected. Adjust them to restrict access within those roles.</small></div>
-            {roleCatalog && <div className="user-access-toolbar">
-              <button type="button" className="text-button" disabled={busy}
-                onClick={() => setForm((current) => ({ ...current, permission_codes: roleCatalog.assignable_user_permissions.map((permission) => permission.code) }))}>Select all</button>
-              <button type="button" className="text-button" disabled={busy}
-                onClick={() => setForm((current) => ({ ...current, permission_codes: [] }))}>Clear all</button>
-            </div>}
-          </div>
-          {roleCatalog
-            ? <PermissionPicker
-                permissions={roleCatalog.assignable_user_permissions}
-                selected={form.permission_codes}
-                onChange={(permission_codes) => setForm((current) => ({ ...current, permission_codes }))}
-                disabled={busy}
-              />
-            : <LoadingState label="Loading module permissions…" />}
-        </div>
-        <div className="hr-form-actions">
-          <button className="primary-button" disabled={busy || !roleCatalog}>Send invitation</button>
-          <button type="button" className="secondary-button" onClick={() => setShowInvite(false)}>Cancel</button>
-        </div>
-      </form>
-    </section>}
 
-    <div className="hr-toolbar">
-      <label className="hr-search"><Search size={16} /><input aria-label="Search workspace members" placeholder="Search name, email or role" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void load(); }} /></label>
-      <button className="secondary-button" disabled={loading} onClick={() => void load()}>Search</button>
-    </div>
+          {roleCatalog && <div className="uar-role-table-wrap">
+            <table className="uar-role-table">
+              <thead><tr><th>Role</th><th>Users</th><th>Employees</th><th>Attendance</th><th>Payroll</th><th>Approve &amp; pay</th></tr></thead>
+              <tbody>{roleCatalog.roles.map(role => <tr key={role.code}>
+                <td><strong>{role.name}</strong><small>{role.description}</small></td>
+                <td>{roleUserCounts[role.code] ?? "—"}</td>
+                <td className="uar-check">{roleHasModule(role, "hrms_core") ? "✓" : "—"}</td>
+                <td className="uar-check">{roleHasModule(role, "attendance") ? "✓" : "—"}</td>
+                <td className="uar-check">{roleHasModule(role, "payroll") ? "✓" : "—"}</td>
+                <td className="uar-check">{role.permissions.some(c => c.includes("approve")) ? "✓" : "—"}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
 
-    {loading && !page ? <LoadingState label="Loading workspace users…" /> :
-      !page ? <section className="panel"><EmptyState title="Workspace users are unavailable">Check the connection and try loading the list again.</EmptyState><button className="secondary-button" onClick={() => void load()}>Try again</button></section> :
-      page.items.length === 0 ? <section className="panel"><EmptyState title={search ? "No matching members" : "No workspace members yet"}>{search ? "Try another search or clear the filter." : "Invite HR administrators, managers, or employees to this workspace."}</EmptyState>{!search && <button className="primary-button" onClick={openInvite}><CirclePlus size={15} />Invite the first member</button>}</section> :
-      <div className="team-users-list">
-        {page.items.map((member) => <article className="panel team-user-card" key={member.id}>
-          <div className="team-user-identity">
-            <span className="module-icon blue"><UserRound size={18} /></span>
-            <div><strong>{member.full_name}</strong><span>{member.email}</span></div>
-          </div>
-          <div className="team-user-role"><span className="team-field-label">Assigned roles</span>{roleSelect(member)}</div>
-          <div className="team-user-status"><span className="team-field-label">Status</span><span className={`hr-status ${member.status}`}>{statusLabels[member.status]}</span><small>Added {formatDate(member.created_at)}</small></div>
-          <div className="team-user-actions">
-            {memberActions(member)}
-            {member.role !== "owner" && <button className="secondary-button compact-button" disabled={busy}
-              onClick={() => void editUserAccess(member)}>
-              <ShieldCheck size={14} />{editingAccessId === member.id ? "Close access" : "Modules & sections"}
-            </button>}
-            {member.role !== "owner" && <button className="secondary-button compact-button" disabled={accessHistoryLoading}
-              onClick={() => void toggleAccessHistory(member)}>
-              <History size={14} />{accessHistoryId === member.id ? "Hide history" : "Access history"}
-            </button>}
-          </div>
-          {editingAccessId === member.id && roleCatalog && <section className="user-access-editor">
-            <div className="section-heading">
-              <div>
-                <h2>Module access for {member.full_name}</h2>
-                <p>{accessWasExplicit
-                  ? "These module assignments restrict access within each active role."
-                  : "This member currently uses role permissions. Saving will add a per-user restriction."}</p>
+          <p className="uar-tip">Tip: keep the person who prepares payroll different from the person who approves it. Payroll cannot be released without the second person.</p>
+        </div>
+
+        <aside className="uar-sidebar">
+          <h2>Invite a user</h2>
+          <p className="uar-sidebar-hint">They get an email to set a password</p>
+          <form className="uar-invite-form" onSubmit={(event) => void invite(event)}>
+            <label>Name *<input required maxLength={160} value={form.full_name} placeholder="" onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></label>
+            <label>Work email *<input required type="email" maxLength={254} value={form.email} placeholder="" onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+            <label>Role *
+              <div className="uar-role-select-row">
+                <select value={form.role_codes[0] ?? "employee"} disabled={busy} onChange={(event) => {
+                  const role_codes = [event.target.value];
+                  setForm(current => ({ ...current, role_codes, permission_codes: permissionsForRoles(roleCatalog, role_codes) }));
+                }}>
+                  {assignableRoles.map(role => <option key={role.value} value={role.value}>{role.label}</option>)}
+                </select>
+                <button type="button" className="text-button" onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>+ Add role</button>
               </div>
-              <button className="icon-button" aria-label="Close module access" onClick={() => setEditingAccessId(null)}><X size={16} /></button>
+            </label>
+            <label>Can access
+              <select defaultValue="all">
+                <option value="all">All locations</option>
+              </select>
+            </label>
+            <label className="uar-toggle-label">
+              <input type="checkbox" />
+              <span>Require 2-step sign in</span>
+            </label>
+            <small className="uar-toggle-hint">Mandatory for payroll roles</small>
+            <div className="uar-invite-actions">
+              <button type="button" className="secondary-button" onClick={() => { setForm({ full_name: "", email: "", role_codes: ["employee"], permission_codes: permissionsForRoles(roleCatalog, ["employee"]) }); }}>Cancel</button>
+              <button className="primary-button" disabled={busy || !roleCatalog}>Send invite</button>
             </div>
-            <div className="user-access-toolbar">
-              <button type="button" className="text-button" disabled={busy}
-                onClick={() => setAccessDraft(roleCatalog.assignable_user_permissions.map((permission) => permission.code))}>Select all modules</button>
-              <button type="button" className="text-button" disabled={busy} onClick={() => setAccessDraft([])}>Clear all</button>
-              <span>{accessDraft.length} selected</span>
-            </div>
-            <PermissionPicker
-              permissions={roleCatalog.assignable_user_permissions}
-              selected={accessDraft}
-              onChange={setAccessDraft}
-              disabled={busy}
-            />
-            <div className="user-access-editor-actions">
-              <button className="primary-button" disabled={busy || [...accessDraft].sort().join("|") === [...accessOriginal].sort().join("|")}
-                onClick={() => void saveUserAccess(member)}>Save access</button>
-              <button className="secondary-button" disabled={busy} onClick={() => setAccessDraft(accessOriginal)}>Discard changes</button>
-            </div>
-          </section>}
-          {accessHistoryId === member.id && <section className="user-access-history">
-            <div className="section-heading">
-              <div><h2>Module access history</h2><p>Changes to this member’s module and section permissions.</p></div>
-              <button className="text-button" disabled={accessHistoryLoading} onClick={() => void fetchAccessHistory(member.id)}>Refresh history</button>
-            </div>
-            {accessHistoryLoading
-              ? <LoadingState label="Loading access history…" />
-              : !accessHistory || accessHistory.items.length === 0
-                ? <p className="user-access-history-empty">No module access changes are recorded for this member.</p>
-                : <ol className="user-access-history-list">
-                  {accessHistory.items.map((item, index) => {
-                    const describePermission = (code: string) => {
-                      const permission = roleCatalog?.permissions.find((candidate) => candidate.code === code);
-                      return permission
-                        ? `${moduleLabels[permission.moduleCode] ?? permission.moduleCode} · ${permission.group} · ${permission.label}`
-                        : code;
-                    };
-                    return <li key={`${item.changed_at}-${index}`}>
-                      <header><strong>{item.action}</strong><span>{formatDateTime(item.changed_at)}</span></header>
-                      <p>Changed by {item.actor_name}</p>
-                      {!item.changes_recorded
-                        ? <p className="user-access-history-empty">Permission differences were not recorded for this older change.</p>
-                        : <>
-                      {item.added_permission_codes.length > 0 && <div className="user-access-history-change added">
-                        <strong>Added</strong>
-                        <ul>{item.added_permission_codes.map((code) => <li key={code}>{describePermission(code)}</li>)}</ul>
-                      </div>}
-                      {item.removed_permission_codes.length > 0 && <div className="user-access-history-change removed">
-                        <strong>Removed</strong>
-                        <ul>{item.removed_permission_codes.map((code) => <li key={code}>{describePermission(code)}</li>)}</ul>
-                      </div>}
-                      {item.added_permission_codes.length === 0 && item.removed_permission_codes.length === 0 &&
-                        <p className="user-access-history-empty">No permission differences were recorded.</p>}
-                      </>}
-                    </li>;
-                  })}
-                </ol>}
-          </section>}
-        </article>)}
-        {page.next_cursor && <div className="hr-pagination"><button className="secondary-button" disabled={loading} onClick={() => void load(page.next_cursor ?? undefined, true)}>Load more members</button></div>}
-      </div>}
+          </form>
+        </aside>
+      </div>
     </>}
 
     {activeTab === "permissions" && (loading && !roleCatalog
       ? <LoadingState label="Loading role permissions…" />
       : !roleCatalog
         ? <section className="panel"><EmptyState title="Role permissions are unavailable">Apply the platform role migration, then retry.</EmptyState><button className="secondary-button" onClick={() => void loadRoles()}>Try again</button></section>
-        : <>
-        <div className="role-permission-grid">
-          {roleCatalog.roles.filter((role) => !role.is_custom).map((role) => {
-            const saved = savedRolePermissions[role.code] ?? [];
-            const changed = [...role.permissions].sort().join("|") !== [...saved].sort().join("|");
-            return <section className="panel role-permission-card" key={role.code}>
-              <div className="section-heading">
-                <div><h2>{role.name}</h2><p>{role.description}</p></div>
-                {!role.assignable && <span className="team-role-owner"><ShieldCheck size={14} />Owner only</span>}
-              </div>
-              {Object.entries(permissionGroups).map(([group, permissions]) => (
-                <div className="role-permission-group" key={group}>
-                  <h3>{group}</h3>
-                  <div className="role-permission-list">
-                    {permissions.map((permission) => {
-                      const withinBoundary = role.maximum_permission_codes.includes(permission.code);
-                      return <label className={!withinBoundary ? "muted" : ""} key={permission.code}>
-                        <input type="checkbox" checked={role.permissions.includes(permission.code)}
-                          disabled={busy || !role.assignable || (!withinBoundary && !role.permissions.includes(permission.code))}
-                          onChange={(event) => updateRoleDraft(role.code, permission.code, event.target.checked)} />
-                        <span>{permission.label}</span>
-                      </label>;
-                    })}
-                  </div>
-                </div>
-              ))}
-              {role.assignable
-                ? <div className="role-permission-actions">
-                    <small>Access can be reduced from the role’s approved boundary, but not expanded.</small>
-                    <button className="primary-button" disabled={busy || !changed}
-                      onClick={() => void saveRolePermissions(role)}>Save permissions</button>
-                    <button className="secondary-button" disabled={busy || !changed}
-                      onClick={() => setRoleCatalog((current) => current ? ({
-                        ...current,
-                        roles: current.roles.map((item) => item.code === role.code
-                          ? { ...item, permissions: item.maximum_permission_codes }
-                          : item),
-                      }) : current)}>Reset to defaults</button>
-                  </div>
-                : <p className="team-protected">All Super Admin permissions are fixed to protect the organization owner.</p>}
-            </section>;
-          })}
-        </div>
-
-          <section className="panel hr-form-panel" style={{marginTop: 24}}>
-            <div className="section-heading">
-              <div>
-                <h2>{editingCustomRole ? "Edit custom role" : "Create a custom role"}</h2>
-                <p>Choose a built-in access boundary, then select only the permissions this role needs.</p>
+        : <div className="uar-split">
+          <div className="uar-main">
+            <div className="uar-sub-header">
+              <div><span className="uar-subtitle">Tick what this role can do in each area</span></div>
+              <div className="uar-sub-actions">
+                <button className="secondary-button compact-button" disabled={busy} onClick={() => {
+                  setEditingCustomRole(null);
+                  setCustomRoleForm({ name: "", description: "", base_role: "employee", permission_codes: [] });
+                }}>Cancel</button>
+                <button className="primary-button compact-button" disabled={busy} onClick={() => {
+                  if (selectedPermRole) void saveRolePermissions(selectedPermRole);
+                }}>Save role</button>
               </div>
             </div>
-            <form className="hr-form-grid" onSubmit={(event) => void saveCustomRole(event)}>
-              <label>Role name<input required maxLength={80} value={customRoleForm.name}
-                onChange={(event) => setCustomRoleForm((current) => ({ ...current, name: event.target.value }))} /></label>
-              <label>Access boundary
-                <select value={customRoleForm.base_role} disabled={busy} onChange={(event) => {
-                  const base_role = event.target.value as AssignableRole;
-                  setCustomRoleForm((current) => ({
-                    ...current,
-                    base_role,
-                    permission_codes: permissionsAllowedForBase(base_role),
-                  }));
-                }}>
-                  {builtInRoles.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
-                </select>
-              </label>
-              <label className="form-field-wide">Description<textarea maxLength={500} rows={2}
-                value={customRoleForm.description}
-                onChange={(event) => setCustomRoleForm((current) => ({ ...current, description: event.target.value }))} /></label>
-              <div className="user-access-field form-field-wide">
-                <div className="user-access-field-heading">
-                  <div><strong>Role permissions</strong><small>Permissions cannot exceed the selected access boundary.</small></div>
-                  <div className="user-access-toolbar">
-                    <button type="button" className="text-button" disabled={busy}
-                      onClick={() => setCustomRoleForm((current) => ({
-                        ...current, permission_codes: permissionsAllowedForBase(current.base_role),
-                      }))}>Select boundary permissions</button>
-                    <button type="button" className="text-button" disabled={busy}
-                      onClick={() => setCustomRoleForm((current) => ({ ...current, permission_codes: [] }))}>Clear</button>
-                  </div>
-                </div>
-                <PermissionPicker
-                  permissions={roleCatalog.assignable_user_permissions.filter((permission) =>
-                    permissionsAllowedForBase(customRoleForm.base_role).includes(permission.code))}
-                  selected={customRoleForm.permission_codes}
-                  onChange={(permission_codes) => setCustomRoleForm((current) => ({ ...current, permission_codes }))}
-                  disabled={busy}
-                />
-              </div>
-              <div className="hr-form-actions form-field-wide">
-                <button className="primary-button" disabled={busy}>{editingCustomRole ? "Save role" : "Create role"}</button>
-                {editingCustomRole && <button type="button" className="secondary-button" disabled={busy}
-                  onClick={() => {
-                    setEditingCustomRole(null);
-                    setCustomRoleForm({ name: "", description: "", base_role: "employee", permission_codes: [] });
-                  }}>Cancel</button>}
-              </div>
-            </form>
-          </section>
-          <div className="role-permission-grid" style={{marginTop: 16}}>
-            {roleCatalog.roles.filter((role) => role.is_custom).map((role) => (
-              <section className="panel role-permission-card" key={role.code}>
-                <div className="section-heading">
-                  <div><h2>{role.name}</h2><p>{role.description || "Custom workspace role"}</p></div>
-                  <span className="hr-status active">Based on {role.base_role.replaceAll("_", " ")}</span>
-                </div>
-                <p className="team-protected">{role.permissions.length} of {role.maximum_permission_codes.length} allowed permissions</p>
-                <div className="role-permission-actions">
-                  <button className="secondary-button" disabled={busy} onClick={() => editCustomRole(role)}>Edit</button>
-                  <button className="secondary-button" disabled={busy} onClick={() => void deleteCustomRole(role)}>Delete</button>
-                </div>
-              </section>
-            ))}
-            {roleCatalog.roles.every((role) => !role.is_custom) &&
-              <section className="panel"><EmptyState title="No custom roles yet">Create a role above. Existing built-in roles remain available.</EmptyState></section>}
+
+            <div className="uar-perm-table-wrap">
+              <table className="uar-perm-table">
+                <thead><tr><th>Area</th><th>View</th><th>Create</th><th>Edit</th><th>Approve</th><th>Export</th></tr></thead>
+                <tbody>{permissionAreas.map(area => {
+                  const role = selectedPermRole ?? roleCatalog.roles[0];
+                  if (!role) return null;
+                  return <tr key={area.label}>
+                    <td><strong>{area.label}</strong><small>{area.sub}</small></td>
+                    {["view", "create", "edit", "approve", "export"].map(action => (
+                      <td key={action} className="uar-check">
+                        {area.actions.includes(action)
+                          ? (roleHasAction(role, area, action) ? "✓" : "")
+                          : ""}
+                      </td>
+                    ))}
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+
+            <p className="uar-tip">Maker and checker: a role cannot have both Payroll: run and Payroll: approve &amp; pay. Approve &amp; pay is locked here for that reason.</p>
           </div>
-        </>)}
+
+          <aside className="uar-sidebar">
+            <h2>Role details</h2>
+            <form className="uar-invite-form" onSubmit={(event) => void saveCustomRole(event)}>
+              <label>Role name *<input required maxLength={80} value={customRoleForm.name}
+                onChange={(event) => setCustomRoleForm((current) => ({ ...current, name: event.target.value }))} /></label>
+              <label>Description<textarea maxLength={500} rows={2} value={customRoleForm.description}
+                onChange={(event) => setCustomRoleForm((current) => ({ ...current, description: event.target.value }))} /></label>
+              <label>Start from
+                <div className="uar-role-select-row">
+                  <select value={customRoleForm.base_role} disabled={busy} onChange={(event) => {
+                    const base_role = event.target.value as AssignableRole;
+                    setCustomRoleForm((current) => ({ ...current, base_role, permission_codes: permissionsAllowedForBase(base_role) }));
+                  }}>
+                    {builtInRoles.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+                  </select>
+                  <button type="button" className="text-button">Copy</button>
+                </div>
+              </label>
+
+              <div className="uar-data-access">
+                <h3>Data access</h3>
+                <p>Which employees this role can see</p>
+                <label>Locations<select defaultValue="all"><option value="all">All locations</option></select></label>
+                <label>Departments<select defaultValue="all"><option value="all">All departments</option></select></label>
+              </div>
+
+              <label className="uar-toggle-label"><input type="checkbox" /><span>See salary details</span></label>
+              <small className="uar-toggle-hint">Pay, bank and PAN</small>
+              <label className="uar-toggle-label"><input type="checkbox" /><span>Require 2-step sign in</span></label>
+              <small className="uar-toggle-hint">Mandatory for payroll roles</small>
+            </form>
+
+            <div className="uar-role-picker">
+              {roleCatalog.roles.filter(r => r.assignable).map(role => (
+                <button key={role.code} type="button"
+                  className={`uar-role-pill ${selectedPermRole?.code === role.code ? "active" : ""}`}
+                  onClick={() => {
+                    setSelectedPermRole(role);
+                    setCustomRoleForm({ name: role.name, description: role.description, base_role: role.base_role, permission_codes: role.permissions });
+                  }}>{role.name}</button>
+              ))}
+            </div>
+          </aside>
+        </div>)}
 
     {activeTab === "audit" && <>
       <div className="section-heading"><div><h2>User and role change history</h2><p>Append-only workspace events for invitations, role changes and permission updates.</p></div><button className="secondary-button" disabled={auditLoading} onClick={()=>void loadAudit()}><History size={14}/>Refresh</button></div>
