@@ -288,13 +288,17 @@ test("department and employee list APIs use the verified tenant context",async()
   } as unknown as TenantDbService;
   const service=new CoreService(tenantDb,{} as PlatformDatabase);
   await service.departments(owner,{limit:25,include_archived:false});
-  await service.employees(owner,{limit:25,employment_type:"contractor"});
-  await service.employees(owner,{limit:25,page:2,sort:"department",direction:"desc"});
+  const locationId="21000000-0000-4000-8000-000000000001";
+  await service.employees(owner,{limit:25,location_id:locationId,employment_type:"contractor"});
+  await service.employees(owner,{limit:25,page:2,location_id:locationId,sort:"department",direction:"desc"});
   assert.equal(sql.length,4);
   assert.ok(sql.every(query=>query.includes("tenant_id=$1")));
-  assert.match(sql[1],/e\.employment_type=\$4/);
-  assert.equal(params[1][3],"contractor");
+  assert.match(sql[1],/e\.location_id=\$4/);
+  assert.match(sql[1],/e\.employment_type=\$5/);
+  assert.deepEqual(params[1].slice(3,5),[locationId,"contractor"]);
   assert.match(sql[3],/ORDER BY d\.name DESC NULLS LAST,e\.id ASC/);
+  assert.match(sql[3],/e\.location_id=\$4/);
+  assert.equal(params[3][3],locationId);
   assert.deepEqual(params[3].slice(-2),[25,25]);
 });
 
@@ -1010,6 +1014,8 @@ test("HR contracts reject unknown payroll fields and invalid list limits",()=>{
   assert.equal(listSchema.safeParse({limit:1000}).success,false);
   assert.equal(employeeListSchema.safeParse({employment_type:"temporary"}).success,false);
   assert.equal(employeeListSchema.safeParse({employment_type:"contractor"}).success,true);
+  assert.equal(employeeListSchema.safeParse({location_id:"21000000-0000-4000-8000-000000000001"}).success,true);
+  assert.equal(employeeListSchema.safeParse({location_id:"not-a-uuid"}).success,false);
   assert.equal(employeeListSchema.safeParse({page:1,sort:"department",direction:"desc"}).success,true);
   assert.equal(employeeListSchema.safeParse({page:1,sort:"untrusted_sql"}).success,false);
   assert.equal(employeeHistoryCreateSchema.safeParse({

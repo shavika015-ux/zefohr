@@ -23,6 +23,7 @@ export const masterListSchema = z.object({
 
 export const employeeListSchema = listSchema.extend({
   employment_type: employmentType.optional(),
+  location_id: uuid.optional(),
   page: z.coerce.number().int().min(1).max(1_000_000).optional(),
   sort: z.enum(["name", "department", "role", "employment_type", "status"]).optional(),
   direction: z.enum(["asc", "desc"]).optional(),

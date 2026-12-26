@@ -644,6 +644,7 @@ export class CoreService {
           tenantId,
           query.status ?? null,
           query.department_id ?? null,
+          query.location_id ?? null,
           query.employment_type ?? null,
           query.search || null,
         ];
@@ -653,8 +654,9 @@ export class CoreService {
            WHERE e.tenant_id=$1
              AND ($2::text IS NULL OR e.status=$2)
              AND ($3::uuid IS NULL OR e.department_id=$3)
-             AND ($4::text IS NULL OR e.employment_type=$4)
-             AND ($5::text IS NULL OR e.full_name ILIKE '%'||$5||'%' OR e.employee_code ILIKE '%'||$5||'%' OR e.work_email ILIKE '%'||$5||'%')`,
+             AND ($4::uuid IS NULL OR e.location_id=$4)
+             AND ($5::text IS NULL OR e.employment_type=$5)
+             AND ($6::text IS NULL OR e.full_name ILIKE '%'||$6||'%' OR e.employee_code ILIKE '%'||$6||'%' OR e.work_email ILIKE '%'||$6||'%')`,
           filters,
         );
         const total = Number(count.rows[0]?.total ?? 0);
@@ -673,10 +675,11 @@ export class CoreService {
            WHERE e.tenant_id=$1
              AND ($2::text IS NULL OR e.status=$2)
              AND ($3::uuid IS NULL OR e.department_id=$3)
-             AND ($4::text IS NULL OR e.employment_type=$4)
-             AND ($5::text IS NULL OR e.full_name ILIKE '%'||$5||'%' OR e.employee_code ILIKE '%'||$5||'%' OR e.work_email ILIKE '%'||$5||'%')
+              AND ($4::uuid IS NULL OR e.location_id=$4)
+              AND ($5::text IS NULL OR e.employment_type=$5)
+              AND ($6::text IS NULL OR e.full_name ILIKE '%'||$6||'%' OR e.employee_code ILIKE '%'||$6||'%' OR e.work_email ILIKE '%'||$6||'%')
            ORDER BY ${sortColumn} ${direction} NULLS LAST,e.id ASC
-           LIMIT $6 OFFSET $7`,
+            LIMIT $7 OFFSET $8`,
           [...filters, query.limit, (query.page - 1) * query.limit],
         );
         return {
@@ -704,12 +707,13 @@ export class CoreService {
          WHERE e.tenant_id=$1
            AND ($2::text IS NULL OR e.status=$2)
            AND ($3::uuid IS NULL OR e.department_id=$3)
-            AND ($4::text IS NULL OR e.employment_type=$4)
-            AND ($5::text IS NULL OR e.full_name ILIKE '%'||$5||'%' OR e.employee_code ILIKE '%'||$5||'%' OR e.work_email ILIKE '%'||$5||'%')
-            AND ($6::timestamptz IS NULL OR (e.created_at,e.id)>($6,$7::uuid))
-          ORDER BY e.created_at,e.id LIMIT $8`,
-         [tenantId,query.status ?? null,query.department_id ?? null,query.employment_type ?? null,
-          query.search || null,cursor?.[0] ?? null,cursor?.[1] ?? null,query.limit+1],
+             AND ($4::uuid IS NULL OR e.location_id=$4)
+             AND ($5::text IS NULL OR e.employment_type=$5)
+             AND ($6::text IS NULL OR e.full_name ILIKE '%'||$6||'%' OR e.employee_code ILIKE '%'||$6||'%' OR e.work_email ILIKE '%'||$6||'%')
+             AND ($7::timestamptz IS NULL OR (e.created_at,e.id)>($7,$8::uuid))
+           ORDER BY e.created_at,e.id LIMIT $9`,
+          [tenantId,query.status ?? null,query.department_id ?? null,query.location_id ?? null,
+           query.employment_type ?? null,query.search || null,cursor?.[0] ?? null,cursor?.[1] ?? null,query.limit+1],
       );
       const rows = result.rows.slice(0,query.limit);
       return {
