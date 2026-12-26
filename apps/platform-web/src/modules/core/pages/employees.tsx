@@ -383,10 +383,17 @@ export async function fetchActiveManagers(){
    {profileError&&<p className="error-banner" role="alert">{profileError}</p>}
     {profile&&<section className={`panel employee-profile-panel${profileRoute?" is-profile-page":""}`}>
         {profileRoute?<header className="employee-profile-hero">
+          <div className="employee-profile-cover" aria-hidden="true"><span className="employee-profile-cover-mark">Z</span><span className="employee-profile-cover-caption">PEOPLE / {profile.employee.employee_code}</span></div>
           <button type="button" className="icon-button employee-profile-back" aria-label="Back to employees" onClick={()=>{setDetailEditor(null);if(preview)URL.revokeObjectURL(preview.url);setPreview(null);setProfile(null);setLocation("/employees");}}><ArrowLeft size={17}/></button>
           <span className="employee-profile-hero-avatar" aria-hidden="true">{profile.employee.full_name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase()}</span>
-          <div className="employee-profile-hero-copy"><span className="employee-profile-kicker">Employee profile</span><h1>{profile.employee.full_name}</h1><p>{profile.employee.employee_code} · {profile.employee.job_title??"Role not set"} · {profile.employee.work_email??"No work email"}</p></div>
+          <div className="employee-profile-hero-copy"><span className="employee-profile-kicker">Employee wall <i aria-hidden="true"/> {profile.employee.employee_code}</span><h1>{profile.employee.full_name}</h1><p>{profile.employee.job_title??"Role not set"} <span aria-hidden="true">·</span> {profile.employee.department_name??"Department not assigned"} <span aria-hidden="true">·</span> {profile.employee.work_email??"No work email"}</p></div>
           <div className="employee-profile-hero-actions"><span className={`hr-status ${profile.employee.status}`}>{statusNames[profile.employee.status]}</span><button type="button" className="primary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Edit profile</button></div>
+          <div className="employee-profile-wall-meta" aria-label="Employment snapshot">
+            <span><small>Joined</small><strong>{profileDate(profile.employee.hire_date)}</strong></span>
+            <span><small>Designation</small><strong>{profileText(profile.employee.designation_name)}</strong></span>
+            <span><small>Location</small><strong>{profileText(profile.employee.location_name)}</strong></span>
+            <span className="employee-profile-private-note"><ShieldCheck size={14}/><span>Personal information is private</span></span>
+          </div>
         </header>:<div className="section-heading"><div><h2>{profile.employee.full_name}</h2><p>{profile.employee.employee_code} · {profile.employee.work_email??"No work email"}</p></div><button className="icon-button" aria-label="Close employee profile" onClick={()=>{setDetailEditor(null);if(preview)URL.revokeObjectURL(preview.url);setPreview(null);setProfile(null);if(detailsMode){setSelectedEmployeeId(null);setEmployeeLookup("");}}}><X size={17}/></button></div>}
        {detailsMode&&<section className="employee-legacy-details" aria-label="Employee detail sections">
          <div className="employee-legacy-details-heading">
