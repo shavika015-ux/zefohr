@@ -1,9 +1,9 @@
 .manager-dashboard {
-  --md-ink: #173d4d;
-  --md-muted: #788c91;
-  --md-line: #dfe8e5;
-  --md-paper: #fcfdfa;
-  --md-teal: #34507f;
+  --md-ink: #0f1b3d;
+  --md-muted: #55627a;
+  --md-line: #dfe6f0;
+  --md-paper: #ffffff;
+  --md-teal: #123f91;
   display: grid;
   align-content: start;
   gap: 14px;

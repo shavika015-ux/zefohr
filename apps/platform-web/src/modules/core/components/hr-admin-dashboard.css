@@ -1,11 +1,11 @@
 .hrd-dashboard {
-  --hrd-navy: #173b50;
-  --hrd-teal: #39537f;
+  --hrd-navy: #00297a;
+  --hrd-teal: #123f91;
   --hrd-coral: #ae634b;
   --hrd-gold: #d0a34f;
-  --hrd-ink: #213f4d;
-  --hrd-muted: #77898d;
-  --hrd-line: #e3e9e6;
+  --hrd-ink: #0f1b3d;
+  --hrd-muted: #55627a;
+  --hrd-line: #dfe6f0;
   color: var(--hrd-ink);
   animation: hrd-enter 0.35s ease both;
 }

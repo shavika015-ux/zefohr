@@ -1,17 +1,17 @@
 .employee-detail-editor-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(15,31,47,.48);backdrop-filter:blur(2px)}
-.employee-detail-editor{display:flex;flex-direction:column;width:min(820px,100%);max-height:min(88vh,900px);overflow:hidden;border:1px solid #dce7ed;border-radius:14px;background:#fff;box-shadow:0 24px 70px rgba(10,34,55,.24)}
+.employee-detail-editor{display:flex;flex-direction:column;width:min(820px,100%);max-height:min(88vh,900px);overflow:hidden;border:1px solid #dfe6f0;border-radius:16px;background:#fff;box-shadow:0 24px 70px rgba(10,34,55,.24)}
 .employee-detail-editor-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:20px 24px;border-bottom:1px solid #e6edf1;background:#fbfdfe}
 .employee-detail-editor-heading span{color:#1685b3;font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
-.employee-detail-editor-heading h2{margin:5px 0 3px;color:#12324c;font-size:21px;line-height:1.25}
-.employee-detail-editor-heading p{margin:0;color:#758797;font-size:12px}
+.employee-detail-editor-heading h2{margin:5px 0 3px;color:#0f1b3d;font-size:21px;line-height:1.25}
+.employee-detail-editor-heading p{margin:0;color:#55627a;font-size:12px}
 .employee-detail-editor-heading .icon-button{flex:0 0 auto}
 .employee-detail-editor form{display:flex;flex:1;min-height:0;flex-direction:column}
 .employee-detail-editor-body{min-height:0;overflow:auto;padding:22px 24px}
 .employee-detail-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
 .employee-detail-field{display:flex;min-width:0;flex-direction:column;gap:6px;color:#364f62;font-size:11px;font-weight:650}
-.employee-detail-field input,.employee-detail-field select,.employee-detail-field textarea{width:100%;min-height:38px;padding:9px 10px;border:1px solid #d7e1e7;border-radius:7px;background:#fff;color:#18364e;font:inherit;font-weight:450;outline:none}
+.employee-detail-field input,.employee-detail-field select,.employee-detail-field textarea{width:100%;min-height:40px;padding:9px 10px;border:1px solid #d4e1e8;border-radius:8px;background:#fff;color:#18364e;font:inherit;font-weight:450;outline:none}
 .employee-detail-field textarea{resize:vertical}
-.employee-detail-field input:focus,.employee-detail-field select:focus,.employee-detail-field textarea:focus{border-color:#2496c9;box-shadow:0 0 0 3px rgba(36,150,201,.12)}
+.employee-detail-field input:focus,.employee-detail-field select:focus,.employee-detail-field textarea:focus{border-color:#00a9f4;box-shadow:0 0 0 3px #00a9f416}
 .employee-detail-span{grid-column:1/-1}
 .employee-detail-checkbox{display:flex;align-items:center;gap:8px;min-height:36px;color:#435a6c;font-size:11px}
 .employee-detail-checkbox input{accent-color:#087df1}

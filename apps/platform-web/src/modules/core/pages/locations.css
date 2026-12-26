@@ -1,9 +1,9 @@
 .locations-page {
-  --loc-ink: #173b5e;
-  --loc-muted: #657e98;
-  --loc-line: #d8e4f0;
-  --loc-blue: #1552a4;
-  --loc-blue-deep: #10386e;
+  --loc-ink: #0f1b3d;
+  --loc-muted: #55627a;
+  --loc-line: #dfe6f0;
+  --loc-blue: #123f91;
+  --loc-blue-deep: #00297a;
   --loc-wash: #edf4fc;
   color: var(--loc-ink);
 }

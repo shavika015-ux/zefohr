@@ -8,7 +8,7 @@
 .workspace.is-admin-home .rail-more-button,
 .workspace.is-admin-home .right-utility-btn:not([aria-label="Workspace assistant"]):not([aria-label^="Switch to"]) { display: none; }
 @media (min-width: 961px) { .workspace.is-admin-home .right-utility-rail { display: flex; } }
-.workspace.is-admin-home .topbar-quick-add { background: #0a8fd6; border-color: #0a8fd6; }
+.workspace.is-admin-home .topbar-quick-add { background: #113453; border-color: #113453; }
 
 .adm { color: #0f1b3d; }
 .adm-subnav { display: flex; gap: 26px; overflow-x: auto; padding: 0 19px; border-bottom: 1px solid #dde4ef; background: #fff; }
@@ -22,7 +22,7 @@
 .adm-button { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 12px; border: 1px solid #00297a; border-radius: 8px; background: #fff; color: #00297a; font-size: 11px; font-weight: 600; }
 .adm-button.is-primary { background: #00297a; color: #fff; }
 .adm-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.adm-metric { display: grid; min-width: 0; padding: 8px 12px 7px; border: 1px solid #dde4ef; border-top: 2px solid #0a8fd6; border-radius: 10px; background: #fff; }
+.adm-metric { display: grid; min-width: 0; padding: 8px 12px 7px; border: 1px solid #dde4ef; border-top: 2px solid #0a8fd6; border-radius: 16px; background: #fff; }
 .adm-metric.is-green { border-top-color: #129a82; }
 .adm-metric.is-red { border-top-color: #c62828; }
 .adm-metric.is-gold { border-top-color: #c98a0c; }
@@ -32,7 +32,7 @@
 .adm-metric small { overflow: hidden; color: #66758f; font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
 .adm-grid { display: grid; grid-template-columns: minmax(0, 1fr) 253px; gap: 12px; margin-top: 11px; }
 .adm-side { display: grid; align-content: start; gap: 10px; min-width: 0; }
-.adm-card { min-width: 0; padding: 11px 14px; border: 1px solid #dde4ef; border-radius: 10px; background: #fff; }
+.adm-card { min-width: 0; padding: 11px 14px; border: 1px solid #dde4ef; border-radius: 16px; background: #fff; }
 .adm-card h2 { margin: 0; color: #0f1b3d; font-size: 12.5px; font-weight: 700; }
 .adm-attention { padding: 0; overflow: hidden; }
 .adm-attention h2 { padding: 9px 14px; }

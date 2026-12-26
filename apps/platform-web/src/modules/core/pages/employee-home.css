@@ -257,11 +257,11 @@
 
 /* Employee home: private-to-me information is kept ahead of secondary workspace detail. */
 .employee-dashboard {
-  --ink: #172b50;
-  --muted: #647792;
-  --line: #dce4ef;
-  --teal: #147eae;
-  --navy: #102c68;
+  --ink: #0f1b3d;
+  --muted: #55627a;
+  --line: #dfe6f0;
+  --teal: #00a9f4;
+  --navy: #00297a;
   --gold: #5878a6;
   --rust: #416ba3;
   color: var(--ink);
@@ -269,9 +269,9 @@
   font-family: var(--font-ui, "Outfit", ui-sans-serif, system-ui, sans-serif);
 }
 .employee-dashboard-hero {
-  border-radius: 12px;
-  background: #102c68;
-  box-shadow: 0 8px 20px #102c6819;
+  border-radius: 16px;
+  background: #00297a;
+  box-shadow: 0 8px 20px #00297a19;
 }
 .employee-dashboard-hero-label { color: #a9d7f4; }
 .employee-dashboard-hero h1,
@@ -279,41 +279,41 @@
 .employee-dashboard-hero h1 .employee-greeting-highlight { color: #9dd9ff; }
 .employee-dashboard-hero-copy > p,
 .employee-dashboard-hero-meta { color: #cfdeee; }
-.employee-dashboard-primary-action { color: #fff; background: #1689bd; }
-.employee-dashboard-primary-action:hover { background: #0877aa; }
+.employee-dashboard-primary-action { color: #fff; background: #113453; }
+.employee-dashboard-primary-action:hover { background: #17466c; }
 .employee-dashboard-secondary-action { border-color: #d9eaff45; background: #ffffff10; }
 .employee-profile-strip,
 .employee-punch-card,
 .employee-kpi,
 .employee-panel-card {
   border-color: var(--line);
-  border-radius: 11px;
+  border-radius: 16px;
   background: #fff;
-  box-shadow: 0 2px 7px #102b5808;
+  box-shadow: 0 2px 7px #0f1b3d08;
 }
-.employee-avatar { background: #17477f; }
+.employee-avatar { background: #00297a; }
 .employee-profile-name strong,
 .employee-profile-detail strong,
 .employee-panel-heading h2,
 .employee-week-day strong,
-.employee-holiday-row strong { color: #1c3156; }
+.employee-holiday-row strong { color: #0f1b3d; }
 .employee-profile-name small,
 .employee-profile-detail > span,
 .employee-panel-heading > span,
-.employee-week-day small { color: #71819a; }
+.employee-week-day small { color: #55627a; }
 .employee-punch-time strong,
-.employee-punch-hours strong { color: #102c68; }
+.employee-punch-hours strong { color: #00297a; }
 .employee-punch-button,
-.employee-submit-button { background: #102c68; }
+.employee-submit-button { background: #113453; }
 .employee-punch-button:hover:not(:disabled),
-.employee-submit-button:hover:not(:disabled) { background: #174487; }
+.employee-submit-button:hover:not(:disabled) { background: #17466c; }
 .employee-punch-button.punch-out { background: #416ba3; }
-.employee-kpi.teal { --tone: #1688b8; }
+.employee-kpi.teal { --tone: #00a9f4; }
 .employee-kpi.gold { --tone: #5878a6; }
 .employee-kpi.rust { --tone: #416ba3; }
-.employee-kpi.navy { --tone: #102c68; }
-.employee-kpi > span { color: #344a6d; }
-.employee-kpi small { color: #71819a; }
+.employee-kpi.navy { --tone: #00297a; }
+.employee-kpi > span { color: #0f1b3d; }
+.employee-kpi small { color: #55627a; }
 .employee-tabs {
   gap: 8px;
   padding: 0 10px;
@@ -328,9 +328,9 @@
   border-radius: 0;
   color: #637590;
 }
-.employee-tabs button:hover { color: #102c68; background: #edf4fb; }
+.employee-tabs button:hover { color: #0f1b3d; background: #edf4fb; }
 .employee-tabs button[aria-selected="true"] {
-  color: #102c68;
+  color: #0f1b3d;
   background: transparent;
 }
 .employee-tabs button[aria-selected="true"]::after {
@@ -344,7 +344,7 @@
   content: "";
 }
 .employee-panel-heading > a,
-.employee-attendance-details > a { color: #075aa7; }
+.employee-attendance-details > a { color: #123f91; }
 .employee-week-chart {
   align-items: end;
   gap: 10px;
@@ -393,8 +393,8 @@
 .employee-leave-form input,
 .employee-leave-form select,
 .employee-leave-form textarea { border-color: #dce4ef; color: #334b6b; }
-.employee-empty { color: #71819a; }
-.employee-empty button { border-color: #dce4ef; color: #175388; background: #f5f9fd; }
+.employee-empty { color: #55627a; }
+.employee-empty button { border-color: #dfe6f0; color: #123f91; background: #f5f9fd; }
 
 :root[data-theme="dark"] .employee-dashboard {
   --ink: #e6edf9;

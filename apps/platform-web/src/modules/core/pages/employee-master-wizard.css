@@ -1,11 +1,11 @@
 .ew-wizard {
-  --ew-ink: #17344f;
-  --ew-muted: #647f91;
-  --ew-line: #dce8ed;
+  --ew-ink: #0f1b3d;
+  --ew-muted: #55627a;
+  --ew-line: #dfe6f0;
   --ew-surface: #fbfdfe;
-  --ew-wash: #f2f5fa;
-  --ew-cyan: #144498;
-  --ew-cyan-dark: #113779;
+  --ew-wash: #f4f7fb;
+  --ew-cyan: #123f91;
+  --ew-cyan-dark: #00297a;
   --ew-danger: #a43c3a;
   color: var(--ew-ink);
   max-width: 1060px;

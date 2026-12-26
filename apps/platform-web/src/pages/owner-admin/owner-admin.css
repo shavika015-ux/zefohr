@@ -1,8 +1,8 @@
 /* Owner Admin. Everything is scoped to .oa-frame so tenant screens are unaffected. */
 .oa-frame {
-  --oa-brand: #00297a; --oa-rail: #0a1d52; --oa-accent: #00a8f3;
-  --oa-bg: #f4f7fc; --oa-card: #fff; --oa-side: #f4f7fc; --oa-head: #eef2fa;
-  --oa-ink: #0f1b3d; --oa-muted: #5b6b8c; --oa-line: #dfe6f2; --oa-tint: #e6f5fe; --oa-link: #0a57a8;
+  --oa-brand: #00297a; --oa-rail: #0a1d52; --oa-accent: #00a9f4;
+  --oa-bg: #f4f7fb; --oa-card: #fff; --oa-side: #f4f7fb; --oa-head: #eef2fa;
+  --oa-ink: #0f1b3d; --oa-muted: #55627a; --oa-line: #dfe6f0; --oa-tint: #e6f5fe; --oa-link: #123f91;
   --oa-pad: 20px; --oa-row: 12px; --oa-radius: 12px;
   display: grid; grid-template-columns: 64px 174px minmax(0, 1fr); min-height: 100vh;
   background: var(--oa-bg); color: var(--oa-ink); font-size: 12px;

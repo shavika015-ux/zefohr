@@ -11,12 +11,12 @@
 .manage-account {
   --ma-ink: #0f1b3d;
   --ma-muted: #55627a;
-  --ma-line: #e5ebf3;
+  --ma-line: #dfe6f0;
   --ma-line-soft: #edf1f7;
   --ma-paper: #ffffff;
   --ma-page: #f4f7fb;
-  --ma-accent: #0a8fd6;
-  --ma-blue: #0a2e6d;
+  --ma-accent: #00a9f4;
+  --ma-blue: #00297a;
   min-width: 0;
   margin: 0;
   padding: 0 0 28px;

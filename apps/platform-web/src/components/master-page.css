@@ -4,7 +4,7 @@
 .mp-reference-search { display:flex; gap:6px; align-items:center; }
 .mp-reference-search input { min-width:0; flex:1; }
 .mp-reference-field select { width:100%; }
-.mp-inline-button { border:0; background:none; color:#0877c9; text-decoration:underline; cursor:pointer; font:inherit; padding:0; }
+.mp-inline-button { border:0; background:none; color:#123f91; text-decoration:underline; cursor:pointer; font:inherit; padding:0; }
 .mp-actions { display:flex; gap:8px; flex-wrap:wrap; }
 .mp-toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin:18px 0 12px; padding:13px; border:1px solid var(--line); border-radius:14px; background:#f8fbfd; }
 .mp-toolbar label { min-width:130px; }

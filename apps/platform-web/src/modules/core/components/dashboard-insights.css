@@ -708,8 +708,8 @@
   .zhr-metric:hover, .module-card:hover, .hero-arrow:hover { transform: none !important; }
 }
 
-/* ZefoHR overview: compact, white-canvas operations desk. */
-.main-column, .topbar, .content-wrap:has(.workspace-hero) { background: #fff; }
+/* ZefoHR overview: operations desk matching PDF reference. */
+.content-wrap:has(.workspace-hero) { background: var(--page, #f4f7fb); }
 .content-wrap:has(.workspace-hero) { padding-top: 26px; }
 .content-wrap:has(.workspace-hero) .page-heading { margin-bottom: 19px; }
 .content-wrap:has(.workspace-hero) .page-heading h1 { color: #173b4b; }
@@ -1003,7 +1003,7 @@
 .content-wrap:has(.workspace-hero) .page-heading .today { color: #66758f; }
 .content-wrap:has(.workspace-hero) .workspace-hero {
   border: 1px solid #00297a;
-  border-radius: 14px;
+  border-radius: 22px;
   background: #00297a;
   box-shadow: none;
 }
@@ -1048,7 +1048,7 @@
 }
 .zhr-dashboard-header {
   border-color: #dde4ef;
-  border-radius: 14px;
+  border-radius: 16px;
   background: #fff;
 }
 .zhr-dashboard-header h2 { color: #0f1b3d; }
@@ -1056,7 +1056,7 @@
 .zhr-updated { border-color: #dde4ef; background: #f4f7fb; }
 .zhr-metric, .zhr-panel {
   border-color: #dde4ef;
-  border-radius: 14px;
+  border-radius: 16px;
   background: #fff;
   box-shadow: none;
 }
