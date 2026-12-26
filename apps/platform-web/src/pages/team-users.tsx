@@ -607,6 +607,15 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     {notice && <p className="success-banner" role="status">{notice}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
 
+    <div className="uar-tabs" role="tablist" aria-label="Users and roles">
+      <button role="tab" aria-selected={activeTab === "roles"} className={activeTab === "roles" ? "active" : ""}
+        onClick={() => setActiveTab("roles")}>Roles</button>
+      <button role="tab" aria-selected={activeTab === "permissions"} className={activeTab === "permissions" ? "active" : ""}
+        onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>Permissions</button>
+      <button role="tab" aria-selected={activeTab === "audit"} className={activeTab === "audit" ? "active" : ""}
+        onClick={() => { setActiveTab("audit"); void loadAudit(1); }}>Audit logs</button>
+    </div>
+
     {activeTab === "roles" && <>
       <div className="uar-split">
         <div className="uar-main">
@@ -642,9 +651,9 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
           <h2>Invite a user</h2>
           <p className="uar-sidebar-hint">They get an email to set a password</p>
           <form className="uar-invite-form" onSubmit={(event) => void invite(event)}>
-            <label>Name <span className="uar-required">*</span><input required type="text" maxLength={160} value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></label>
-            <label>Work email <span className="uar-required">*</span><input required type="email" maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-            <label>Role <span className="uar-required">*</span>
+            <label><span>Name <span className="uar-required">*</span></span><input required type="text" maxLength={160} value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></label>
+            <label><span>Work email <span className="uar-required">*</span></span><input required type="email" maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+            <label><span>Role <span className="uar-required">*</span></span>
               <div className="uar-role-select-row">
                 <select value={form.role_codes[0] ?? "employee"} disabled={busy} onChange={(event) => {
                   const role_codes = [event.target.value];
@@ -712,8 +721,8 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
                     {["view", "create", "edit", "approve", "export"].map(action => (
                       <td key={action} className="uar-check">
                         {area.actions.includes(action)
-                          ? (roleHasAction(role, area, action) ? "✓" : "")
-                          : ""}
+                          ? <label className="uar-checkbox"><input type="checkbox" checked={roleHasAction(role, area, action)} readOnly /><span /></label>
+                          : <label className="uar-checkbox uar-checkbox-disabled"><input type="checkbox" disabled /><span /></label>}
                       </td>
                     ))}
                   </tr>;
@@ -721,13 +730,13 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
               </table>
             </div>
 
-            <p className="uar-tip"><strong>Tip:</strong> a role cannot have both Payroll: run and Payroll: approve &amp; pay. Approve &amp; pay is locked here for that reason.</p>
+            <p className="uar-tip"><strong>Maker and checker:</strong> a role cannot have both Payroll: run and Payroll: approve &amp; pay. Approve &amp; pay is locked here for that reason.</p>
           </div>
 
           <aside className="uar-sidebar">
             <h2>Role details</h2>
             <form className="uar-invite-form" onSubmit={(event) => void saveCustomRole(event)}>
-              <label>Role name <span className="uar-required">*</span><input required type="text" maxLength={80} value={customRoleForm.name}
+              <label><span>Role name <span className="uar-required">*</span></span><input required type="text" maxLength={80} value={customRoleForm.name}
                 onChange={(event) => setCustomRoleForm((current) => ({ ...current, name: event.target.value }))} /></label>
               <label>Description<textarea maxLength={500} rows={2} value={customRoleForm.description}
                 onChange={(event) => setCustomRoleForm((current) => ({ ...current, description: event.target.value }))} /></label>

@@ -534,14 +534,10 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
         <Link href="/" className="brand" aria-label={`${workspaceBrandName} workspace`}>
           <span className="brand-image"><img src={companyLogoUrl ?? "/platform/brand/zefohr-logo.svg"} alt={companyLogoUrl ? `${workspaceBrandName} logo` : "ZefoHR"} /></span>
           {!companyLogoUrl && <span className="brand-tagline">PEOPLE, PROCESS &amp; PERFORMANCE.</span>}
-          <span className="brand-collapsed-mark" aria-hidden="true">{companyLogoUrl ? workspaceBrandName.slice(0, 1).toUpperCase() : "Z"}</span>
         </Link>
-        <button type="button" className="sidebar-collapse-toggle" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-controls="workspace-sidebar" aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(value => !value)}>
-          {sidebarCollapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}
-        </button>
       </div>
       <nav className="rail-shortcuts" aria-label="Workspace shortcuts">
-        {railShortcuts.filter((item) => !isAdminHome || !["Recruitment", "Onboarding"].includes(item.label)).map(({ label: shortcutLabel, paths, item, icon: Icon }) => <Link
+        {railShortcuts.map(({ label: shortcutLabel, paths, item, icon: Icon }) => <Link
           key={`${shortcutLabel}-${item.path}`} href={item.path}
           className={`rail-shortcut ${paths.includes(location) ? "selected" : ""}`}
           title={shortcutLabel} aria-label={shortcutLabel}
@@ -582,7 +578,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
         </nav>
       </section>}
       <div className="rail-pinned-links" aria-label="Pinned workspace shortcuts">
-        {pinnedShortcuts.filter((item) => !isAdminHome || item.label === "Payroll").map(({ label: shortcutLabel, item, icon: Icon }) => item && <Link
+        {pinnedShortcuts.map(({ label: shortcutLabel, item, icon: Icon }) => item && <Link
           key={`${shortcutLabel}-${item.path}`} href={item.path}
           className={`rail-shortcut ${location === item.path ? "selected" : ""}`}
           title={shortcutLabel} aria-label={shortcutLabel}

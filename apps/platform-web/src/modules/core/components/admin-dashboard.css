@@ -2,13 +2,9 @@
 .workspace.is-admin-home .content-wrap { max-width: none; padding: 0; background: #f4f7fb; }
 .workspace.is-admin-home .main-column { display: flex; flex-direction: column; }
 .workspace.is-admin-home .content-wrap { flex: 1; }
-.workspace.is-admin-home .workspace-footer,
-.workspace.is-admin-home .topbar .account-controls .icon-button.topbar-search-field,
-.workspace.is-admin-home .topbar .account-controls .icon-button.topbar-settings-trigger,
-.workspace.is-admin-home .rail-more-button,
-.workspace.is-admin-home .right-utility-btn:not([aria-label="Workspace assistant"]):not([aria-label^="Switch to"]) { display: none; }
+.workspace.is-admin-home .workspace-footer { display: none; }
 @media (min-width: 961px) { .workspace.is-admin-home .right-utility-rail { display: flex; } }
-.workspace.is-admin-home .topbar-quick-add { background: #113453; border-color: #113453; }
+.workspace.is-admin-home .topbar-quick-add { background: #0a8fd6; border-color: #0a8fd6; }
 
 .adm { color: #0f1b3d; }
 .adm-subnav { display: flex; gap: 26px; overflow-x: auto; padding: 0 19px; border-bottom: 1px solid #dde4ef; background: #fff; }
