@@ -4,7 +4,7 @@ import {
   LogIn, LogOut, Menu, MoreHorizontal, PackageCheck, Plus, Search, SlidersHorizontal, X, UsersRound, Building2,
   CalendarCheck2, ClipboardList, WalletCards, ChartNoAxesCombined,
   BriefcaseBusiness, MapPin, Network, UserRoundX, Settings2, ChevronLeft, ChevronRight, Database, Landmark, Boxes, FolderTree, Layers, Medal, CircleDollarSign,
-  UserPlus, FileBarChart, FileUp, FileText, UserRound, Bell, ShieldCheck,
+  UserPlus, FileBarChart, FileUp, FileText, UserRound, Bell, ShieldCheck, House, Umbrella,
 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useSession } from "../lib/session";
@@ -370,8 +370,15 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const firstTeamPath = teamSpacePaths.find((path) => links.some((item) => item.path === path));
   const firstOrgPath = orgSpacePaths.find((path) => links.some((item) => item.path === path)) ??
     masterNavigation.find((item) => canViewPath(item.path))?.path;
+  const isSuperAdmin = session.user?.role === "owner" && ["owner", "super_admin", undefined].includes(activeRoleCode ?? undefined) &&
+    hasPermission("hrms.employees.view") && Boolean(session.user.enabledModules?.includes("hrms_core"));
+  const isAdminHome = isSuperAdmin && location === "/";
   const activeSpace = location === "/" && activeRoleCode === "manager"
     ? "team"
+    : isAdminHome
+      ? "admin"
+    : isSuperAdmin && location === "/organization"
+      ? "hr"
     : mySpacePaths.includes(location) || (location === "/" && activeRoleCode === "employee")
       ? "my-space"
     : teamSpacePaths.includes(location)
@@ -385,8 +392,9 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
       ? [{ id: "team", label: "Team", path: activeRoleCode === "manager" && location === "/" ? "/" : firstTeamPath ?? "/" }]
       : []),
     ...(firstOrgPath && activeRoleCode !== "employee" && hasPermission("hrms.employees.view") && session.user?.enabledModules?.includes("hrms_core")
-      ? [{ id: "organization", label: "Organization", path: "/organization" }]
+      ? [{ id: "organization", label: "Organization", path: isSuperAdmin ? "/employees" : "/organization" }]
       : []),
+    ...(isSuperAdmin ? [{ id: "admin", label: "Admin", path: "/" }, { id: "hr", label: "HR", path: "/organization" }] : []),
   ];
   const quickActions = [
     { path: "/getting-started", label: "Continue setup", icon: ClipboardList },
@@ -458,7 +466,9 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
     { label: "Attendance", paths: ["/attendance", "/team-attendance", "/my-attendance"], icon: CalendarCheck2 },
   ].flatMap((shortcut) => {
     const item = shortcut.paths.map((path) => links.find((link) => link.path === path)).find(Boolean);
-    return item ? [{ ...shortcut, item }] : [];
+    if (!item) return [];
+    const icon = !isAdminHome ? shortcut.icon : shortcut.label === "Home" ? House : shortcut.label === "Leave Tracker" ? Umbrella : shortcut.icon;
+    return [{ ...shortcut, icon, item }];
   });
   const pinnedShortcuts = [
     { label: "Payroll", item: links.find((item) => item.path === "/payroll") ?? links.find((item) => item.path === "/my-payslips"), icon: WalletCards },
@@ -517,7 +527,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  return <div className="workspace">
+  return <div className={`workspace${isAdminHome ? " is-admin-home" : ""}`}>
     <a href="#workspace-content" className="skip-link">Skip to content</a>
     <aside id="workspace-sidebar" className={`sidebar ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <div className="sidebar-header">
@@ -531,7 +541,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
         </button>
       </div>
       <nav className="rail-shortcuts" aria-label="Workspace shortcuts">
-        {railShortcuts.map(({ label: shortcutLabel, paths, item, icon: Icon }) => <Link
+        {railShortcuts.filter((item) => !isAdminHome || !["Recruitment", "Onboarding"].includes(item.label)).map(({ label: shortcutLabel, paths, item, icon: Icon }) => <Link
           key={`${shortcutLabel}-${item.path}`} href={item.path}
           className={`rail-shortcut ${paths.includes(location) ? "selected" : ""}`}
           title={shortcutLabel} aria-label={shortcutLabel}
@@ -572,7 +582,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
         </nav>
       </section>}
       <div className="rail-pinned-links" aria-label="Pinned workspace shortcuts">
-        {pinnedShortcuts.map(({ label: shortcutLabel, item, icon: Icon }) => item && <Link
+        {pinnedShortcuts.filter((item) => !isAdminHome || item.label === "Payroll").map(({ label: shortcutLabel, item, icon: Icon }) => item && <Link
           key={`${shortcutLabel}-${item.path}`} href={item.path}
           className={`rail-shortcut ${location === item.path ? "selected" : ""}`}
           title={shortcutLabel} aria-label={shortcutLabel}
@@ -713,7 +723,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
               <div className="topbar-popover-wrap" ref={settingsRef}>
                 <button
                   type="button"
-                  className={`icon-button ${settingsOpen || location === "/settings/more" || location.startsWith("/settings/account") ? "is-active" : ""}`}
+                  className={`icon-button topbar-settings-trigger ${settingsOpen || location === "/settings/more" || location.startsWith("/settings/account") ? "is-active" : ""}`}
                   aria-label="Workspace settings and role switcher"
                   title="Workspace settings & role"
                   aria-expanded={settingsOpen}

@@ -52,7 +52,10 @@ type DashboardMetrics = {
     telemetry_status: "ready" | "schema_required";
     uptime_percent: number | null; uptime_tracked_days: number; api_p95_ms: number | null;
     failed_jobs_today: number; queue_depth: number;
-    services: { service: string; status: string; response_ms: number | null }[];
+    services: {
+      service: string; status: string; uptime_percent: number | null; response_ms: number | null;
+      last_incident: { started_at: string; resolved_at: string | null } | null;
+    }[];
     incidents: { service_code: string; started_at: string; resolved_at: string | null; error_code: string }[];
   };
 };
@@ -328,11 +331,15 @@ export function OwnerAdminOverview() {
       </Note>}
       <div className="oa-health-grid">
         <Card title="Services" subtitle="Latest recorded health checks">
-          <Table head={["Service", "Status", "Response"]} loading={metrics.loading} empty={!metric?.health.services.length && "No service probes have been recorded."}>
+          <Table head={["Service", "Status", "Uptime", "Last incident"]} loading={metrics.loading} empty={!metric?.health.services.length && "No service probes have been recorded."}>
             {metric?.health.services.map((service) => <tr key={service.service}>
               <td><strong>{words(service.service)}</strong></td>
               <td><Badge tone={healthTone(service.status)}>{words(service.status)}</Badge></td>
-              <td>{service.response_ms === null ? "—" : `${number(service.response_ms)} ms`}</td>
+              <td>{service.uptime_percent === null ? "Collecting" : `${number(service.uptime_percent)}%`}</td>
+              <td>{service.last_incident ? <>
+                {formatDate(service.last_incident.started_at, true)}
+                {!service.last_incident.resolved_at && <Badge tone="warn">Open</Badge>}
+              </> : "None recorded"}</td>
             </tr>)}
           </Table>
         </Card>

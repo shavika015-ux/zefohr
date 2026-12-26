@@ -87,7 +87,7 @@ test("approved workspace shows API-provided plan and module entitlements", async
 });
 
 test("HR dashboard shows tenant metrics and only requests permitted module panels", async ({ page }, testInfo) => {
-  await configured(page, "owner", [
+  await configured(page, "admin", [
     "hrms.employees.view",
     "hrms.attendance.view",
     "hrms.attendance.manage",
@@ -97,10 +97,19 @@ test("HR dashboard shows tenant metrics and only requests permitted module panel
     "hrms.recruitment.view",
     "hrms.onboarding.view",
     "hrms.onboarding.manage",
+    "hrms.users.manage",
   ], { workspaceName: "azoratech pvt. ltd" });
   await page.route("**/platform/api/v1/portal/subscription", (route) => route.fulfill({
     json: { ...subscription, modules: [...subscription.modules, "leave", "recruitment"] },
   }));
+  await page.route("**/platform/api/v1/hrms/users/dashboard-summary", (route) => route.fulfill({ json: {
+    total_accounts: 13,
+    pending_accounts: 2,
+    by_role: [
+      { role: "employee", total: 12, pending: 2 },
+      { role: "hr_admin", total: 1, pending: 0 },
+    ],
+  } }));
   const today = new Date();
   const future = new Date(today);
   future.setDate(future.getDate() + 3);
@@ -127,6 +136,7 @@ test("HR dashboard shows tenant metrics and only requests permitted module panel
       created_at: new Date().toISOString(),
       department_name: "People",
     }],
+    missing_joining: { count: 1, employee_codes: ["EMP-T-07"] },
   } }));
   await page.route("**/platform/api/v1/hrms/attendance/summary?*", (route) => route.fulfill({ json: {
     active_employees: 5, marked: 4, present: 3, absent: 1, half_day: 0, on_leave: 0,
@@ -142,7 +152,9 @@ test("HR dashboard shows tenant metrics and only requests permitted module panel
       starts_on: dateOnly(future),
       ends_on: dateOnly(future),
       reason: "Personal time",
-      status: "approved",
+      status: "pending",
+      created_at: new Date(Date.now() - 8 * 86_400_000).toISOString(),
+      submitted_by: "employee-1",
       employee_code: "E-104",
       full_name: "Avery Singh",
       department_name: "People",
@@ -179,7 +191,16 @@ test("HR dashboard shows tenant metrics and only requests permitted module panel
     }],
   } }));
   await page.goto("/platform/");
-  await expect(page.getByRole("heading", { name: "Welcome, Preview." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Admin dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Company health" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
+  await expect(page.getByText("1 employee missing joining date", { exact: true })).toBeVisible();
+  await expect(page.getByText("Oldest request has waited 8 days.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Plan and billing" })).toBeVisible();
+  const userSummary = page.locator(".zhr-admin-users");
+  await expect(userSummary.getByText("13 accounts")).toBeVisible();
+  await expect(userSummary.getByText("Pending accounts")).toBeVisible();
+  await expect(userSummary.getByText("HR Admin")).toBeVisible();
   await expect(page.getByText("Employees", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("New hires this month", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Workforce mix by department" })).toBeVisible();
@@ -215,8 +236,8 @@ test("HR dashboard shows tenant metrics and only requests permitted module panel
   await page.getByRole("tab", { name: "Payroll & hiring" }).click();
   await expect(page.getByRole("heading", { name: "Recruitment snapshot" })).toBeVisible();
   await expect(page.getByText("Total candidates", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Onboarding progress" })).toBeVisible();
-  await expect(page.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(page.locator("#zhr-section-panel").getByRole("heading", { name: "Onboarding progress" })).toBeVisible();
+  await expect(page.locator("#zhr-section-panel").getByText("Overdue", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Latest payroll run" })).toBeVisible();
   await expect(page.getByText("locked", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Modules & plan" }).click();
@@ -268,7 +289,7 @@ test("manager home shows scoped team attendance and leave actions", async ({ pag
     "hrms.leave.view",
     "hrms.leave.approve",
     "hrms.attendance.correct",
-  ]);
+  ], { activeRoleCode: "manager", enabledModules: ["attendance", "leave"] });
   await page.route("**/platform/api/v1/hrms/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/platform/api/v1", "");
@@ -308,7 +329,14 @@ test("manager home shows scoped team attendance and leave actions", async ({ pag
   await expect(page.getByText("Sam Rivera", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Team attendance" })).toHaveAttribute("href", "/platform/team-attendance");
   await expect(page.getByRole("link", { name: "Open leave calendar" })).toHaveAttribute("href", "/platform/team-leave");
-  expect(new Set(requests)).toEqual(new Set(["/hrms/attendance/team", "/hrms/leave/calendar"]));
+  expect(new Set(requests)).toEqual(new Set([
+    "/hrms/attendance/team",
+    "/hrms/leave/calendar",
+    "/hrms/attendance/submissions",
+    "/hrms/attendance/corrections",
+    "/hrms/notifications",
+    "/hrms/masters/workspace-logo",
+  ]));
   await page.screenshot({ path: testInfo.outputPath("manager-dashboard.png"), fullPage: true });
 });
 
@@ -1923,8 +1951,9 @@ test("employee dashboard shows only the signed-in employee's own records",async(
   await page.goto("/platform/");
   await expect(page.getByRole("heading",{name:/Good (morning|afternoon|evening),/})).toBeVisible();
   await expect(page.getByText("Jordan Lee",{exact:true})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"This week"})).toBeVisible();
-  await expect(page.locator(".employee-kpi.rust").getByText("2",{exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Hours worked this week"})).toBeVisible();
+  await expect(page.locator(".employee-kpi.teal").getByText("2",{exact:true})).toBeVisible();
+  await expect(page.locator(".employee-kpi.rust")).toContainText("Hours this week");
   await expect(page.getByRole("heading",{name:"Onboarding"})).toBeVisible();
   await expect(page.getByText("Review the handbook").first()).toBeVisible();
   await page.getByRole("tab",{name:"Leave"}).click();

@@ -105,6 +105,43 @@ test("Owner Admin dashboard metrics reject non-platform and tenant-scoped sessio
   await assert.rejects(() => service.metrics({ ...admin, tenantId: "tenant-1" }), UnauthorizedException);
 });
 
+test("Owner Admin health includes each service's measured uptime and latest incident", async () => {
+  const now = new Date("2026-12-26T12:00:00.000Z");
+  const firstSample = new Date(now.getTime() - 60_000);
+  const incidentStarted = new Date(now.getTime() - 3_600_000);
+  const database = {
+    query: async (sql: string) => {
+      if (sql.includes("FROM platform_service_checks")) {
+        return { rows: [
+          { service_code: "platform_api", ok_count: 1, total_count: 2, latest_status: "healthy", latest_sample_at: now, first_sample_at: firstSample, response_ms: 42 },
+          { service_code: "platform_worker", ok_count: 2, total_count: 2, latest_status: "healthy", latest_sample_at: now, first_sample_at: firstSample, response_ms: 31 },
+          { service_code: "platform_database", ok_count: 1, total_count: 2, latest_status: "degraded", latest_sample_at: now, first_sample_at: firstSample, response_ms: 120 },
+        ] };
+      }
+      if (sql.includes("FROM platform_service_incidents") && sql.includes("DISTINCT ON")) {
+        return { rows: [{ service_code: "platform_api", started_at: incidentStarted, resolved_at: now }] };
+      }
+      if (sql.includes("FROM platform_service_incidents")) {
+        return { rows: [{ service_code: "platform_api", started_at: incidentStarted, resolved_at: now, error_code: "elevated_latency" }] };
+      }
+      if (sql.includes("queue_depth")) return { rows: [{ queue_depth: 0, failed_jobs_today: 0 }] };
+      if (sql.includes("platform_api_minute_metrics")) return { rows: [] };
+      throw new Error(`Unexpected health query: ${sql}`);
+    },
+  } as unknown as PlatformDatabase;
+  const service = new OwnerAdminDashboardService(database, {} as TenantPoolManager);
+  const health = await (service as unknown as {
+    getHealthMetrics(now: Date): Promise<{
+      services: { service: string; uptime_percent: number | null; last_incident: { started_at: Date; resolved_at: Date | null } | null }[];
+    }>;
+  }).getHealthMetrics(now);
+  assert.equal(health.services[0]?.uptime_percent, 50);
+  assert.equal(health.services[0]?.last_incident?.started_at, incidentStarted);
+  assert.equal(health.services[1]?.uptime_percent, 100);
+  assert.equal(health.services[1]?.last_incident, null);
+  assert.equal(health.services[2]?.uptime_percent, 50);
+});
+
 test("Owner Admin dashboard reports pending telemetry schema without hiding live platform metrics", async () => {
   const database = {
     query: async (sql: string) => {

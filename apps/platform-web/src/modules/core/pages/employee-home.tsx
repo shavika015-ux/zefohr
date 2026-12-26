@@ -105,7 +105,6 @@ const approvalBadgeLabel = (status: ApprovalStatus) => {
   if (status === "missing_punch_out") return "Missing punch-out";
   return "Not submitted";
 };
-const monthStart = (date: string) => `${date.slice(0, 7)}-01`;
 const shortDateRange = (start: string, end: string, timezone = "UTC") =>
   `${dateLabel(start, timezone, { day: "numeric", month: "short" })}${start.slice(0, 10) === end.slice(0, 10) ? "" : ` – ${dateLabel(end, timezone, { day: "numeric", month: "short" })}`}`;
 
@@ -190,8 +189,6 @@ export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
   const displayedWorkedMinutes = completedMinutesToday + liveSessionMinutes;
   const nowLabel = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: timezone }).format(clock);
   const todayFullDate = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: timezone }).format(clock);
-  const attendanceMonth = attendance.value?.records.filter((record) => record.work_date.slice(0, 10) >= monthStart(today) && record.work_date.slice(0, 10) <= today) ?? [];
-  const daysPresent = attendanceMonth.filter((record) => ["present", "half_day", "work_from_home"].includes(record.status.toLowerCase())).length;
   const balanceItems = balances.value?.items.filter((item) => item.configured) ?? [];
   const totalAvailable = balanceItems.reduce((total, item) => total + (item.available_days ?? 0), 0);
   const pendingCount = (leave.value?.items.filter((item) => item.status === "pending").length ?? 0)
@@ -204,12 +201,16 @@ export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
     const base = new Date(`${today}T12:00:00Z`);
     const weekday = base.getUTCDay();
     const mondayOffset = weekday === 0 ? -6 : 1 - weekday;
-    return Array.from({ length: 5 }, (_, index) => {
+    return Array.from({ length: 7 }, (_, index) => {
       const day = new Date(base);
       day.setUTCDate(base.getUTCDate() + mondayOffset + index);
       return day.toISOString().slice(0, 10);
     });
   }, [today]);
+  const weeklyRecords = attendance.value?.records
+    .filter((record) => record.work_date.slice(0, 10) >= weekDays[0] && record.work_date.slice(0, 10) <= weekDays[6]) ?? [];
+  const weeklyMinutes = weeklyRecords.reduce((total, record) => total + (record.worked_minutes ?? 0), 0);
+  const weekPeakMinutes = Math.max(1, ...weeklyRecords.map((record) => record.worked_minutes ?? 0));
   const lockedStatements = payroll.value?.items.filter((statement) => Boolean(statement.locked_at)) ?? [];
   const role = employee?.job_title || employee?.designation_name;
   const greetingHour = Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hour12: false, timeZone: timezone }).format(clock));
@@ -359,9 +360,9 @@ export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
           </section>
 
           <section className="employee-kpis" aria-label="Your key information">
-            <article className="employee-kpi teal"><span>Days present</span><strong>{attendance.error ? "—" : daysPresent}</strong><small>This month</small></article>
+            <article className="employee-kpi teal"><span>Pending approvals</span><strong>{leave.error || attendance.error ? "—" : pendingCount}</strong><small>Your leave and attendance requests</small></article>
             <article className="employee-kpi gold"><span>Leave balance</span><strong>{balances.error ? "—" : Number.isInteger(totalAvailable) ? totalAvailable : totalAvailable.toFixed(1)}</strong><small>Days across types</small></article>
-            <article className="employee-kpi rust"><span>Pending requests</span><strong>{leave.error || attendance.error ? "—" : pendingCount}</strong><small>Awaiting approval</small></article>
+            <article className="employee-kpi rust"><span>Hours this week</span><strong>{attendance.error || !weeklyRecords.length ? "—" : formatHoursMinutes(weeklyMinutes)}</strong><small>From recorded attendance</small></article>
             <article className="employee-kpi navy"><span>Next holiday</span><strong>{nextHoliday ? dateLabel(nextHoliday.holiday_date, timezone, { day: "numeric", month: "short" }) : holidays.error ? "—" : "None"}</strong><small>{nextHoliday?.name || (holidays.error ? "Unavailable" : "No upcoming holidays")}</small></article>
           </section>
 
@@ -372,18 +373,20 @@ export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
           <section className="employee-tab-panel" id="employee-workspace-panel" role="tabpanel" aria-labelledby={`employee-tab-${activeTab}`} tabIndex={0}>
             {activeTab === "today" && <div className="employee-content-grid">
               <article className="employee-panel-card attendance-panel">
-                <div className="employee-panel-heading"><div><span className="employee-eyebrow">YOUR WEEK</span><h2>This week</h2></div><span>Mon – Fri</span></div>
+                <div className="employee-panel-heading"><div><span className="employee-eyebrow">YOUR WEEK</span><h2>Hours worked this week</h2></div><span>{attendance.error ? "Unavailable" : weeklyRecords.length ? formatHoursMinutes(weeklyMinutes) : "No records yet"}</span></div>
                 {attendance.error ? <div className="employee-empty"><p>{attendance.error}</p><button type="button" onClick={() => void refresh()}>Try again</button></div> :
-                  <div className="employee-week">
+                  <div className="employee-week employee-week-chart">
                     {weekDays.map((day) => {
                       const record = weekRecord(day);
                       const dayDate = new Date(`${day}T12:00:00Z`);
                       const weekday = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(dayDate);
                       const isFuture = day > today;
-                      const label = record ? statusLabel(record.status) : isFuture ? "Upcoming" : "No record";
+                      const minutes = record?.worked_minutes;
                       return <div className={`employee-week-day ${record ? statusClass(record.status) : isFuture ? "upcoming" : "missing"}`} key={day}>
-                        <strong>{weekday}</strong><span>{label}</span>
-                        {record?.check_in_at && <small>{timeLabel(record.check_in_at, timezone)}{record.check_out_at ? `–${timeLabel(record.check_out_at, timezone)}` : ""}</small>}
+                        <span className="employee-week-hours">{minutes === undefined ? "—" : formatHoursMinutes(minutes)}</span>
+                        <i aria-hidden="true" style={{ height: minutes === undefined ? "3px" : `${Math.max(5, Math.round(minutes / weekPeakMinutes * 92))}px` }} />
+                        <strong>{weekday}</strong>
+                        <small>{record ? statusLabel(record.status) : isFuture ? "Upcoming" : "No record"}</small>
                       </div>;
                     })}
                   </div>}

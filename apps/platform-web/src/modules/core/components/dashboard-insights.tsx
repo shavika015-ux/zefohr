@@ -8,13 +8,14 @@ import {
   ChartNoAxesColumnIncreasing,
   CircleAlert,
   ClipboardCheck,
+  Plus,
   WalletCards,
   UsersRound,
   UserRound,
 } from "lucide-react";
 import { Link } from "wouter";
 import { api } from "../../../lib/api";
-import { canViewBilling, titleCase, type User } from "../../../lib/types";
+import { canViewBilling, formatDate, formatMoney, titleCase, type Payment, type Subscription, type User } from "../../../lib/types";
 import "./dashboard-insights.css";
 
 interface DashboardData {
@@ -35,6 +36,7 @@ interface DashboardData {
     created_at: string;
     department_name: string | null;
   }[];
+  missing_joining?: { count: number; employee_codes: string[] };
 }
 
 interface AttendanceSummary {
@@ -54,9 +56,24 @@ interface LeaveItem {
   ends_on: string;
   reason: string;
   status: "pending" | "approved";
+  created_at?: string | null;
   employee_code: string;
   full_name: string;
   department_name: string | null;
+  submitted_by?: string | null;
+}
+
+interface AttendanceCorrection {
+  id: string;
+  employee_id: string;
+  employee_code: string;
+  full_name: string;
+  work_date: string;
+  requested_status: string;
+  reason: string;
+  status: string;
+  is_own_request?: boolean;
+  created_at?: string | null;
 }
 
 interface LeaveCalendar {
@@ -83,6 +100,12 @@ interface OnboardingSummary {
   overdue: number;
 }
 
+interface UserRoleSummary {
+  total_accounts: number;
+  pending_accounts: number;
+  by_role: { role: string; total: number; pending: number }[];
+}
+
 interface PayrollRun {
   id: string;
   period_start: string;
@@ -100,13 +123,23 @@ type AsyncResult<T> = { status: "loading" } | { status: "error"; message: string
 const numberFormat = new Intl.NumberFormat("en-IN");
 const dateFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const monthFormat = new Intl.DateTimeFormat("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
-const chartColors = ["#174491", "#e28a67", "#7188a4", "#c6a44e", "#798baa", "#bd7580"];
+const chartColors = ["#123f91", "#0a8fd6", "#5579ae", "#6c8fbd", "#9cb4d3", "#b6cae0"];
+
+type AttentionItem = { key: string; title: string; detail: string; label: string; href: string };
 
 function localDate(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function oldestWaitDays(items: { created_at?: string | null }[]) {
+  const ages = items
+    .map((item) => item.created_at ? Date.parse(item.created_at) : Number.NaN)
+    .filter((createdAt) => Number.isFinite(createdAt))
+    .map((createdAt) => Math.max(0, Math.floor((Date.now() - createdAt) / 86_400_000)));
+  return ages.length ? Math.max(...ages) : null;
 }
 
 function dateLabel(value: string | null) {
@@ -400,12 +433,124 @@ function PayrollPanel({ result, onRetry }: { result: AsyncResult<PayrollRun[]>; 
   );
 }
 
-export function DashboardInsights({ user, modules, section, onSectionChange, hero }: {
+function AttentionPanel({ items, loading, error, retry }: {
+  items: AttentionItem[]; loading: boolean; error: string; retry: () => void;
+}) {
+  return <section className="zhr-panel zhr-admin-attention" aria-labelledby="zhr-admin-attention-title">
+    <div className="zhr-panel-heading">
+      <div><span className="zhr-kicker">Live signals</span><h2 id="zhr-admin-attention-title">Needs your attention</h2></div>
+      <span className="zhr-panel-caption">{loading ? "Checking current summaries" : `${numberFormat.format(items.length)} ${items.length === 1 ? "item" : "items"}`}</span>
+    </div>
+    {loading ? <PanelState title="Checking dashboard signals" detail="Loading the available employee, approval and onboarding summaries." /> :
+      <>
+        {error && <PanelState title="Some attention data is unavailable" detail={error} retry={retry} error />}
+        {items.length === 0 ? <div className="zhr-empty zhr-admin-empty">
+          <ClipboardCheck size={21} aria-hidden="true" />
+          <strong>No flagged items in available summaries</strong>
+          <span>This view only reflects data currently returned to your role.</span>
+        </div> :
+          <div className="zhr-admin-attention-list" role="list">
+            {items.map((item) => <div className="zhr-admin-attention-row" role="listitem" key={item.key}>
+              <span className="zhr-admin-attention-mark" aria-hidden="true"><CircleAlert size={15} /></span>
+              <div><strong>{item.title}</strong><small>{item.detail}</small></div>
+              <Link className="zhr-panel-link" href={item.href}>{item.label}<ArrowRight size={13} /></Link>
+            </div>)}
+          </div>}
+      </>}
+  </section>;
+}
+
+function OnboardingSummaryPanel({ result, retry, canManage }: {
+  result: AsyncResult<OnboardingSummary>; retry: () => void; canManage: boolean;
+}) {
+  const summary = result.status === "ready" ? result.data : null;
+  const complete = summary && summary.total_tasks > 0
+    ? Math.max(0, Math.min(100, summary.completed / summary.total_tasks * 100))
+    : 0;
+  return <section className="zhr-panel zhr-admin-onboarding" aria-labelledby="zhr-admin-onboarding-title">
+    <div className="zhr-panel-heading">
+      <div><span className="zhr-kicker">Current task totals</span><h2 id="zhr-admin-onboarding-title">Onboarding progress</h2></div>
+      {canManage && <Link className="zhr-panel-link" href="/onboarding">Tasks <ArrowRight size={13} /></Link>}
+    </div>
+    {result.status === "loading" ? <PanelState title="Loading onboarding" detail="Checking current onboarding task progress." /> :
+      result.status === "error" ? <PanelState title="Onboarding unavailable" detail={result.message} retry={retry} error /> :
+        !summary || !summary.total_tasks ? <div className="zhr-empty zhr-admin-empty"><ClipboardCheck size={20} aria-hidden="true" /><strong>No onboarding task totals</strong><span>Progress appears when onboarding tasks exist.</span></div> :
+          <>
+            <div className="zhr-admin-progress-line"><strong>{numberFormat.format(summary.completed)} / {numberFormat.format(summary.total_tasks)}</strong><span>tasks completed</span></div>
+            <div className="zhr-admin-progress-track" role="img" aria-label={`${summary.completed} of ${summary.total_tasks} onboarding tasks completed`}>
+              <i style={{ width: `${complete}%` }} />
+            </div>
+            <dl className="zhr-admin-onboarding-stats">
+              <div><dt>In progress</dt><dd>{numberFormat.format(summary.in_progress)}</dd></div>
+              <div><dt>Not started</dt><dd>{numberFormat.format(summary.not_started)}</dd></div>
+              <div><dt>Overdue</dt><dd>{numberFormat.format(summary.overdue)}</dd></div>
+            </dl>
+          </>}
+  </section>;
+}
+
+function UserRoleSummaryPanel({ result, retry }: {
+  result: AsyncResult<UserRoleSummary>;
+  retry: () => void;
+}) {
+  const summary = result.status === "ready" ? result.data : null;
+  const maxRoleCount = Math.max(1, ...(summary?.by_role.map((row) => row.total) ?? [1]));
+  const roleLabels: Record<string, string> = {
+    owner: "Owner",
+    admin: "Administrator",
+    hr_admin: "HR Admin",
+    payroll_admin: "Payroll Admin",
+    manager: "Manager",
+    employee: "Employee",
+  };
+  return <section className="zhr-panel zhr-admin-users" aria-labelledby="zhr-admin-users-title">
+    <div className="zhr-panel-heading">
+      <div><span className="zhr-kicker">Access overview</span><h2 id="zhr-admin-users-title">Users by role</h2></div>
+      <span className="zhr-panel-caption">{summary ? `${numberFormat.format(summary.total_accounts)} accounts` : ""}</span>
+    </div>
+    {result.status === "loading" ? <PanelState title="Loading user summary" detail="Counting workspace accounts by role." /> :
+      result.status === "error" ? <PanelState title="User summary unavailable" detail={result.message} retry={retry} error /> :
+        !result.data.by_role.length ? <div className="zhr-empty zhr-admin-empty"><UsersRound size={20} aria-hidden="true" /><strong>No user accounts yet</strong><span>Role totals appear when workspace accounts are added.</span></div> :
+          <>
+            <div className="zhr-admin-users-pending"><span>Pending accounts</span><strong>{numberFormat.format(result.data.pending_accounts)}</strong></div>
+            <div className="zhr-admin-role-list">
+              {result.data.by_role.map((row) => <div className="zhr-admin-role-row" key={row.role}>
+                <span>{roleLabels[row.role] ?? titleCase(row.role.replace(/_/g, " "))}</span>
+                <i aria-hidden="true"><b style={{ width: `${Math.max(3, row.total / maxRoleCount * 100)}%` }} /></i>
+                <strong>{numberFormat.format(row.total)}</strong>
+              </div>)}
+            </div>
+          </>}
+  </section>;
+}
+
+function PlanBillingPanel({ subscription, latest }: { subscription: Subscription; latest?: Payment }) {
+  return <section className="zhr-panel zhr-admin-billing" aria-labelledby="zhr-admin-billing-title">
+    <div className="zhr-panel-heading">
+      <div><span className="zhr-kicker">Workspace subscription</span><h2 id="zhr-admin-billing-title">Plan and billing</h2></div>
+      <Link className="zhr-panel-link" href="/subscription">Manage <ArrowRight size={13} /></Link>
+    </div>
+    <dl className="zhr-admin-billing-rows">
+      <div><dt>Plan</dt><dd>{subscription.plan.name}</dd></div>
+      <div><dt>Status</dt><dd className="zhr-admin-plan-status">{titleCase(subscription.status)}</dd></div>
+      <div><dt>Seats used</dt><dd>{subscription.user_limit === null
+        ? `${numberFormat.format(subscription.active_users)} active · limit not configured`
+        : `${numberFormat.format(subscription.active_users)} / ${numberFormat.format(subscription.user_limit)}`}</dd></div>
+      <div><dt>{subscription.cancel_at_period_end ? "Ends" : "Period ends"}</dt><dd>{formatDate(subscription.end_date)}</dd></div>
+      <div><dt>Latest payment</dt><dd>{latest ? `${formatMoney(latest.total_minor, latest.currency)} · ${titleCase(latest.status)}` : "No payment recorded"}</dd></div>
+    </dl>
+    <Link className="zhr-admin-payment-link" href="/payments">Payment history <ArrowRight size={13} /></Link>
+  </section>;
+}
+
+export function DashboardInsights({ user, modules, section, onSectionChange, hero, subscription, latest }: {
   user: User;
   modules: string[];
   section: string;
   onSectionChange: (section: string) => void;
   hero: ReactNode;
+  subscription: Subscription;
+  latest?: Payment;
 }) {
   const billingAccess = canViewBilling(user);
   const hasAttendance = modules.includes("attendance");
@@ -415,8 +560,12 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
   const hasCore = modules.includes("hrms_core");
   const canViewAttendance = hasAttendance && (user.permissionCodes?.includes("hrms.attendance.view") ?? false);
   const canViewLeave = hasLeave && (user.permissionCodes?.includes("hrms.leave.view") ?? false);
+  const canApproveLeave = hasLeave && (user.permissionCodes?.includes("hrms.leave.approve") ?? false);
   const canManageAttendance = user.permissionCodes?.includes("hrms.attendance.manage") ?? false;
   const canManageLeave = user.permissionCodes?.includes("hrms.leave.manage") ?? false;
+  const canReviewLeave = canApproveLeave || (hasLeave && canManageLeave);
+  const canApproveAttendance = hasAttendance && (user.permissionCodes?.includes("hrms.attendance.approve") ?? false);
+  const canViewUserSummary = user.permissionCodes?.includes("hrms.users.manage") ?? false;
   const canViewPayroll = hasPayroll && (user.permissionCodes?.includes("hrms.payroll.view") ?? false);
   const canViewRecruitment = hasRecruitment && (user.permissionCodes?.includes("hrms.recruitment.view") ?? false);
   const canViewOnboarding = hasCore && (user.permissionCodes?.includes("hrms.onboarding.view") ?? false);
@@ -425,8 +574,10 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
   const [dashboard, setDashboard] = useState<AsyncResult<DashboardData>>({ status: "loading" });
   const [attendance, setAttendance] = useState<AsyncResult<AttendanceSummary>>({ status: "loading" });
   const [leave, setLeave] = useState<AsyncResult<LeaveItem[]>>({ status: "loading" });
+  const [corrections, setCorrections] = useState<AsyncResult<AttendanceCorrection[]>>({ status: "loading" });
   const [recruitment, setRecruitment] = useState<AsyncResult<RecruitmentSummary>>({ status: "loading" });
   const [onboarding, setOnboarding] = useState<AsyncResult<OnboardingSummary>>({ status: "loading" });
+  const [userSummary, setUserSummary] = useState<AsyncResult<UserRoleSummary>>({ status: "loading" });
   const [payroll, setPayroll] = useState<AsyncResult<PayrollRun[]>>({ status: "loading" });
   const retry = useCallback(() => setReloadKey((key) => key + 1), []);
 
@@ -462,7 +613,10 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
 
   useEffect(() => {
     let active = true;
-    if (!canViewLeave) return () => { active = false; };
+    if (!canViewLeave && !canReviewLeave) {
+      setLeave({ status: "ready", data: [] });
+      return () => { active = false; };
+    }
     setLeave({ status: "loading" });
     api<LeaveCalendar>(`/hrms/leave/calendar?from=${encodeURIComponent(dates.today)}&to=${encodeURIComponent(dates.to)}`)
       .then((data) => {
@@ -476,7 +630,42 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
         if (active) setLeave({ status: "error", message: error instanceof Error ? error.message : "Please try again." });
       });
     return () => { active = false; };
-  }, [canViewLeave, dates.today, dates.to, reloadKey]);
+  }, [canViewLeave, canReviewLeave, dates.today, dates.to, reloadKey]);
+
+  useEffect(() => {
+    let active = true;
+    if (!canApproveAttendance) {
+      setCorrections({ status: "ready", data: [] });
+      return () => { active = false; };
+    }
+    setCorrections({ status: "loading" });
+    api<{ items: AttendanceCorrection[] }>("/hrms/attendance/corrections?status=pending&limit=100")
+      .then((data) => {
+        if (active) setCorrections({
+          status: "ready",
+          data: data.items.filter((item) => item.status === "pending" && !item.is_own_request),
+        });
+      })
+      .catch((error: unknown) => {
+        if (active) setCorrections({ status: "error", message: error instanceof Error ? error.message : "Please try again." });
+      });
+    return () => { active = false; };
+  }, [canApproveAttendance, reloadKey]);
+
+  useEffect(() => {
+    let active = true;
+    if (!canViewUserSummary) {
+      setUserSummary({ status: "ready", data: { total_accounts: 0, pending_accounts: 0, by_role: [] } });
+      return () => { active = false; };
+    }
+    setUserSummary({ status: "loading" });
+    api<UserRoleSummary>("/hrms/users/dashboard-summary")
+      .then((data) => { if (active) setUserSummary({ status: "ready", data }); })
+      .catch((error: unknown) => {
+        if (active) setUserSummary({ status: "error", message: error instanceof Error ? error.message : "Please try again." });
+      });
+    return () => { active = false; };
+  }, [canViewUserSummary, reloadKey]);
 
   useEffect(() => {
     let active = true;
@@ -542,6 +731,62 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
 
   const data = dashboard.data;
   const activePercent = data.summary.employees > 0 ? Math.round(data.summary.active_employees / data.summary.employees * 100) : 0;
+  const pendingLeaveItems = canReviewLeave && leave.status === "ready"
+    ? leave.data.filter((item) => item.status === "pending" && item.submitted_by !== user.id)
+    : [];
+  const pendingCorrectionItems = canApproveAttendance && corrections.status === "ready"
+    ? corrections.data.filter((item) => item.status === "pending" && !item.is_own_request)
+    : [];
+  const pendingLeaveCount = pendingLeaveItems.length;
+  const pendingCorrectionCount = pendingCorrectionItems.length;
+  const oldestLeaveWait = oldestWaitDays(pendingLeaveItems);
+  const oldestCorrectionWait = oldestWaitDays(pendingCorrectionItems);
+  const attentionItems: AttentionItem[] = [];
+  if ((data.missing_joining?.count ?? 0) > 0) {
+    attentionItems.push({
+      key: "missing-joining",
+      title: `${numberFormat.format(data.missing_joining!.count)} ${data.missing_joining!.count === 1 ? "employee" : "employees"} missing joining date`,
+      detail: "Review employee records with an incomplete joining date.",
+      label: "Review",
+      href: "/employees",
+    });
+  }
+  if (pendingLeaveCount > 0) attentionItems.push({
+    key: "leave-approvals",
+    title: `${numberFormat.format(pendingLeaveCount)} leave ${pendingLeaveCount === 1 ? "request" : "requests"} awaiting review`,
+    detail: oldestLeaveWait === null
+      ? "Pending requests in the current leave calendar."
+      : `Oldest request has waited ${oldestLeaveWait} ${oldestLeaveWait === 1 ? "day" : "days"}.`,
+    label: "Open queue",
+    href: canApproveLeave ? "/manager-approvals" : "/leave",
+  });
+  if (pendingCorrectionCount > 0) attentionItems.push({
+    key: "attendance-corrections",
+    title: `${numberFormat.format(pendingCorrectionCount)} attendance ${pendingCorrectionCount === 1 ? "correction" : "corrections"} awaiting review`,
+    detail: oldestCorrectionWait === null
+      ? "Pending regularization requests for your organization."
+      : `Oldest request has waited ${oldestCorrectionWait} ${oldestCorrectionWait === 1 ? "day" : "days"}.`,
+    label: "Open queue",
+    href: "/manager-approvals",
+  });
+  if (canViewOnboarding && canManageOnboarding && onboarding.status === "ready" && onboarding.data.overdue > 0) attentionItems.push({
+    key: "onboarding-overdue",
+    title: `${numberFormat.format(onboarding.data.overdue)} onboarding ${onboarding.data.overdue === 1 ? "task is" : "tasks are"} overdue`,
+    detail: `${numberFormat.format(onboarding.data.completed)} of ${numberFormat.format(onboarding.data.total_tasks)} tasks completed.`,
+    label: "Review",
+    href: "/onboarding",
+  });
+  const attentionLoading =
+    (canReviewLeave && leave.status === "loading") ||
+    (canApproveAttendance && corrections.status === "loading") ||
+    (canViewOnboarding && onboarding.status === "loading");
+  const attentionError = [
+    canReviewLeave && leave.status === "error" ? leave.message : "",
+    canApproveAttendance && corrections.status === "error" ? corrections.message : "",
+    canViewOnboarding && onboarding.status === "error" ? onboarding.message : "",
+  ].filter(Boolean).join(" ");
+  const canCreateEmployee = user.permissionCodes?.includes("hrms.employees.create") ?? false;
+  const canViewSetup = user.permissionCodes?.includes("hrms.masters.view") ?? false;
   const sections = [
     { id: "people", label: "People" },
     { id: "attendance", label: "Attendance & leave" },
@@ -570,6 +815,24 @@ export function DashboardInsights({ user, modules, section, onSectionChange, her
         <Metric label="New hires this month" value={data.summary.new_hires_this_month} note="Added this month" icon={ArrowUpRight} tone="coral" />
         <Metric label="Departments" value={data.summary.departments} note="Across your organization" icon={ChartNoAxesColumnIncreasing} tone="gold" />
         {canViewAttendance && <AttendanceMetric result={attendance} onRetry={retry} canManage={canManageAttendance} />}
+      </div>
+
+      <div className="zhr-admin-section-heading">
+        <div><span className="zhr-kicker">Organization view</span><h2>Company health</h2><p>Live summaries available to your account role.</p></div>
+        <div className="zhr-admin-quick-actions" aria-label="Company actions">
+          {user.role === "owner" && <Link href="/team" className="zhr-admin-action"><Plus size={14} />Invite user</Link>}
+          {canViewSetup && <Link href="/go-live-check" className="zhr-admin-action is-primary">Open go-live checklist<ArrowRight size={14} /></Link>}
+          {canCreateEmployee && <Link href="/employees/new" className="zhr-admin-action">Add employee<ArrowRight size={14} /></Link>}
+        </div>
+      </div>
+
+      <div className="zhr-admin-briefing-grid">
+        <AttentionPanel items={attentionItems} loading={attentionLoading} error={attentionError} retry={retry} />
+        <div className="zhr-admin-side-stack">
+          {canViewOnboarding && <OnboardingSummaryPanel result={onboarding} retry={retry} canManage={canManageOnboarding} />}
+          {canViewUserSummary && <UserRoleSummaryPanel result={userSummary} retry={retry} />}
+          {billingAccess && <PlanBillingPanel subscription={subscription} latest={latest} />}
+        </div>
       </div>
 
       <div className="zhr-section-tabs" role="tablist" aria-label="Overview sections">

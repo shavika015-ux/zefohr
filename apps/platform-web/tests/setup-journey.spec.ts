@@ -218,6 +218,12 @@ async function configure(page: Page, requested: string[], ready = false, initial
       return updated ? json(updated) : json({ message: "Component not found" }, 404);
     }
     if (path === "/readyz") return json({ status: "ready" });
+    if (path === "/hrms/core/admin-dashboard") return json({
+      role_counts: { super_admin: 1, hr: 0, payroll: 0, managers: 0, employees: 0 },
+      invites: { count: 0, roles: [], oldest_days: null }, locations: ready ? 1 : 0,
+      missing_ptrc: [], missing_esi: [], missing_calendar: [],
+      no_approver: { requests: 0, staff: 0 }, salary_pending: 0,
+    });
     if (path === "/auth/me") return json({ user, csrf_token: "csrf-test" });
     if (path === "/auth/logout") return json({ success: true });
     if (path === "/portal/subscription") return json({
@@ -269,16 +275,21 @@ async function configure(page: Page, requested: string[], ready = false, initial
   });
 }
 
-test("an incomplete setup opens before the dashboard", async ({ page }) => {
+test("Super Admin can open the dashboard before setup is complete", async ({ page }, testInfo) => {
   await configure(page, []);
   await page.goto("/platform/");
 
-  await expect(page).toHaveURL(/\/platform\/getting-started$/);
-  await expect(page.locator(".sj-dashboard")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Go to dashboard" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/platform\/$/);
+  await expect(page.getByRole("heading", { name: "Admin dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
+  await expect(page.locator(".sj-dashboard")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("super-admin-dashboard.png"), fullPage: true });
 
-  await page.goto("/platform/organization");
-  await expect(page).toHaveURL(/\/platform\/getting-started$/);
+  await page.getByRole("navigation", { name: "Workspace spaces" }).getByRole("link", { name: "HR" }).click();
+  await expect(page).toHaveURL(/\/platform\/organization$/);
+
+  await page.goto("/platform/getting-started");
+  await expect(page.locator(".sj-dashboard")).toBeVisible();
 });
 
 test("completed setup shows a dashboard button and opens the dashboard", async ({ page }, testInfo) => {
@@ -294,7 +305,7 @@ test("completed setup shows a dashboard button and opens the dashboard", async (
 
   await expect(page).toHaveURL(/\/platform\/$/);
   await expect(page.locator(".sj-dashboard")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "People operations insights" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Admin dashboard" })).toBeVisible();
 });
 
 test("the PDF setup journey links to existing setup pages and reports unavailable steps", async ({ page }, testInfo) => {

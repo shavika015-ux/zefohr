@@ -33,7 +33,7 @@
 - [Payroll payslip snapshots](payroll-payslip-snapshots.md) — Preserve locked-time component lines; never rebuild old payslips from current salary settings.
 - [Platform navigation](platform-navigation.md) — Keep module destinations in short section tabs under the header (no breadcrumb), not a side submenu.
 - [Platform palette](platform-palette.md) — Match the supplied HRMS reference with navy navigation and cool blue accents; keep the marketing site unchanged.
-- [Setup-first login](setup-first-login.md) — Setup-capable admins land on the saved seven-step checklist; show the dashboard action only after every step verifies complete.
+- [Setup-first login](setup-first-login.md) — Super Admin opens the dashboard after login; setup readiness stays visible and the checklist remains accessible.
 - [Company setup location flow](location-setup-flow.md) — Create locations through Work Locations; keep geography selection in the master and compliance settings in setup.
 - [Pay-cycle option rollout](pay-cycle-options.md) — Seed temporary cycle choices in Company Setup masters; keep payroll processing monthly until those settings are configured.
 - [Owner Admin design](owner-admin-design.md) — Follow the supplied PDF layout; show real records only, never its sample figures.

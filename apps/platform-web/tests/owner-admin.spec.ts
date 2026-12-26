@@ -13,7 +13,7 @@ async function openOwnerNav(page: import("@playwright/test").Page, label: string
   await page.getByRole("navigation", { name: "Owner Admin navigation" }).getByRole("link", { name: label }).click();
 }
 
-test("tenantless platform administrators can review live summaries and edit shared pay-cycle labels", async ({ page }) => {
+test("tenantless platform administrators can review live summaries and edit shared pay-cycle labels", async ({ page }, testInfo) => {
   const options = [{
     id: "40000000-0000-4000-8000-000000000004",
     master_key: "company-setup:pay-cycle:pay_period",
@@ -60,7 +60,10 @@ test("tenantless platform administrators can review live summaries and edit shar
       health: {
         telemetry_status: "ready",
         uptime_percent: null, uptime_tracked_days: 2, api_p95_ms: null, failed_jobs_today: 1, queue_depth: 6,
-        services: [{ service: "payroll_engine", status: "healthy", response_ms: 184 }],
+        services: [{
+          service: "Platform API", status: "healthy", uptime_percent: 99.95, response_ms: 184,
+          last_incident: { started_at: "2026-12-01T10:00:00.000Z", resolved_at: "2026-12-01T10:06:00.000Z" },
+        }],
         incidents: [{ service_code: "api", started_at: "2026-12-01T10:00:00.000Z", resolved_at: null, error_code: "elevated_latency" }],
       },
     } });
@@ -99,6 +102,10 @@ test("tenantless platform administrators can review live summaries and edit shar
   });
 
   await page.goto("/platform/owner-admin");
+  if (testInfo.project.name === "mobile") {
+    await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Owner Admin areas" })).toBeHidden();
+  }
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await expect(page.getByText("1 in setup · 0 suspended")).toBeVisible();
   await expect(page.getByText("Employees on platform")).toBeVisible();
@@ -113,15 +120,23 @@ test("tenantless platform administrators can review live summaries and edit shar
   await expect(page.getByRole("tab", { name: "Trials and tenants" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "System health" })).toBeVisible();
   await expect(page.getByText("14,820")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("owner-admin-overview.png"), fullPage: true });
+  await page.getByRole("tab", { name: "System health" }).click();
   await expect(page.getByText(/observed window currently covers 2 tracked days/i)).toBeVisible();
-  await expect(page.getByText("Collecting", { exact: true })).toBeVisible();
+  await expect(page.locator(".oa-stat").filter({ hasText: "Observed uptime" }).getByText("Collecting", { exact: true })).toBeVisible();
+  const platformApiRow = page.getByRole("row").filter({ hasText: "Platform API" });
+  await expect(platformApiRow).toContainText("99.95%");
+  await expect(platformApiRow).toContainText("01 Dec");
+  await page.screenshot({ path: testInfo.outputPath("owner-admin-health.png"), fullPage: true });
   await page.getByRole("tab", { name: "Revenue and billing" }).click();
   await expect(page.getByText("Past-due subscriptions")).toBeVisible();
-  await expect(page.getByText("₹2,865", { exact: true })).toBeVisible();
+  await expect(page.locator(".oa-stat").filter({ hasText: "Monthly recurring revenue" }).getByText("₹2,865", { exact: true })).toBeVisible();
   await expect(page.getByText("No payments recorded yet.")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("owner-admin-revenue.png"), fullPage: true });
   await page.getByRole("tab", { name: "Trials and tenants" }).click();
   await expect(page.getByText("Riverbend Analytics")).toBeVisible();
   await expect(page.getByText("40%", { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("owner-admin-trials.png"), fullPage: true });
   await page.getByRole("tab", { name: "System health" }).click();
   await expect(page.getByText("Waiting for first probe")).toBeVisible();
   await expect(page.getByText(/Elevated latency/i)).toBeVisible();

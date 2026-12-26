@@ -60,7 +60,7 @@ import { OrganisationFeaturesPage } from "./pages/organisation-features";
 import { ProfilePage } from "./pages/profile-page";
 import { SettingsMorePage, type Service } from "./pages/settings-more";
 import { ManageAccountPage } from "./pages/manage-account";
-import { GettingStartedPage, GoLiveCheckPage, SetupCompletionGate } from "./pages/setup-journey";
+import { GettingStartedPage, GoLiveCheckPage } from "./pages/setup-journey";
 import { CompanySetupFlowPage } from "./pages/company-setup/page";
 import * as owner from "./pages/owner-admin";
 import { OwnerAdminShell } from "./pages/owner-admin/owner-admin-shell";
@@ -103,8 +103,6 @@ function PortalContent() {
   const enabled = (moduleCode: string) => session.user?.enabledModules?.includes(moduleCode) ?? false;
   const canModule = (moduleCode: string, ...codes: string[]) => enabled(moduleCode) && can(...codes);
   const canViewMySpace = activeRole === "employee" || session.user?.accessProfileAssigned === true;
-  // Only the workspace owner acting as Super Admin can finish every setup step.
-  const mustFinishSetup = session.user?.role === "owner" && (activeRole === "owner" || activeRole === "super_admin") && can("hrms.masters.view");
   const canViewOrganization = activeRole !== "employee" && canModule("hrms_core", "hrms.employees.view");
   const settingsService = (
     service: Omit<Service, "href" | "unavailableReason"> & { path?: string },
@@ -171,9 +169,7 @@ function PortalContent() {
     ? <EmployeeHomePage canPunch={can("hrms.attendance.punch")} />
     : <RestrictedPage />;
   if (location === "/organization") return canViewOrganization
-    ? mustFinishSetup
-      ? <SetupCompletionGate><HrAdminDashboard user={session.user} subscription={data?.subscription ?? null} /></SetupCompletionGate>
-      : <HrAdminDashboard user={session.user} subscription={data?.subscription ?? null} />
+    ? <HrAdminDashboard user={session.user} subscription={data?.subscription ?? null} />
     : <RestrictedPage />;
   if (!billing && !(session.user.permissionCodes?.length) && !["employee", "manager", "platform_admin"].includes(session.user.role)) return <><PageHeading title={`Welcome, ${session.user.fullName.split(" ")[0]}`} description="Your ZefoHR workspace" /><section className="panel"><h2>Your workspace</h2><p>For account or service questions, please contact your HR administrator.</p></section></>;
   if (billing && error) return <ErrorState message={error} retry={() => setReload((n) => n + 1)} />;
@@ -274,12 +270,8 @@ function PortalContent() {
       {activeRole === "employee" ? <Redirect to="/my-space" />
         : activeRole === "manager" ? <ManagerDashboard user={session.user} />
           : isHrAdmin ? <Redirect to="/organization" />
-            : mustFinishSetup ? <SetupCompletionGate>
-              {billing && data ? <Overview subscription={data.subscription} latest={data.payments.items[0]} user={session.user} />
-                : <><PageHeading title="Your HR workspace" description="Manage your team and people operations." /><section className="panel"><h2>Workspace overview</h2><p>Choose a workspace area from the navigation to continue.</p><Link className="primary-button" href="/employees">Open employee directory</Link></section></>}
-            </SetupCompletionGate>
-              : billing && data ? <Overview subscription={data.subscription} latest={data.payments.items[0]} user={session.user} />
-                : <><PageHeading title="Your HR workspace" description="Manage your team and people operations." /><section className="panel"><h2>Workspace overview</h2><p>Choose a workspace area from the navigation to continue.</p><Link className="primary-button" href="/employees">Open employee directory</Link></section></>}
+            : billing && data ? <Overview subscription={data.subscription} latest={data.payments.items[0]} user={session.user} />
+              : <><PageHeading title="Your HR workspace" description="Manage your team and people operations." /><section className="panel"><h2>Workspace overview</h2><p>Choose a workspace area from the navigation to continue.</p><Link className="primary-button" href="/employees">Open employee directory</Link></section></>}
     </Route>
     <Route path="/login">{isHrAdmin ? <HrAdminDashboard user={session.user} subscription={data?.subscription ?? null} /> : billing && data ? <Overview subscription={data.subscription} latest={data.payments.items[0]} user={session.user} /> : <RestrictedPage />}</Route>
     <Route><section className="state-panel"><h2>Page not found</h2><Link className="primary-button" href="/">Return to overview</Link></section></Route>

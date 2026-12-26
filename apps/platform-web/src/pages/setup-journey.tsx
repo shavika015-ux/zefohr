@@ -38,7 +38,7 @@ export type SetupSnapshot = {
   bonusRules: number | null;
   gratuityRules: number | null;
 };
-type StepStatus = "done" | "todo" | "unknown" | "unavailable";
+export type StepStatus = "done" | "todo" | "unknown" | "unavailable";
 type Action = { label: string; href: string };
 type JourneyStep = {
   number: number;
@@ -49,7 +49,7 @@ type JourneyStep = {
   reference: string;
   note?: string;
 };
-type GoLiveCheck = { label: string; detail: string; status: StepStatus; href: string };
+export type GoLiveCheck = { label: string; detail: string; status: StepStatus; href: string };
 
 const setupLinks = {
   company: "/settings/account",
@@ -180,7 +180,7 @@ export async function loadSnapshot(): Promise<SetupSnapshot> {
   };
 }
 
-function buildGoLiveChecks(snapshot: SetupSnapshot | null, modules?: string[]): GoLiveCheck[] {
+export function buildGoLiveChecks(snapshot: SetupSnapshot | null, modules?: string[]): GoLiveCheck[] {
   const check = (value: boolean | null): StepStatus =>
     value === true ? "done" : value === false ? "todo" : "unknown";
   const company = snapshot?.company;

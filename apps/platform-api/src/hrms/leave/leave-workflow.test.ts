@@ -185,6 +185,7 @@ test("manager calendars scope requests to the linked manager and reporting tree"
   assert.ok(query);
   assert.equal(query.params[0],tenantId);
   assert.ok(query.sql.includes("l.tenant_id=$1"));
+  assert.match(query.sql,/l\.created_at/);
 });
 
 test("HR may cancel upcoming approved leave, but not leave that has started",async()=>{

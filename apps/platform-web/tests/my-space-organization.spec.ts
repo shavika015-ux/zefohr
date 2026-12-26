@@ -158,6 +158,8 @@ test("HR role navigation opens Organization and reads its existing dashboard", a
   await page.getByRole("link", { name: "Organization" }).click();
   await expect(page).toHaveURL(/\/platform\/organization$/);
   await expect(page.getByText("Active workforce")).toBeVisible();
+  await expect(page.locator(".hrd-dashboard")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approvals queue" })).toBeVisible();
   await expect.poll(() => requested.includes("/hrms/core/dashboard")).toBe(true);
   await expect(page.getByRole("link", { name: "My Space" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("organization.png"), fullPage: true });

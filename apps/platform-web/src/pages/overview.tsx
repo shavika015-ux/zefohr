@@ -6,12 +6,16 @@ import { PageHeading } from "../components/workspace-layout";
 import { formatDate, formatMoney, type Payment, type Subscription, type User } from "../lib/types";
 import { DashboardInsights } from "../modules/core/components/dashboard-insights";
 import "../modules/core/components/dashboard-insights.css";
+import { AdminDashboard } from "../modules/core/components/admin-dashboard";
 
 export function Overview({ subscription: s, latest, user }: {
   subscription: Subscription; latest: Payment | undefined; user: User;
 }) {
   const [section, setSection] = useState("people");
   const hasDashboard = s.modules.includes("hrms_core") && user.permissionCodes?.includes("hrms.employees.view");
+  // The workspace owner acting as Super Admin gets the company-health dashboard only.
+  const isSuperAdmin = user.role === "owner" && ["owner", "super_admin", undefined].includes(user.activeRoleCode ?? undefined);
+  if (hasDashboard && isSuperAdmin) return <AdminDashboard user={user} subscription={s} />;
   const hero = <section className="workspace-hero">
     <div className="hero-circles" aria-hidden="true" />
     <div className="hero-body">
@@ -21,10 +25,10 @@ export function Overview({ subscription: s, latest, user }: {
           <Link href="/subscription" className="primary-button hero-manage-button">Manage subscription <ArrowRight size={15} /></Link>
         </div>
         {hasDashboard
-          ? <h1>Welcome, {user.fullName.split(" ")[0]}.</h1>
+          ? <h1>Admin dashboard</h1>
           : <h2>{user.workspaceName || "Your ZefoHR workspace"}</h2>}
         <p>{hasDashboard
-          ? `${new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date())} · ${user.workspaceName || "ZefoHR workspace"}`
+          ? `Live people operations for ${user.workspaceName || "your workspace"} · ${new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date())}`
           : "Your HRMS workspace and initial company record"}</p>
         <div className="hero-facts">
           <span className="hero-trial-fact">{s.status === "trial" && s.days_remaining !== null ? `Trial · ${s.days_remaining} days left` : `Plan · ${s.plan.name}`}</span>
@@ -40,7 +44,7 @@ export function Overview({ subscription: s, latest, user }: {
     {!hasDashboard && <PageHeading title={`Welcome, ${user.fullName.split(" ")[0]}`} description="Your people operations, in one clear view." />}
     {s.over_limit_by > 0 && <div className="warning-banner"><UsersRound size={18} />Your workspace is over its user limit by {s.over_limit_by}. Existing users remain, but new additions are blocked.</div>}
     {hasDashboard
-      ? <DashboardInsights user={user} modules={s.modules} section={section} onSectionChange={setSection} hero={hero} />
+      ? <DashboardInsights user={user} modules={s.modules} section={section} onSectionChange={setSection} hero={hero} subscription={s} latest={latest} />
       : <div className="overview-feature-row">{hero}</div>}
     {(!hasDashboard || section === "modules") && <section className="section-block">
       <div className="section-heading"><div><h2>Your modules</h2><p>Included in your current subscription</p></div><Link href="/subscription" className="text-link">View plan <ArrowRight size={14} /></Link></div>

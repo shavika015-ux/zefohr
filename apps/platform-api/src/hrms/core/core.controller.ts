@@ -1,3 +1,4 @@
+import { AdminDashboardService } from "./admin-dashboard.service.js";
 import {
   BadRequestException,
   Body,
@@ -98,7 +99,15 @@ export class CoreController {
     @Inject(ReportingRelationshipsService) private readonly reportingRelationships:ReportingRelationshipsService,
     @Inject(EmployeeDetailSectionsService) private readonly employeeDetails:EmployeeDetailSectionsService,
     @Inject(CoreImportsService) private readonly imports:CoreImportsService,
-    @Inject(CompanySetupImportService) private readonly companySetupImport:CompanySetupImportService) {}
+    @Inject(CompanySetupImportService) private readonly companySetupImport:CompanySetupImportService,
+    @Inject(AdminDashboardService) private readonly adminDashboard:AdminDashboardService) {}
+
+  @Get("admin-dashboard")
+  @RequirePermission("hrms.users.manage")
+  @AllowDuringReadOnly()
+  adminDashboardSummary(@Req() request:CoreRequest) {
+    return this.adminDashboard.summary(request.user);
+  }
 
   @Get("imports/company-setup/company-data")
   @RequirePermission("hrms.employees.view")

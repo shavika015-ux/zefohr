@@ -974,3 +974,143 @@
     transition: none !important;
   }
 }
+
+/* Daily-work dashboard refresh: restrained surfaces, clear blue actions, live data only. */
+.hrd-dashboard {
+  --hrd-navy: #102c68;
+  --hrd-teal: #1388bd;
+  --hrd-coral: #315da8;
+  --hrd-gold: #687fa9;
+  --hrd-ink: #15284c;
+  --hrd-muted: #64748b;
+  --hrd-line: #dce4ef;
+  color: var(--hrd-ink);
+}
+.hrd-hero {
+  border: 1px solid #102c68;
+  border-radius: 12px;
+  background: #102c68;
+  box-shadow: 0 8px 20px #102c6819;
+}
+.hrd-hero::after {
+  right: 9%;
+  border-color: #8fc5ee35;
+  box-shadow: 0 0 0 27px #8fc5ee0b, 0 0 0 54px #8fc5ee08;
+}
+.hrd-hero-label { color: #a9d7f4; }
+.hrd-hero p { color: #cfdeee; }
+.hrd-quick-link.primary { border-color: #1388bd; background: #1388bd; }
+.hrd-quick-link.primary:hover { background: #0877aa; }
+.hrd-metric, .hrd-panel {
+  border-color: var(--hrd-line);
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 2px 7px #102b5808;
+}
+.hrd-metric-label, .hrd-metric-note, .hrd-panel-caption { color: #667792; }
+.hrd-metric-value { color: var(--metric-color, #102c68); }
+.hrd-metric.coral { --metric-color: #102c68; }
+.hrd-metric.teal { --metric-color: #087fae; }
+.hrd-metric.gold { --metric-color: #42699f; }
+.hrd-metric.navy { --metric-color: #102c68; }
+.hrd-tabs {
+  gap: 18px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--hrd-line);
+  border-radius: 0;
+  background: transparent;
+}
+.hrd-tab {
+  position: relative;
+  min-height: 42px;
+  border-radius: 0;
+  color: #61718a;
+}
+.hrd-tab:hover { background: #edf4fb; color: #102c68; }
+.hrd-tab[aria-selected="true"] {
+  color: #102c68;
+  background: transparent;
+  box-shadow: none;
+}
+.hrd-tab[aria-selected="true"]::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: #1289bf;
+  content: "";
+}
+.hrd-panel { padding: 17px 18px; }
+.hrd-panel-title h2, .hrd-request-copy strong, .hrd-alert-copy strong,
+.hrd-employee-copy strong, .hrd-leave-person strong { color: #1c3156; }
+.hrd-text-button { color: #075aa7; }
+.hrd-request-actions button.approve { border-color: #102c68; background: #102c68; }
+.hrd-avatar { background: #e7f0fa; color: #1c4f86; }
+.hrd-avatar.gold, .hrd-avatar.coral, .hrd-avatar.navy, .hrd-avatar.teal {
+  background: #e8f0f8; color: #315d91;
+}
+.hrd-track i, .hrd-pipeline-bar i { background: #1388bd; }
+.hrd-dept:nth-child(2) .hrd-track i, .hrd-pipeline-bar.tone-1 i { background: #3475b9; }
+.hrd-dept:nth-child(3) .hrd-track i, .hrd-pipeline-bar.tone-2 i { background: #79a9d0; }
+.hrd-dept:nth-child(4) .hrd-track i { background: #102c68; }
+.hrd-workforce-stat, .hrd-attendance-stat { background: #eef4fa; }
+.hrd-workforce-stat strong, .hrd-attendance-stat strong { color: #173d70; }
+.hrd-ring::after { background: #fff; }
+.hrd-empty { border-color: #dce5ef; background: #f8fbfe; }
+.hrd-empty-icon { background: #e8f2fb; color: #176397; }
+.hrd-empty strong { color: #20395d; }
+.hrd-state { border-color: #dce5ef; background: #f7fafe; color: #425874; }
+.hrd-state.is-error { border-color: #e8c6c2; background: #fff5f3; color: #93463d; }
+.hrd-skeleton { background: linear-gradient(90deg, #e9eff6 25%, #f5f8fc 50%, #e9eff6 75%); }
+
+:root[data-theme="dark"] .hrd-dashboard {
+  --hrd-ink: #e6edf9;
+  --hrd-muted: #a5b4cd;
+  --hrd-line: #293a5b;
+  color: var(--hrd-ink);
+}
+:root[data-theme="dark"] .hrd-metric,
+:root[data-theme="dark"] .hrd-panel {
+  border-color: var(--hrd-line);
+  background: #141f37;
+  box-shadow: none;
+}
+:root[data-theme="dark"] .hrd-panel-title h2,
+:root[data-theme="dark"] .hrd-request-copy strong,
+:root[data-theme="dark"] .hrd-alert-copy strong,
+:root[data-theme="dark"] .hrd-employee-copy strong,
+:root[data-theme="dark"] .hrd-leave-person strong,
+:root[data-theme="dark"] .hrd-empty strong { color: #e6edf9; }
+:root[data-theme="dark"] .hrd-metric-label,
+:root[data-theme="dark"] .hrd-metric-note,
+:root[data-theme="dark"] .hrd-panel-caption,
+:root[data-theme="dark"] .hrd-request-copy small,
+:root[data-theme="dark"] .hrd-alert-copy small,
+:root[data-theme="dark"] .hrd-employee-copy small,
+:root[data-theme="dark"] .hrd-leave-person small { color: #a5b4cd; }
+:root[data-theme="dark"] .hrd-tabs { border-bottom-color: #293a5b; }
+:root[data-theme="dark"] .hrd-tab { color: #a5b4cd; }
+:root[data-theme="dark"] .hrd-tab[aria-selected="true"] { color: #8bcfff; }
+:root[data-theme="dark"] .hrd-tab:hover { background: #1b2b49; color: #b8e2ff; }
+:root[data-theme="dark"] .hrd-request,
+:root[data-theme="dark"] .hrd-employee,
+:root[data-theme="dark"] .hrd-alert,
+:root[data-theme="dark"] .hrd-leave-row { border-color: #293a5b; }
+:root[data-theme="dark"] .hrd-workforce-stat,
+:root[data-theme="dark"] .hrd-attendance-stat,
+:root[data-theme="dark"] .hrd-empty,
+:root[data-theme="dark"] .hrd-state { background: #1a2946; border-color: #304365; }
+:root[data-theme="dark"] .hrd-workforce-stat strong,
+:root[data-theme="dark"] .hrd-attendance-stat strong { color: #b8dcff; }
+:root[data-theme="dark"] .hrd-ring::after { background: #141f37; }
+:root[data-theme="dark"] .hrd-state.is-error { background: #34242b; border-color: #68434a; color: #f0b9ad; }
+:root[data-theme="dark"] .hrd-request-actions button { border-color: #354663; color: #dce7f7; background: #1b2942; }
+:root[data-theme="dark"] .hrd-request-actions button.approve { border-color: #187eaf; background: #187eaf; color: #fff; }
+:root[data-theme="dark"] .hrd-state button { background: #1c2b47; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hrd-dashboard, .hrd-dashboard * { animation: none !important; transition: none !important; }
+}

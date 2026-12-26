@@ -156,7 +156,7 @@ export class LeaveWorkflowService {
       const [timezone,items] = await Promise.all([
         this.timeZoneForTenant(client,tenantId),
         client.query(
-          `SELECT l.id,l.employee_id,l.leave_type,l.starts_on,l.ends_on,l.reason,l.status,
+          `SELECT l.id,l.employee_id,l.leave_type,l.starts_on,l.ends_on,l.reason,l.status,l.created_at,
                   l.decision_note,l.submitted_by,l.decided_by,l.decided_at,l.created_at,l.updated_at
            FROM leave_requests l
            WHERE l.tenant_id=$1 AND l.employee_id=$2
@@ -200,7 +200,7 @@ export class LeaveWorkflowService {
              JOIN team parent ON e.manager_id=parent.id
              WHERE e.tenant_id=$1 AND e.status IN ('active','on_leave')
            )
-           SELECT l.id,l.employee_id,l.leave_type,l.starts_on,l.ends_on,l.reason,l.status,
+            SELECT l.id,l.employee_id,l.leave_type,l.starts_on,l.ends_on,l.reason,l.status,l.created_at,
                   e.employee_code,e.full_name,d.name AS department_name
            FROM leave_requests l
            JOIN team t ON t.id=l.employee_id
@@ -214,7 +214,7 @@ export class LeaveWorkflowService {
       } else {
         const employee = await this.findLinkedEmployee(client,tenantId,user);
         result = await client.query(
-          `SELECT l.id,l.employee_id,l.leave_type,l.starts_on,l.ends_on,l.reason,l.status,
+          `SELECT l.id,l.employee_id,l.leave_type,l.starts_on,l.ends_on,l.reason,l.status,l.created_at,
                   e.employee_code,e.full_name,d.name AS department_name
            FROM leave_requests l
            JOIN core_employees e ON e.tenant_id=l.tenant_id AND e.id=l.employee_id

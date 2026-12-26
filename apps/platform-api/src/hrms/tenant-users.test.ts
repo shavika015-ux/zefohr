@@ -33,6 +33,33 @@ test("workspace user lists are tenant-filtered and expose no password hashes", a
   assert.doesNotMatch(sql, /password_hash\s*,/);
 });
 
+test("workspace user dashboard summary returns tenant-scoped role and pending-account counts", async () => {
+  let sql = "";
+  let values: unknown[] = [];
+  const db = {
+    query: async (query: string, parameters: unknown[] = []) => {
+      sql = query;
+      values = parameters;
+      return { rows: [
+        { role: "employee", total: 12, pending: 2 },
+        { role: "hr_admin", total: 1, pending: 0 },
+      ] };
+    },
+  } as unknown as PlatformDatabase;
+  const service = new TenantUsersService(db, {} as SeatService, {} as AuthService);
+  const result = await service.dashboardSummary(owner);
+  assert.match(sql, /u\.tenant_id=\$1/);
+  assert.deepEqual(values, [owner.tenantId]);
+  assert.deepEqual(result, {
+    total_accounts: 13,
+    pending_accounts: 2,
+    by_role: [
+      { role: "employee", total: 12, pending: 2 },
+      { role: "hr_admin", total: 1, pending: 0 },
+    ],
+  });
+});
+
 test("only the workspace owner can manage user records", async () => {
   let queries = 0;
   const db = {

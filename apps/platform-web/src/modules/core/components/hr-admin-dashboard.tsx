@@ -582,18 +582,12 @@ export function HrAdminDashboard({ user, subscription = null }: {
 
       <section className="hrd-metrics" aria-label="Organization snapshot">
         <article className="hrd-metric coral">
-          <span className="hrd-metric-label">Pending approvals</span>
+          <span className="hrd-metric-label">Headcount</span>
           <strong className="hrd-metric-value">
-            {approvalsLoading ? "…" : numberFormat.format(pendingApprovals.length)}
+            {!canCore ? "—" : dashboard.status === "loading" ? "…" : dashboardData ? numberFormat.format(dashboardData.summary.employees) : "—"}
           </strong>
           <span className="hrd-metric-note">
-            {canApproveLeave && canApproveAttendance
-              ? "Leave & attendance"
-              : canApproveLeave
-                ? "Leave requests"
-                : canApproveAttendance
-                  ? "Attendance corrections"
-                  : "No approval queues assigned"}
+            {dashboardData ? `${numberFormat.format(dashboardData.summary.new_hires_this_month)} new this month` : dashboard.status === "error" ? "Unavailable" : "Employees in your organization"}
           </span>
         </article>
 
@@ -616,24 +610,12 @@ export function HrAdminDashboard({ user, subscription = null }: {
         </article>
 
         <article className="hrd-metric gold">
-          <span className="hrd-metric-label">Profiles to complete</span>
+          <span className="hrd-metric-label">Pending leave</span>
           <strong className="hrd-metric-value">
-            {!canCore
-              ? "—"
-              : dashboard.status === "loading"
-                ? "…"
-                : dashboard.status === "error"
-                  ? "—"
-                  : numberFormat.format(missingJoiningCount)}
+            {!canViewLeave && !canApproveLeave ? "—" : leaveItems.status === "loading" ? "…" : leaveItems.status === "error" ? "—" : numberFormat.format(leaveItems.data.filter((item) => item.status === "pending").length)}
           </strong>
           <span className="hrd-metric-note">
-            {!canCore
-              ? "Employee access not assigned"
-              : dashboard.status === "error"
-                ? "Profile summary unavailable"
-                : missingJoiningCount > 0
-                  ? "Joining date missing"
-                  : "All active records have joining dates"}
+            {!canViewLeave && !canApproveLeave ? "Leave access not assigned" : leaveItems.status === "error" ? "Leave summary unavailable" : "Requests in the current calendar"}
           </span>
         </article>
 
@@ -652,23 +634,19 @@ export function HrAdminDashboard({ user, subscription = null }: {
             <span className="hrd-metric-note">
               {latestRun
                 ? `${numberFormat.format(latestRun.employee_count)} ${latestRun.employee_count === 1 ? "employee" : "employees"}`
-                : "No payroll run processed yet"}
+                : payroll.status === "error" ? "Payroll summary unavailable" : "No payroll run processed yet"}
             </span>
           </article>
         ) : (
           <article className="hrd-metric navy">
-            <span className="hrd-metric-label">Active workforce</span>
+            <span className="hrd-metric-label">{canViewRecruitment ? "Active candidates" : "Active workforce"}</span>
             <strong className="hrd-metric-value">
-              {dashboard.status === "loading"
-                ? "…"
-                : dashboardData
-                  ? numberFormat.format(dashboardData.summary.active_employees)
-                  : "0"}
+              {canViewRecruitment
+                ? recruitment.status === "loading" ? "…" : recruitment.status === "error" ? "—" : numberFormat.format(recruitment.data.active_candidates)
+                : dashboard.status === "loading" ? "…" : dashboard.status === "error" ? "—" : dashboardData ? numberFormat.format(dashboardData.summary.active_employees) : "—"}
             </strong>
             <span className="hrd-metric-note">
-              {dashboardData
-                ? `${numberFormat.format(dashboardData.summary.departments)} ${dashboardData.summary.departments === 1 ? "department" : "departments"}`
-                : "Organization headcount"}
+              {canViewRecruitment ? recruitment.status === "error" ? "Recruitment summary unavailable" : "Candidates currently in the pipeline" : dashboardData ? `${numberFormat.format(dashboardData.summary.departments)} ${dashboardData.summary.departments === 1 ? "department" : "departments"}` : "Organization headcount"}
             </span>
           </article>
         )}

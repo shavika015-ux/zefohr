@@ -69,6 +69,13 @@ export class TenantUsersController {
     return this.service.list(request.user, parsed.data);
   }
 
+  @Get("dashboard-summary")
+  @RequirePermission("hrms.users.manage")
+  @AllowDuringReadOnly()
+  dashboardSummary(@Req() request: TenantUsersRequest) {
+    return this.service.dashboardSummary(request.user);
+  }
+
   @Get("roles")
   @RequirePermission("hrms.roles.manage")
   @AllowDuringReadOnly()

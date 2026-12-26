@@ -15,10 +15,12 @@ import { CoreImportsService } from "./core-imports.service.js";
 import { CompanySetupImportService } from "./company-setup-import.service.js";
 import { MastersModule } from "../masters.module.js";
 
+import { AdminDashboardService } from "./admin-dashboard.service.js";
+
 @Module({
   imports:[MastersModule],
   controllers:[CoreController,NotificationsController],
-  providers:[CoreService,EmployeeDocumentStorage,DepartmentExtensionsService,DesignationExtensionsService,LocationExtensionsService,ReportingRelationshipsService,EmployeeDetailSectionsService,EmployeeLoginProvisioningService,SeatService,NotificationsService,CoreImportsService,CompanySetupImportService],
+  providers:[CoreService,EmployeeDocumentStorage,DepartmentExtensionsService,DesignationExtensionsService,LocationExtensionsService,ReportingRelationshipsService,EmployeeDetailSectionsService,EmployeeLoginProvisioningService,SeatService,NotificationsService,CoreImportsService,CompanySetupImportService,AdminDashboardService],
   exports:[EmployeeDocumentStorage],
 })
 export class CoreModule {}

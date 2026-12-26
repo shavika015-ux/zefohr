@@ -120,6 +120,34 @@ export class TenantUsersService {
     };
   }
 
+  async dashboardSummary(actor: TenantUserActor) {
+    const tenantId = this.requireOwner(actor);
+    const result = await this.database.query<{
+      role: string;
+      total: number;
+      pending: number;
+    }>(
+      `SELECT u.role,
+              count(*)::int AS total,
+              count(*) FILTER (WHERE u.status='pending')::int AS pending
+       FROM users u
+       WHERE u.tenant_id=$1 AND u.role <> 'platform_admin'
+       GROUP BY u.role
+       ORDER BY u.role`,
+      [tenantId],
+    );
+    const byRole = result.rows.map((row) => ({
+      role: row.role,
+      total: Number(row.total),
+      pending: Number(row.pending),
+    }));
+    return {
+      total_accounts: byRole.reduce((total, row) => total + row.total, 0),
+      pending_accounts: byRole.reduce((total, row) => total + row.pending, 0),
+      by_role: byRole,
+    };
+  }
+
   async roleCatalog(actor: TenantUserActor) {
     const tenantId = this.requireOwner(actor);
     const result = await this.database.query<{

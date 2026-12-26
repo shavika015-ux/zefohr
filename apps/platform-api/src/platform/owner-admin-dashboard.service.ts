@@ -388,7 +388,7 @@ export class OwnerAdminDashboardService {
   }
 
   private async getHealthMetrics(now: Date) {
-    const [checks, incidents, queue, latency] = await Promise.all([
+    const [checks, incidents, serviceIncidents, queue, latency] = await Promise.all([
       this.readTelemetryRows<{
         service_code: string; ok_count: number; total_count: number; latest_status: string | null;
         latest_sample_at: Date | null; first_sample_at: Date | null; response_ms: number | null;
@@ -409,6 +409,13 @@ export class OwnerAdminDashboardService {
         `SELECT service_code,started_at,resolved_at,error_code
          FROM platform_service_incidents
          ORDER BY started_at DESC LIMIT 5`,
+      ),
+      this.readTelemetryRows<{
+        service_code: string; started_at: Date; resolved_at: Date | null;
+      }>(
+        `SELECT DISTINCT ON (service_code) service_code,started_at,resolved_at
+         FROM platform_service_incidents
+         ORDER BY service_code,started_at DESC`,
       ),
       this.database.query<{ queue_depth: number; failed_jobs_today: number }>(
         `SELECT
@@ -449,9 +456,20 @@ export class OwnerAdminDashboardService {
         latest_sample_at: row.latest_sample_at,
       };
     });
+    const latestIncidentByService = new Map(serviceIncidents.rows.map((incident) => [incident.service_code, incident]));
     const apiService = serviceChecks.find((row) => row.service === "platform_api");
     const worker = serviceChecks.find((row) => row.service === "platform_worker");
     const database = serviceChecks.find((row) => row.service === "platform_database");
+    const serviceSummary = (code: string, label: string) => {
+      const health = serviceChecks.find((row) => row.service === code);
+      return {
+        service: label,
+        status: health?.status ?? "starting",
+        uptime_percent: health?.uptime_percent ?? null,
+        response_ms: health?.response_ms ?? null,
+        last_incident: latestIncidentByService.get(code) ?? null,
+      };
+    };
     const start = apiService?.first_sample_at ? new Date(apiService.first_sample_at) : null;
     const trackedDays = start ? Math.max(1, Math.ceil((now.getTime() - start.getTime()) / 86_400_000)) : 0;
     const totalRequests = latency.rows.reduce((sum, row) => sum + row.count, 0);
@@ -470,7 +488,7 @@ export class OwnerAdminDashboardService {
       }
     }
     return {
-      telemetry_status: [checks, incidents, latency].some((result) => result.schema_missing)
+      telemetry_status: [checks, incidents, serviceIncidents, latency].some((result) => result.schema_missing)
         ? "schema_required"
         : "ready",
       uptime_percent: apiService?.uptime_percent ?? null,
@@ -480,9 +498,9 @@ export class OwnerAdminDashboardService {
       failed_jobs_today: queue.rows[0]?.failed_jobs_today ?? 0,
       queue_depth: queue.rows[0]?.queue_depth ?? 0,
       services: [
-        { service: "Platform API", status: apiService?.status ?? "starting", response_ms: apiService?.response_ms ?? null },
-        { service: "Platform worker", status: worker?.status ?? "starting", response_ms: worker?.response_ms ?? null },
-        { service: "Control-plane database", status: database?.status ?? "starting", response_ms: database?.response_ms ?? null },
+        serviceSummary("platform_api", "Platform API"),
+        serviceSummary("platform_worker", "Platform worker"),
+        serviceSummary("platform_database", "Control-plane database"),
       ],
       incidents: incidents.rows,
     };

@@ -15,9 +15,9 @@ const navigation: { title: string; rail: string; icon: typeof Shield; items: Nav
     { href: "/owner-admin/support-access", label: "Support access" },
   ] },
   { title: "System settings", rail: "Settings", icon: SlidersHorizontal, items: [
-    { href: "/owner-admin/pay-cycle-masters", label: "Pay cycle masters", count: 4 },
-    { href: "/owner-admin/salary-masters", label: "Salary masters", count: 4 },
-    { href: "/owner-admin/statutory-rules", label: "Statutory rule sets", count: 7 },
+    { href: "/owner-admin/pay-cycle-masters", label: "Pay cycle masters" },
+    { href: "/owner-admin/salary-masters", label: "Salary masters" },
+    { href: "/owner-admin/statutory-rules", label: "Statutory rule sets" },
     { href: "/owner-admin/geography", label: "States and zones" },
     { href: "/owner-admin/calendars", label: "Calendars" },
     { href: "/owner-admin/theme", label: "Theme and layout" },
