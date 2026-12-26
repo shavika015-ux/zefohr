@@ -1230,6 +1230,28 @@ td.uar-check { color:#123f91; font-size:15px; }
 
 .employee-row-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
 .employee-profile-panel { margin:0 0 18px; padding:20px; }
+.employee-profile-panel.is-profile-page { overflow:hidden; padding:0; }
+.employee-profile-hero { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; gap:15px; padding:20px 22px; border-bottom:1px solid var(--line); background:#fff; }
+.employee-profile-back { display:grid; place-items:center; width:36px; height:36px; border:1px solid var(--line); border-radius:9px; background:#fff; color:#123f91; }
+.employee-profile-hero-avatar { display:grid; place-items:center; width:62px; height:62px; border:1px solid #d4e0f3; border-radius:15px; background:#eaf1fc; color:#123f91; font-size:18px; font-weight:750; }
+.employee-profile-hero-copy { min-width:0; }
+.employee-profile-kicker { color:#55627a; font-size:9px; font-weight:750; letter-spacing:.1em; text-transform:uppercase; }
+.employee-profile-hero-copy h1 { margin:4px 0; color:#0f1b3d; font-size:21px; line-height:1.2; }
+.employee-profile-hero-copy p { overflow:hidden; margin:0; color:#55627a; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.employee-profile-hero-actions { display:flex; align-items:center; justify-content:flex-end; gap:9px; }
+.employee-profile-categories { display:grid; gap:10px; padding:17px 20px 20px; }
+.employee-profile-category { overflow:hidden; border:1px solid #dfe6f0; border-radius:11px; background:#fff; }
+.employee-profile-category > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; padding:12px 15px; color:#0f1b3d; font-size:12px; font-weight:700; cursor:pointer; list-style:none; }
+.employee-profile-category > summary::-webkit-details-marker { display:none; }
+.employee-profile-category > summary svg { flex:none; color:#55627a; transition:transform .15s ease; }
+.employee-profile-category[open] > summary { border-bottom:1px solid #e8edf5; background:#f7f9fd; }
+.employee-profile-category[open] > summary svg { transform:rotate(180deg); }
+.employee-profile-category-content { padding:14px 15px 16px; }
+.employee-profile-category-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin:0; }
+.employee-profile-category-grid > div { min-width:0; padding:10px 11px; border:1px solid #e8edf5; border-radius:8px; background:#fbfcfe; }
+.employee-profile-category-grid dt { color:#55627a; font-size:9px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+.employee-profile-category-grid dd { overflow-wrap:anywhere; margin:5px 0 0; color:#0f1b3d; font-size:11px; line-height:1.45; }
+.employee-profile-category-note { margin:12px 0 0; color:#55627a; font-size:10px; line-height:1.55; }
 .employee-profile-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; margin:16px 0 20px; }
 .employee-profile-grid div { min-width:0; padding:12px; border:1px solid var(--line); border-radius:16px; background:#f4f7fb; }
 .employee-profile-grid dt { color:#55627a; font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; }
@@ -1303,9 +1325,20 @@ td.uar-check { color:#123f91; font-size:15px; }
 }
 @media (max-width: 800px) {
   .employee-profile-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .employee-profile-hero { grid-template-columns:auto auto minmax(0,1fr); }
+  .employee-profile-hero-actions { grid-column:2 / 4; justify-content:flex-start; }
+  .employee-profile-category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 520px) {
   .employee-profile-panel { padding:14px; }
+  .employee-profile-panel.is-profile-page { padding:0; }
+  .employee-profile-hero { grid-template-columns:36px 62px minmax(0,1fr); gap:10px; padding:15px 12px; }
+  .employee-profile-hero-copy { grid-column:1 / -1; }
+  .employee-profile-hero-copy h1 { font-size:18px; }
+  .employee-profile-hero-copy p { white-space:normal; }
+  .employee-profile-hero-actions { grid-column:1 / -1; justify-content:space-between; }
+  .employee-profile-categories { padding:12px; }
+  .employee-profile-category-grid { grid-template-columns:1fr; }
   .employee-document-preview { inset:2vh 2vw; }
   .employee-document-upload-form { grid-template-columns:1fr; }
   .employee-document-upload-form button { justify-content:center; }

@@ -7,14 +7,21 @@ const words = (key: string) => key.replace(/_/g, " ").replace(/^./, (letter) => 
 /** Extra Add Employee fields. Renders nothing when none were saved or the viewer lacks access. */
 export function EmployeeAdditionalDetails({ employeeId }: { employeeId: string }) {
   const [data, setData] = useState<Data | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     setData(null);
+    setLoaded(false);
+    setFailed(false);
     void api<{ saved: boolean; data: Data }>(`/hrms/core/employees/${employeeId}/details/additional_details`)
-      .then((result) => { if (active && result.saved) setData(result.data); }).catch(() => undefined);
+      .then((result) => { if (active) { setData(result.saved ? result.data : null); setLoaded(true); } })
+      .catch(() => { if (active) { setFailed(true); setLoaded(true); } });
     return () => { active = false; };
   }, [employeeId]);
-  if (!data) return null;
+  if (!loaded) return <p role="status" className="employee-profile-category-note">Loading additional details…</p>;
+  if (failed) return <p role="alert" className="employee-profile-category-note">Additional details could not be loaded.</p>;
+  if (!data) return <p className="employee-profile-category-note">No additional details have been recorded.</p>;
   const { photo, ...rest } = data;
   const single = Object.entries(rest).filter(([, value]) => !Array.isArray(value) && value);
   const lists = Object.entries(rest).filter(([, value]) => Array.isArray(value) && value.length) as [string, Data[]][];

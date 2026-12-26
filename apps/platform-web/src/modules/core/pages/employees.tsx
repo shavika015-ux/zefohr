@@ -1,5 +1,5 @@
 import {EmployeeAdditionalDetails} from "./employee-additional-details";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { AlignJustify, ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, BriefcaseBusiness, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CirclePlus, ClipboardList, CreditCard, Download, Edit3, Eye, FileText, GraduationCap, History, Landmark, LayoutGrid, List, MapPin, MoreHorizontal, Search, ShieldCheck, Trash2, Upload, UserCheck, UserRound, UsersRound, WalletCards, X } from "lucide-react";
 import { api, apiResponse, downloadBlob } from "../../../lib/api";
 import { masters, type MasterRecord } from "../../../lib/masters";
@@ -75,6 +75,90 @@ const employeeDetailSections:{key:EmployeeDetailSectionKey;label:string;icon:typ
   {key:"pay_structure",label:"Pay Structure",icon:WalletCards},{key:"personal_info",label:"Personal Info",icon:UserRound},{key:"previous_details",label:"Previous Details",icon:History},
   {key:"qualification_details",label:"Qualification Details",icon:GraduationCap},{key:"reporting_manager",label:"Reporting Manager",icon:UserCheck},{key:"statutory_info",label:"Statutory Info",icon:ShieldCheck},
 ];
+
+type EmployeeProfileField={label:string;value:ReactNode};
+function profileText(value:unknown):string{
+  if(value===null||value===undefined||(typeof value==="string"&&!value.trim()))return "Not recorded";
+  if(typeof value==="boolean")return value?"Yes":"No";
+  return String(value);
+}
+function profileDate(value:string|null|undefined):string{
+  if(!value)return "Not recorded";
+  const date=new Date(`${value.slice(0,10)}T00:00:00`);
+  return Number.isNaN(date.getTime())?value:date.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+}
+function addressText(...parts:Array<string|null|undefined>):string{
+  return parts.filter((part):part is string=>Boolean(part?.trim())).join(", ")||"Not recorded";
+}
+function EmployeeProfileCategory({title,fields,defaultOpen=false,note,children}:{title:string;fields?:EmployeeProfileField[];defaultOpen?:boolean;note?:string;children?:ReactNode}){
+  const [isOpen,setIsOpen]=useState(defaultOpen);
+  return <details className="employee-profile-category" open={isOpen} onToggle={event=>setIsOpen(event.currentTarget.open)}>
+    <summary><span>{title}</span><ChevronDown size={16} aria-hidden="true"/></summary>
+    <div className="employee-profile-category-content">
+      {fields&&<dl className="employee-profile-category-grid">{fields.map(field=><div key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
+      {note&&<p className="employee-profile-category-note">{note}</p>}
+      {children}
+    </div>
+  </details>;
+}
+function EmployeeProfileCategories({employee,companyName,employeeCategoryName}:{employee:Employee;companyName:string;employeeCategoryName:string}){
+  const genderLabels:Record<string,string>={male:"Male",female:"Female",transgender:"Transgender",non_binary:"Non-binary",prefer_not_to_say:"Prefer not to say"};
+  const maritalLabels:Record<string,string>={single:"Single",married:"Married",divorced:"Divorced",widowed:"Widowed",prefer_not_to_say:"Prefer not to say"};
+  return <div className="employee-profile-categories">
+    <EmployeeProfileCategory title="Basic Information" defaultOpen fields={[
+      {label:"Employee ID",value:profileText(employee.employee_code)},
+      {label:"Full name",value:profileText(employee.full_name)},
+      {label:"Title",value:profileText(employee.title)},
+      {label:"Middle name",value:profileText(employee.middle_name)},
+      {label:"Last name",value:profileText(employee.last_name)},
+      {label:"Work email",value:profileText(employee.work_email)},
+      {label:"Company email",value:profileText(employee.company_email)},
+      {label:"Work phone",value:profileText(employee.phone)},
+    ]}/>
+    <EmployeeProfileCategory title="Personal Information" fields={[
+      {label:"Date of birth",value:profileDate(employee.date_of_birth)},
+      {label:"Gender",value:profileText(employee.gender?genderLabels[employee.gender]??employee.gender:null)},
+      {label:"Marital status",value:profileText(employee.marital_status?maritalLabels[employee.marital_status]??employee.marital_status:null)},
+      {label:"Religion",value:profileText(employee.religion)},
+      {label:"Marriage date",value:profileDate(employee.marriage_date)},
+      {label:"Nationality",value:profileText(employee.nationality)},
+      {label:"Country of birth",value:profileText(employee.country_of_birth)},
+      {label:"State of birth",value:profileText(employee.state_of_birth)},
+      {label:"City of birth",value:profileText(employee.city_of_birth)},
+      {label:"Blood group",value:profileText(employee.blood_group)},
+      {label:"Identification mark",value:profileText(employee.identification_mark)},
+      {label:"Extra activity",value:profileText(employee.extra_activity)},
+      {label:"Personal email",value:profileText(employee.personal_email)},
+    ]}/>
+    <EmployeeProfileCategory title="Address Information" fields={[
+      {label:"Current address",value:addressText(employee.current_address,employee.current_city,employee.current_state,employee.current_postal_code,employee.current_country_code)},
+      {label:"Permanent address same as current",value:profileText(employee.permanent_same_as_current)},
+      {label:"Permanent address",value:addressText(employee.permanent_address,employee.permanent_city,employee.permanent_state,employee.permanent_postal_code,employee.permanent_country_code)},
+      {label:"Emergency contact",value:addressText(employee.emergency_contact_name,employee.emergency_contact_phone,employee.emergency_contact_relationship)},
+    ]}/>
+    <EmployeeProfileCategory title="Assignments" fields={[
+      {label:"Company",value:companyName},
+      {label:"Employment type",value:profileText(employee.employment_type?employmentNames[employee.employment_type]:null)},
+      {label:"Employment status",value:profileText(employee.status?statusNames[employee.status]:null)},
+      {label:"Job title",value:profileText(employee.job_title)},
+      {label:"Joining date",value:profileDate(employee.hire_date)},
+      {label:"Department",value:profileText(employee.department_name)},
+      {label:"Designation",value:profileText(employee.designation_name)},
+      {label:"Employee category",value:employeeCategoryName},
+      {label:"Location",value:profileText(employee.location_name)},
+      {label:"Reporting manager",value:profileText(employee.manager_name)},
+    ]}/>
+    <EmployeeProfileCategory title="Statutory Information" fields={[
+      {label:"Government identifiers",value:employee.government_ids_saved?"Stored securely · values hidden":"No saved identifiers indicated"},
+    ]} note="PAN and Aadhaar values are never shown in the profile."/>
+    <EmployeeProfileCategory title="Pay Structure" fields={[
+      {label:"Confirmation date",value:profileDate(employee.confirmation_date)},
+    ]} note="Compensation, bank details, and payroll calculations are managed separately."/>
+    <EmployeeProfileCategory title="Additional details">
+      <EmployeeAdditionalDetails employeeId={employee.id}/>
+    </EmployeeProfileCategory>
+  </div>;
+}
 
 export async function fetchActiveManagers(){
   const all:Employee[]=[];let cursor:string|null=null;
@@ -297,8 +381,13 @@ export async function fetchActiveManagers(){
    </section>}
    {profileBusy&&<LoadingState label="Loading employee profile…"/>}
    {profileError&&<p className="error-banner" role="alert">{profileError}</p>}
-    {profile&&<section className="panel employee-profile-panel">
-        <div className="section-heading"><div><h2>{profile.employee.full_name}</h2><p>{profile.employee.employee_code} · {profile.employee.work_email??"No work email"}</p></div><button className="icon-button" aria-label={profileRoute?"Back to employees":"Close employee profile"} onClick={()=>{setDetailEditor(null);if(preview)URL.revokeObjectURL(preview.url);setPreview(null);setProfile(null);if(profileRoute){setLocation("/employees");return;}if(detailsMode){setSelectedEmployeeId(null);setEmployeeLookup("");}}}>{profileRoute?<ArrowLeft size={17}/>:<X size={17}/>}</button></div>
+    {profile&&<section className={`panel employee-profile-panel${profileRoute?" is-profile-page":""}`}>
+        {profileRoute?<header className="employee-profile-hero">
+          <button type="button" className="icon-button employee-profile-back" aria-label="Back to employees" onClick={()=>{setDetailEditor(null);if(preview)URL.revokeObjectURL(preview.url);setPreview(null);setProfile(null);setLocation("/employees");}}><ArrowLeft size={17}/></button>
+          <span className="employee-profile-hero-avatar" aria-hidden="true">{profile.employee.full_name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase()}</span>
+          <div className="employee-profile-hero-copy"><span className="employee-profile-kicker">Employee profile</span><h1>{profile.employee.full_name}</h1><p>{profile.employee.employee_code} · {profile.employee.job_title??"Role not set"} · {profile.employee.work_email??"No work email"}</p></div>
+          <div className="employee-profile-hero-actions"><span className={`hr-status ${profile.employee.status}`}>{statusNames[profile.employee.status]}</span><button type="button" className="primary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Edit profile</button></div>
+        </header>:<div className="section-heading"><div><h2>{profile.employee.full_name}</h2><p>{profile.employee.employee_code} · {profile.employee.work_email??"No work email"}</p></div><button className="icon-button" aria-label="Close employee profile" onClick={()=>{setDetailEditor(null);if(preview)URL.revokeObjectURL(preview.url);setPreview(null);setProfile(null);if(detailsMode){setSelectedEmployeeId(null);setEmployeeLookup("");}}}><X size={17}/></button></div>}
        {detailsMode&&<section className="employee-legacy-details" aria-label="Employee detail sections">
          <div className="employee-legacy-details-heading">
            <span><ClipboardList size={14}/>Details</span>
@@ -309,14 +398,19 @@ export async function fetchActiveManagers(){
          </div>
          {detailsSectionsExpanded&&<div className="employee-legacy-details-grid" id="employee-detail-section-grid">{visibleEmployeeDetailSections.map(({key,label,icon:Icon})=><button type="button" className="employee-legacy-section-card" key={key} onClick={()=>chooseDetailSection(key)}><Icon size={13}/><span>{label}</span></button>)}</div>}
        </section>}
-       {!detailsMode&&<div className="employee-section-links" aria-label="Employee profile sections">
-        <button className={profileSection==="overview"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="overview"} onClick={()=>setProfileSection("overview")}>Profile &amp; assignments</button>
+        {!detailsMode&&<div className="employee-section-links" aria-label="Employee profile sections">
+         <button className={profileSection==="overview"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="overview"} onClick={()=>setProfileSection("overview")}>{profileRoute?"Profile":"Profile &amp; assignments"}</button>
         <button className={profileSection==="documents"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="documents"} onClick={()=>setProfileSection("documents")}>Documents</button>
         <button className={profileSection==="history"?"secondary-button selected":"secondary-button"} aria-pressed={profileSection==="history"} onClick={()=>setProfileSection("history")}>Employment history</button>
-          <button className="secondary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Modify employee</button>
+           {!profileRoute&&<button className="secondary-button" onClick={()=>void start(profile.employee)}><Edit3 size={14}/>Modify employee</button>}
        </div>}
-      {profileSection==="overview"&&<EmployeeAdditionalDetails employeeId={profile.employee.id}/>}
-      {profileSection==="overview"&&!detailsMode&&<>
+       {profileSection==="overview"&&profileRoute&&<EmployeeProfileCategories
+         employee={profile.employee}
+         companyName={profile.employee.company_id?companies.find(item=>item.id===profile.employee.company_id)?.legal_name??companies.find(item=>item.id===profile.employee.company_id)?.code??"Current company":"Unassigned"}
+         employeeCategoryName={profile.employee.employee_category_id?employeeCategories.find(item=>item.id===profile.employee.employee_category_id)?.name??"Current category":"Not assigned"}
+       />}
+       {profileSection==="overview"&&!profileRoute&&<EmployeeAdditionalDetails employeeId={profile.employee.id}/>}
+       {profileSection==="overview"&&!detailsMode&&!profileRoute&&<>
     <dl className="employee-profile-grid">
      <div><dt>Employment</dt><dd>{employmentNames[profile.employee.employment_type]}</dd></div><div><dt>Status</dt><dd>{statusNames[profile.employee.status]}</dd></div><div><dt>Job title</dt><dd>{profile.employee.job_title??"Not set"}</dd></div><div><dt>Department</dt><dd>{profile.employee.department_name??"Not assigned"}</dd></div><div><dt>Designation</dt><dd>{profile.employee.designation_name??"Not assigned"}</dd></div><div><dt>Location</dt><dd>{profile.employee.location_name??"Not assigned"}</dd></div><div><dt>Manager</dt><dd>{profile.employee.manager_name??"Not assigned"}</dd></div><div><dt>Hire date</dt><dd>{profile.employee.hire_date??"Not recorded"}</dd></div>
       <div><dt>Date of birth</dt><dd>{profile.employee.date_of_birth??"Not recorded"}</dd></div>
