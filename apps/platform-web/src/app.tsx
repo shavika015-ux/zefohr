@@ -44,7 +44,6 @@ import { BandsPage, BusinessUnitsPage, CostCentersPage, DocumentTypesPage, Grade
 import { EmployeeHomePage } from "./modules/core/pages/employee-home";
 import { ManagerDashboard } from "./modules/core/components/manager-dashboard";
 import { HrAdminDashboard } from "./modules/core/components/hr-admin-dashboard";
-import { AdminDashboardShell } from "./modules/core/components/admin-dashboard";
 import { SalaryDetailsPage } from "./modules/payroll/pages/salary-details";
 import { MyPayslipsPage } from "./modules/payroll/pages/my-payslips";
 import { TaxDeclarationReviewPage, TaxDeclarationsPage } from "./modules/payroll/pages/tax-declarations";
@@ -213,8 +212,8 @@ function PortalContent() {
     <Route path="/imports/designations">{can("hrms.masters.view")&&can("hrms.masters.import")&&can("hrms.masters.create") ? <CoreImportPage kind="designations" /> : <RestrictedPage />}</Route>
     <Route path="/imports/locations">{can("hrms.masters.view")&&can("hrms.masters.import")&&can("hrms.masters.create") ? <CoreImportPage kind="locations" /> : <RestrictedPage />}</Route>
     <Route path="/reporting-structure">{can("hrms.masters.view") ? <ReportingStructurePage /> : <RestrictedPage />}</Route>
-    <Route path="/team/access">{session.user.role === "owner" ? <AdminDashboardShell activeNav="/team"><TeamUsersPage initialTab="roles" /></AdminDashboardShell> : <RestrictedPage />}</Route>
-    <Route path="/team">{session.user.role === "owner" ? <AdminDashboardShell activeNav="/team"><TeamUsersPage /></AdminDashboardShell> : <RestrictedPage />}</Route>
+    <Route path="/team/access">{session.user.role === "owner" ? <TeamUsersPage initialTab="roles" /> : <RestrictedPage />}</Route>
+    <Route path="/team">{session.user.role === "owner" ? <TeamUsersPage /> : <RestrictedPage />}</Route>
     <Route path="/attendance">{canModule("attendance","hrms.attendance.manage") ? <AttendancePage /> : <RestrictedPage />}</Route>
     <Route path="/team-attendance">{canModule("attendance","hrms.attendance.view") && (session.user.role === "manager" || can("hrms.attendance.manage")) ? <TeamAttendancePage /> : <RestrictedPage />}</Route>
     <Route path="/my-attendance">{canModule("attendance","hrms.attendance.view") && (session.user.role === "employee" || session.user.accessProfileAssigned) ? <MyAttendancePage /> : <RestrictedPage />}</Route>

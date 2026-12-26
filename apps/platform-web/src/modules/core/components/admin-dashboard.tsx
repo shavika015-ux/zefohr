@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { api } from "../../../lib/api";
 import { formatDate, type Subscription, type User } from "../../../lib/types";
 import { buildGettingStartedSteps, buildGoLiveChecks, loadSnapshot, type GoLiveCheck } from "../../../pages/setup-journey";
+import { TeamUsersPage } from "../../../pages/team-users";
 import "./admin-dashboard.css";
 
 type Office = { name: string; staff: number };
@@ -73,23 +74,10 @@ function Metric({ tone, label, value, note }: { tone: string; label: string; val
   return <article className={`adm-metric is-${tone}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>;
 }
 
-export function AdminDashboardShell({ activeNav = "/", children }: { activeNav?: string; children: ReactNode }) {
-  return <section className="adm" aria-label="Admin dashboard">
-    <nav className="adm-subnav" aria-label="Admin pages">
-      <Link href="/" aria-current={activeNav === "/" ? "page" : undefined}>Admin dashboard</Link>
-      <Link href="/team" aria-current={activeNav === "/team" ? "page" : undefined}>Users and roles</Link>
-      <Link href="/company-setup" aria-current={activeNav === "/company-setup" ? "page" : undefined}>Company setup</Link>
-      <Link href="/locations" aria-current={activeNav === "/locations" ? "page" : undefined}>Locations</Link>
-      <Link href="/masters/approval-workflows" aria-current={activeNav === "/masters/approval-workflows" ? "page" : undefined}>Workflows</Link>
-      <Link href="/settings/more" aria-current={activeNav === "/settings/more" ? "page" : undefined}>Settings</Link>
-    </nav>
-    <div className="adm-body">
-      {children}
-    </div>
-  </section>;
-}
+type AdminTab = "dashboard" | "users-roles";
 
 export function AdminDashboard({ user, subscription }: { user: User; subscription: Subscription }) {
+  const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [failed, setFailed] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -145,11 +133,23 @@ export function AdminDashboard({ user, subscription }: { user: User; subscriptio
   const roles = summary?.role_counts;
   const renews = subscription.auto_renew && !subscription.cancel_at_period_end;
 
-  return <AdminDashboardShell activeNav="/">
+  return <section className="adm" aria-label="Admin dashboard">
+    <nav className="adm-subnav" aria-label="Admin pages">
+      <button type="button" aria-current={activeTab === "dashboard" ? "page" : undefined} onClick={() => setActiveTab("dashboard")}>Admin dashboard</button>
+      <button type="button" aria-current={activeTab === "users-roles" ? "page" : undefined} onClick={() => setActiveTab("users-roles")}>Users and roles</button>
+      <Link href="/company-setup">Company setup</Link>
+      <Link href="/locations">Locations</Link>
+      <Link href="/masters/approval-workflows">Workflows</Link>
+      <Link href="/settings/more">Settings</Link>
+    </nav>
+    <div className="adm-body">
+    {activeTab === "users-roles"
+      ? <TeamUsersPage />
+      : <>
       <header className="adm-heading">
         <div><h1>Admin dashboard</h1><p>Company health at a glance. Fix the items below before the next payroll run.</p></div>
         <div className="adm-actions">
-          <Link href="/team" className="adm-button">Invite user</Link>
+          <button type="button" className="adm-button" onClick={() => setActiveTab("users-roles")}>Invite user</button>
           <Link href="/go-live-check" className="adm-button is-primary">Open go-live checklist</Link>
         </div>
       </header>
@@ -205,5 +205,7 @@ export function AdminDashboard({ user, subscription }: { user: User; subscriptio
           </section>
         </div>
       </div>
-  </AdminDashboardShell>;
+    </>}
+    </div>
+  </section>;
 }

@@ -12,8 +12,8 @@
 
 .adm { color: #0f1b3d; }
 .adm-subnav { display: flex; gap: 26px; overflow-x: auto; padding: 0 19px; border-bottom: 1px solid #dde4ef; background: #fff; }
-.adm-subnav a { flex: 0 0 auto; padding: 12px 0 11px; border-bottom: 3px solid transparent; color: #55627a; font-size: 12.5px; }
-.adm-subnav a[aria-current="page"] { border-bottom-color: #0a8fd6; color: #00297a; font-weight: 600; }
+.adm-subnav a, .adm-subnav button { flex: 0 0 auto; padding: 12px 0 11px; border: none; border-bottom: 3px solid transparent; background: none; color: #55627a; font-size: 12.5px; cursor: pointer; font-family: inherit; }
+.adm-subnav a[aria-current="page"], .adm-subnav button[aria-current="page"] { border-bottom-color: #0a8fd6; color: #00297a; font-weight: 600; }
 .adm-body { padding: 13px 19px 20px; }
 .adm-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 9px; }
 .workspace .adm-heading h1 { margin: 0; color: #0f1b3d; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
@@ -63,8 +63,8 @@
 :root[data-theme="dark"] .adm-metric { border-top-color: #0a8fd6; }
 :root[data-theme="dark"] .adm-attention th { background: #1b2a45; }
 :root[data-theme="dark"] .adm-attention td { border-color: #293a5b; }
-:root[data-theme="dark"] .adm-subnav a, :root[data-theme="dark"] .adm-heading p, :root[data-theme="dark"] .adm-metric span, :root[data-theme="dark"] .adm-metric small, :root[data-theme="dark"] .adm-attention th { color: #a5b4cd; }
-:root[data-theme="dark"] .adm-subnav a[aria-current="page"], :root[data-theme="dark"] .adm-attention td a, :root[data-theme="dark"] .adm-link { color: #82caff; }
+:root[data-theme="dark"] .adm-subnav a, :root[data-theme="dark"] .adm-subnav button, :root[data-theme="dark"] .adm-heading p, :root[data-theme="dark"] .adm-metric span, :root[data-theme="dark"] .adm-metric small, :root[data-theme="dark"] .adm-attention th { color: #a5b4cd; }
+:root[data-theme="dark"] .adm-subnav a[aria-current="page"], :root[data-theme="dark"] .adm-subnav button[aria-current="page"], :root[data-theme="dark"] .adm-attention td a, :root[data-theme="dark"] .adm-link { color: #82caff; }
 :root[data-theme="dark"] .adm-button { border-color: #4b6aa8; background: #1b2a45; color: #e6edf9; }
 
 @media (max-width: 960px) {
