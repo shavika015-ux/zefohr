@@ -196,6 +196,7 @@ function PortalContent() {
     <Route path="/masters/companies"><Redirect to="/settings/account" /></Route>
     <Route path="/organisations/features">{session.user.role === "platform_admin" ? <OrganisationFeaturesPage /> : <RestrictedPage />}</Route>
     <Route path="/employees/new">{can("hrms.employees.create") ? <AddEmployeePage /> : <RestrictedPage />}</Route>
+    <Route path="/employees/:employeeId">{can("hrms.employees.view") ? <EmployeesPage /> : <RestrictedPage />}</Route>
     <Route path="/employees">{can("hrms.employees.view") ? <EmployeesPage /> : <RestrictedPage />}</Route>
     <Route path="/company-setup-import">{can("hrms.masters.view")&&can("hrms.masters.import")&&can("hrms.masters.create") ? <CompanySetupImportPage /> : <RestrictedPage />}</Route>
     <Route path="/employee-details">{can("hrms.employees.view") ? <EmployeesPage detailsMode /> : <RestrictedPage />}</Route>

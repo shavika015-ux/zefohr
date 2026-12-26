@@ -38,4 +38,6 @@ export const pageTitles: Record<string, string> = {
   "/organisations/features": "Organisation features",
 };
 
-export const sectionFor = (path: string) => sections.find((section) => section.tabs.some(([tab]) => tab === path));
+export const sectionFor = (path: string) => sections.find((section) => section.tabs.some(([tab]) =>
+  tab === path || (tab === "/employees" && path.startsWith("/employees/") && path !== "/employees/new")
+));

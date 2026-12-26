@@ -505,14 +505,15 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const tabs: Array<readonly [string, string]> = masterTabs.length
     ? masterTabs.map((item) => [item.path, item.label] as const)
     : section?.tabs.filter(([path]) => canViewPath(path)) ?? [];
+  const employeeProfileRoute = /^\/employees\/[^/]+$/.test(navPath) && navPath !== "/employees/new";
   // The salary masters stand on their own, without the Payroll tab bar.
   const isSalaryMaster = /^\/payroll\/salary-(?:components|structures)$/.test(navPath);
   const modulePageTabs = !isLocationSetupReturn && !isSalaryMaster && tabs.length > 1 ? <nav className="module-page-tabs" aria-label={`${masterTabs.length ? "Master Data" : section!.title} pages`}>
     {tabs.map(([path, tabLabel]) => <Link
       key={path}
       href={path}
-      className={`module-page-tab ${navPath === path ? "is-active" : ""}`}
-      aria-current={navPath === path ? "page" : undefined}
+      className={`module-page-tab ${navPath === path || (employeeProfileRoute && path === "/employees") ? "is-active" : ""}`}
+      aria-current={navPath === path || (employeeProfileRoute && path === "/employees") ? "page" : undefined}
       onClick={() => { setMobileOpen(false); setMoreOpen(false); }}
     >{tabLabel}</Link>)}
   </nav> : null;
