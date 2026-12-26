@@ -341,7 +341,7 @@ export function EmployeeImportPage() {
           </main>
 
           <aside className="ei-side" aria-label="Import guidance">
-            <section className="ei-side-card">
+            <section className="ei-side-card ei-steps-card">
               <h3>Import, in three steps</h3>
               <div className="ei-steps">
                 <div className="ei-step-item"><span className="ei-step-index">1</span><div><strong>Download the template</strong><p>Keep sheet names and field headers unchanged.</p></div></div>

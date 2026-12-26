@@ -394,6 +394,10 @@
   background: #f7fbf9;
 }
 
+.ei-steps-card {
+  background: #fff;
+}
+
 .ei-side-card h3 {
   margin: 0;
   color: #2c4e5b;
