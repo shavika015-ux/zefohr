@@ -577,9 +577,9 @@ export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUse
 
   return <>
     <PageHeading
-      title="Team access"
+      title="Users and roles"
       description="Invite users and assign the modules and sections they can access."
-      action={activeTab === "members" && <button className="primary-button" onClick={openInvite}><CirclePlus size={16} />Invite member</button>}
+      action={activeTab === "members" && <button className="primary-button" onClick={openInvite}><CirclePlus size={16} />Invite a user</button>}
     />
     <div className="warning-banner team-access-note">
       Only the Super Admin can assign roles and module access. The active role controls the menus and permissions for that session; direct module access can further restrict it. User and role administration stay owner-only. Payroll review and locking still require a different person from the preparer.
@@ -587,11 +587,11 @@ export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUse
     {notice && <p className="success-banner" role="status">{notice}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
 
-    <div className="team-access-tabs" role="tablist" aria-label="Team access settings">
+    <div className="team-access-tabs" role="tablist" aria-label="Users and roles settings">
       <button role="tab" aria-selected={activeTab === "members"} className={activeTab === "members" ? "active" : ""}
         onClick={() => setActiveTab("members")}>Members</button>
       <button role="tab" aria-selected={activeTab === "roles"} className={activeTab === "roles" ? "active" : ""}
-        onClick={() => { setActiveTab("roles"); if (!roleCatalog) void loadRoles(); }}>Roles &amp; permissions</button>
+        onClick={() => { setActiveTab("roles"); if (!roleCatalog) void loadRoles(); }}>Permissions</button>
       <button role="tab" aria-selected={activeTab === "role-master"} className={activeTab === "role-master" ? "active" : ""}
         onClick={() => { setActiveTab("role-master"); if (!roleCatalog) void loadRoles(); }}>Role Master</button>
       <button role="tab" aria-selected={activeTab === "audit"} className={activeTab === "audit" ? "active" : ""}
@@ -601,7 +601,7 @@ export function TeamUsersPage({ initialTab = "members" }: { initialTab?: TeamUse
     {activeTab === "members" && <>
     {showInvite && <section className="panel hr-form-panel">
       <div className="section-heading">
-        <div><h2>Invite a workspace member</h2><p>They’ll receive a one-time link to set their password.</p></div>
+        <div><h2>Invite a user</h2><p>They’ll receive a one-time link to set their password.</p></div>
         <button className="icon-button" aria-label="Close invitation form" onClick={() => setShowInvite(false)}><X size={17} /></button>
       </div>
       <form className="hr-form-grid" onSubmit={(event) => void invite(event)}>

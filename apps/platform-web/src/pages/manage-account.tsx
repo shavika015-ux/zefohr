@@ -103,7 +103,7 @@ export function ManageAccountPage({ canManageUsers, canViewSubscription }: {
     }
   };
   const accountAreas: AccountDestination[] = [
-    { label: "Users", href: canManageUsers ? "/team" : undefined, icon: UsersRound },
+    { label: "Users and roles", href: canManageUsers ? "/team" : undefined, icon: UsersRound },
     { label: "Organization Setup", icon: Building2 },
     { label: "User Access Control", href: canManageUsers ? "/team/access" : undefined, icon: ShieldCheck },
     { label: "Manage Service", href: "/settings/more", icon: Settings2 },

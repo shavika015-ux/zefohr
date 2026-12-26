@@ -36,7 +36,7 @@ const navigation = [
   { path: "/designations", label: "Designations", icon: BriefcaseBusiness },
   { path: "/locations", label: "Work locations", icon: MapPin },
   { path: "/reporting-structure", label: "Reporting structure", icon: Network },
-  { path: "/team", label: "Team access", icon: UsersRound },
+  { path: "/team", label: "Users and roles", icon: UsersRound },
   { path: "/attendance", label: "Attendance", icon: CalendarCheck2 },
   { path: "/team-attendance", label: "Team attendance", icon: CalendarCheck2 },
   { path: "/my-attendance", label: "My attendance", icon: CalendarCheck2 },

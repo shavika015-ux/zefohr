@@ -545,7 +545,7 @@ input:focus, select:focus { border-color: var(--cyan); }
 .hr-form-actions { display:flex; align-items:center; gap:9px; align-self:end; flex-wrap:wrap; }
 .hr-form-actions .primary-button,.hr-form-actions .secondary-button { min-height:40px; }
 .hr-table-scroll { margin-top:12px; border:1px solid var(--line); border-radius:16px; background:#fff; }
-.hr-table { width:100%; min-width:760px; border-collapse:collapse; text-align:left; }
+.hr-table { width:100%; min-width:960px; border-collapse:collapse; text-align:left; }
 .hr-table th { padding:13px 15px; background:#f4f7fb; color:#55627a; font-size:9px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; }
 .hr-sort-button { display:inline-flex; align-items:center; gap:6px; padding:0; border:0; background:transparent; color:inherit; font:inherit; letter-spacing:inherit; text-transform:inherit; }
 .hr-sort-button:hover,.hr-sort-button:focus-visible { color:#123f91; }

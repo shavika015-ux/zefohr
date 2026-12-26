@@ -223,7 +223,7 @@ export function OffboardingPage() {
     <PageHeading title="Offboarding" description="Plan the last working day, track handover tasks, and close access without deleting employment history." />
     <div className="offboarding-access-note">
       <UserRoundX size={17} />
-      <p>Closing a case marks the employee as terminated and blocks HRMS self-service. The workspace owner controls full sign-in deactivation{session.user?.role === "owner" ? <> in <Link href="/team">Team access</Link></> : " in Team access"}.</p>
+      <p>Closing a case marks the employee as terminated and blocks HRMS self-service. The workspace owner controls full sign-in deactivation{session.user?.role === "owner" ? <> in <Link href="/team">Users and roles</Link></> : " in Users and roles"}.</p>
     </div>
     {notice && <p className="success-banner" role="status">{notice}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
