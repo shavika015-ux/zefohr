@@ -607,27 +607,17 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     {notice && <p className="success-banner" role="status">{notice}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
 
-    <header className="uar-header">
-      <h1>Users and roles</h1>
-    </header>
-
-    <div className="uar-tabs" role="tablist" aria-label="Users and roles">
-      <button role="tab" aria-selected={activeTab === "roles"} className={activeTab === "roles" ? "active" : ""}
-        onClick={() => setActiveTab("roles")}>Roles</button>
-      <button role="tab" aria-selected={activeTab === "permissions"} className={activeTab === "permissions" ? "active" : ""}
-        onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>Permissions</button>
-      <button role="tab" aria-selected={activeTab === "audit"} className={activeTab === "audit" ? "active" : ""}
-        onClick={() => { setActiveTab("audit"); void loadAudit(1); }}>Access audit</button>
-    </div>
-
     {activeTab === "roles" && <>
       <div className="uar-split">
         <div className="uar-main">
           <div className="uar-sub-header">
-            <div><span className="uar-subtitle">Who can see and do what</span></div>
+            <div className="uar-sub-header-text">
+              <h2>Roles</h2>
+              <span className="uar-subtitle">Who can see and do what</span>
+            </div>
             <div className="uar-sub-actions">
-              <button className="secondary-button compact-button" onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>+ Add role</button>
-              <button className="secondary-button compact-button" onClick={openInvite}>+ Invite user</button>
+              <button type="button" className="uar-btn-outline" onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>+ Add role</button>
+              <button type="button" className="uar-btn-filled" onClick={openInvite}>+ Invite user</button>
             </div>
           </div>
 
@@ -645,16 +635,16 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
             </table>
           </div>}
 
-          <p className="uar-tip">Tip: keep the person who prepares payroll different from the person who approves it. Payroll cannot be released without the second person.</p>
+          <p className="uar-tip"><strong>Tip:</strong> keep the person who prepares payroll different from the person who approves it. Payroll cannot be released without the second person.</p>
         </div>
 
         <aside className="uar-sidebar">
           <h2>Invite a user</h2>
           <p className="uar-sidebar-hint">They get an email to set a password</p>
           <form className="uar-invite-form" onSubmit={(event) => void invite(event)}>
-            <label>Name *<input required maxLength={160} value={form.full_name} placeholder="" onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></label>
-            <label>Work email *<input required type="email" maxLength={254} value={form.email} placeholder="" onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-            <label>Role *
+            <label>Name <span className="uar-required">*</span><input required type="text" maxLength={160} value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></label>
+            <label>Work email <span className="uar-required">*</span><input required type="email" maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+            <label>Role <span className="uar-required">*</span>
               <div className="uar-role-select-row">
                 <select value={form.role_codes[0] ?? "employee"} disabled={busy} onChange={(event) => {
                   const role_codes = [event.target.value];
@@ -670,14 +660,19 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
                 <option value="all">All locations</option>
               </select>
             </label>
-            <label className="uar-toggle-label">
-              <input type="checkbox" />
-              <span>Require 2-step sign in</span>
-            </label>
-            <small className="uar-toggle-hint">Mandatory for payroll roles</small>
+            <div className="uar-toggle-row">
+              <div className="uar-toggle-row-text">
+                <span>Require 2-step sign in</span>
+                <small>Mandatory for payroll roles</small>
+              </div>
+              <label className="uar-toggle-switch">
+                <input type="checkbox" />
+                <span className="uar-toggle-track" />
+              </label>
+            </div>
             <div className="uar-invite-actions">
-              <button type="button" className="secondary-button" onClick={() => { setForm({ full_name: "", email: "", role_codes: ["employee"], permission_codes: permissionsForRoles(roleCatalog, ["employee"]) }); }}>Cancel</button>
-              <button className="primary-button" disabled={busy || !roleCatalog}>Send invite</button>
+              <button type="button" className="uar-btn-cancel" onClick={() => { setForm({ full_name: "", email: "", role_codes: ["employee"], permission_codes: permissionsForRoles(roleCatalog, ["employee"]) }); }}>Cancel</button>
+              <button type="submit" className="uar-btn-send" disabled={busy || !roleCatalog}>Send invite</button>
             </div>
           </form>
         </aside>
@@ -691,13 +686,16 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
         : <div className="uar-split">
           <div className="uar-main">
             <div className="uar-sub-header">
-              <div><span className="uar-subtitle">Tick what this role can do in each area</span></div>
+              <div className="uar-sub-header-text">
+                <h2>Permissions</h2>
+                <span className="uar-subtitle">Tick what this role can do in each area</span>
+              </div>
               <div className="uar-sub-actions">
-                <button className="secondary-button compact-button" disabled={busy} onClick={() => {
+                <button type="button" className="uar-btn-outline" disabled={busy} onClick={() => {
                   setEditingCustomRole(null);
                   setCustomRoleForm({ name: "", description: "", base_role: "employee", permission_codes: [] });
                 }}>Cancel</button>
-                <button className="primary-button compact-button" disabled={busy} onClick={() => {
+                <button type="button" className="uar-btn-filled" disabled={busy} onClick={() => {
                   if (selectedPermRole) void saveRolePermissions(selectedPermRole);
                 }}>Save role</button>
               </div>
@@ -723,13 +721,13 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
               </table>
             </div>
 
-            <p className="uar-tip">Maker and checker: a role cannot have both Payroll: run and Payroll: approve &amp; pay. Approve &amp; pay is locked here for that reason.</p>
+            <p className="uar-tip"><strong>Tip:</strong> a role cannot have both Payroll: run and Payroll: approve &amp; pay. Approve &amp; pay is locked here for that reason.</p>
           </div>
 
           <aside className="uar-sidebar">
             <h2>Role details</h2>
             <form className="uar-invite-form" onSubmit={(event) => void saveCustomRole(event)}>
-              <label>Role name *<input required maxLength={80} value={customRoleForm.name}
+              <label>Role name <span className="uar-required">*</span><input required type="text" maxLength={80} value={customRoleForm.name}
                 onChange={(event) => setCustomRoleForm((current) => ({ ...current, name: event.target.value }))} /></label>
               <label>Description<textarea maxLength={500} rows={2} value={customRoleForm.description}
                 onChange={(event) => setCustomRoleForm((current) => ({ ...current, description: event.target.value }))} /></label>
@@ -752,10 +750,26 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
                 <label>Departments<select defaultValue="all"><option value="all">All departments</option></select></label>
               </div>
 
-              <label className="uar-toggle-label"><input type="checkbox" /><span>See salary details</span></label>
-              <small className="uar-toggle-hint">Pay, bank and PAN</small>
-              <label className="uar-toggle-label"><input type="checkbox" /><span>Require 2-step sign in</span></label>
-              <small className="uar-toggle-hint">Mandatory for payroll roles</small>
+              <div className="uar-toggle-row">
+                <div className="uar-toggle-row-text">
+                  <span>See salary details</span>
+                  <small>Pay, bank and PAN</small>
+                </div>
+                <label className="uar-toggle-switch">
+                  <input type="checkbox" />
+                  <span className="uar-toggle-track" />
+                </label>
+              </div>
+              <div className="uar-toggle-row">
+                <div className="uar-toggle-row-text">
+                  <span>Require 2-step sign in</span>
+                  <small>Mandatory for payroll roles</small>
+                </div>
+                <label className="uar-toggle-switch">
+                  <input type="checkbox" />
+                  <span className="uar-toggle-track" />
+                </label>
+              </div>
             </form>
 
             <div className="uar-role-picker">
