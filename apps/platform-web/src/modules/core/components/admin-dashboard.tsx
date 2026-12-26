@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "wouter";
 import { api } from "../../../lib/api";
 import { formatDate, type Subscription, type User } from "../../../lib/types";
@@ -73,6 +73,22 @@ function Metric({ tone, label, value, note }: { tone: string; label: string; val
   return <article className={`adm-metric is-${tone}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article>;
 }
 
+export function AdminDashboardShell({ activeNav = "/", children }: { activeNav?: string; children: ReactNode }) {
+  return <section className="adm" aria-label="Admin dashboard">
+    <nav className="adm-subnav" aria-label="Admin pages">
+      <Link href="/" aria-current={activeNav === "/" ? "page" : undefined}>Admin dashboard</Link>
+      <Link href="/team" aria-current={activeNav === "/team" ? "page" : undefined}>Users and roles</Link>
+      <Link href="/company-setup" aria-current={activeNav === "/company-setup" ? "page" : undefined}>Company setup</Link>
+      <Link href="/locations" aria-current={activeNav === "/locations" ? "page" : undefined}>Locations</Link>
+      <Link href="/masters/approval-workflows" aria-current={activeNav === "/masters/approval-workflows" ? "page" : undefined}>Workflows</Link>
+      <Link href="/settings/more" aria-current={activeNav === "/settings/more" ? "page" : undefined}>Settings</Link>
+    </nav>
+    <div className="adm-body">
+      {children}
+    </div>
+  </section>;
+}
+
 export function AdminDashboard({ user, subscription }: { user: User; subscription: Subscription }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [failed, setFailed] = useState(false);
@@ -129,16 +145,7 @@ export function AdminDashboard({ user, subscription }: { user: User; subscriptio
   const roles = summary?.role_counts;
   const renews = subscription.auto_renew && !subscription.cancel_at_period_end;
 
-  return <section className="adm" aria-label="Admin dashboard">
-    <nav className="adm-subnav" aria-label="Admin pages">
-      <Link href="/" aria-current="page">Admin dashboard</Link>
-      <Link href="/team">Users and roles</Link>
-      <Link href="/company-setup">Company setup</Link>
-      <Link href="/locations">Locations</Link>
-      <Link href="/masters/approval-workflows">Workflows</Link>
-      <Link href="/settings/more">Settings</Link>
-    </nav>
-    <div className="adm-body">
+  return <AdminDashboardShell activeNav="/">
       <header className="adm-heading">
         <div><h1>Admin dashboard</h1><p>Company health at a glance. Fix the items below before the next payroll run.</p></div>
         <div className="adm-actions">
@@ -198,6 +205,5 @@ export function AdminDashboard({ user, subscription }: { user: User; subscriptio
           </section>
         </div>
       </div>
-    </div>
-  </section>;
+  </AdminDashboardShell>;
 }
