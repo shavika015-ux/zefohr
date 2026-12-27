@@ -1,45 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { financialYear } from "./steps-company";
-import { Checks, Chips, Section, Select, StepShell, Text, useAction, useForm, type StepContext } from "./ui";
-
-function Toggle({ form, name, label, help }: { form: ReturnType<typeof useForm>; name: string; label: string; help: string }) {
-  return <label className="cs-toggle"><span><strong>{label}</strong><small>{help}</small></span>
-    <input type="checkbox" role="switch" aria-label={label} checked={form.on(name)} onChange={(event) => form.set(name, event.target.checked)} /></label>;
-}
-
-export function PortalStep({ ctx }: { ctx: StepContext }) {
-  const form = useForm(ctx, "portal", {
-    portal_enabled: true, show_payslips: true, leave_attendance: true, profile_changes: true,
-    default_regime: "New regime", declaration_opens: "Immediately", reminder_every: "7 days", show_estimate: true, lock_after_proof: true,
-    sections: ["80C"],
-  });
-  const { busy, error, run } = useAction();
-  const submit = () => run(async () => { await ctx.save("portal", form.data); ctx.next(); });
-  return <StepShell ctx={ctx} title="Portal and declarations" subtitle="Employees sign in here to see payslips, apply for leave and declare investments." busy={busy} error={error} onSave={submit}>
-    <Section letter="A" title="Employee portal">
-      <Toggle form={form} name="portal_enabled" label="Enable employee portal" help="Work email sign-in" />
-      <Toggle form={form} name="show_payslips" label="Show payslips" help="Visible from the first pay day" />
-      <Toggle form={form} name="leave_attendance" label="Leave and attendance" help="Check in, apply leave, regularize" />
-      <Toggle form={form} name="profile_changes" label="Profile changes" help="Need HR approval for bank, PAN and address" />
-      <div className="cs-toggle"><span><strong>Send invites on</strong><small>The date you plan to invite employees</small></span><Text form={form} name="invite_date" label="" type="date" /></div>
-    </Section>
-    <Section letter="B" title="Tax declarations (Form 124)">
-      <div className="cs-grid cols-3">
-        <Select form={form} name="default_regime" label="Default tax regime" />
-        <Select form={form} name="declaration_opens" label="Declaration opens" />
-        <Text form={form} name="declaration_closes" label="Declaration closes" type="date" />
-        <Text form={form} name="proof_submission" label="Proof submission until" type="date" />
-        <Select form={form} name="reminder_every" label="Reminder every" />
-        <Text form={form} name="regime_change_until" label="Regime change until" type="date" />
-      </div>
-      <Checks form={form} columns={1} items={[["show_estimate", "Show estimated TDS to the employee while declaring"], ["lock_after_proof", "Lock declarations after the proof date"], ["rent_receipts", "Allow rent receipts and landlord PAN upload"]]} />
-    </Section>
-    <Section letter="C" title="Sections employees can declare">
-      <Chips form={form} name="sections" />
-    </Section>
-    <p className="cs-note">These preferences are saved. They do not yet switch portal features on or off, or send invites.</p>
-  </StepShell>;
-}
+import { Checks, Section, Select, StepShell, Text, useAction, useForm, type StepContext } from "./ui";
 
 export function EmployeesStep({ ctx }: { ctx: StepContext }) {
   const form = useForm(ctx, "employees", { shift: true, leave_policy: true, holiday_calendar: true, salary_template: true, reporting_manager: true });

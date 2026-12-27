@@ -14,7 +14,12 @@ type TaxDeclaration = {
   documents: TaxDocument[];
   employee?: { full_name: string; employee_code: string; work_email: string };
 };
-type TaxData = { sections: TaxSection[]; declarations: TaxDeclaration[] };
+type TaxYear = {
+  financial_year: string; can_declare: boolean; reason: string | null; can_add_proof: boolean; regime_locked: boolean;
+  closes_on: string | null; proof_until: string | null; regime_change_until: string | null;
+};
+type TaxData = { sections: TaxSection[]; declarations: TaxDeclaration[]; default_regime?: "old" | "new"; ask_rent_proof?: boolean; years?: TaxYear[] };
+const dayLabel = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 const currentFinancialYear = () => {
   const now = new Date();
@@ -26,8 +31,8 @@ const statusLabel: Record<TaxDeclaration["status"], string> = {
   draft: "Draft", submitted: "Submitted", approved: "Reviewed", needs_changes: "Changes requested",
 };
 const amountFormat = (value: string | number | null) => value == null
-  ? "No limit configured"
-  : `Configured limit ₹${new Intl.NumberFormat("en-IN").format(Number(value))}`;
+  ? "No yearly limit"
+  : `Limit ₹${new Intl.NumberFormat("en-IN").format(Number(value))}`;
 
 export function TaxDeclarationsPage() {
   const [data, setData] = useState<TaxData | null>(null);
@@ -58,7 +63,14 @@ export function TaxDeclarationsPage() {
     () => data?.declarations.find((item) => item.financial_year === year) ?? null,
     [data, year],
   );
-  const readOnly = !!declaration && ["submitted", "approved"].includes(declaration.status);
+  const access = data?.years?.find((item) => item.financial_year === year) ?? null;
+  const readOnly = (!!declaration && ["submitted", "approved"].includes(declaration.status)) || access?.can_declare === false;
+  const canAddProof = !!declaration && (access ? access.can_add_proof : !readOnly);
+  const canRemoveProof = canAddProof && ["draft", "needs_changes"].includes(declaration!.status);
+  const years = [...new Set([year, ...(data?.years ?? []).map((item) => item.financial_year)])].sort().reverse();
+  const hasAmount = !!data?.sections.some((section) => amounts[section.code]?.trim());
+  const deadlines = access ? [access.closes_on && `Declare by ${dayLabel(access.closes_on)}`, access.regime_change_until && `change regime by ${dayLabel(access.regime_change_until)}`,
+    access.proof_until && `send proofs by ${dayLabel(access.proof_until)}`].filter(Boolean).join(", ") : "";
 
   useEffect(() => {
     const sectionAmounts: Record<string, string> = {};
@@ -67,12 +79,12 @@ export function TaxDeclarationsPage() {
       sectionAmounts[item.code] = item.amount;
       sectionNotes[item.code] = item.note ?? "";
     }
-    setRegime(declaration?.regime ?? "new");
+    setRegime(declaration?.regime ?? data?.default_regime ?? "new");
     setAmounts(sectionAmounts);
     setNotes(sectionNotes);
     setEmployeeNote(declaration?.employee_note ?? "");
     setError("");
-  }, [declaration?.id, declaration?.updated_at, year]);
+  }, [declaration?.id, declaration?.updated_at, year, data?.default_regime]);
 
   const save = async (submit: boolean) => {
     setBusy(true); setError(""); setNotice("");
@@ -158,23 +170,29 @@ export function TaxDeclarationsPage() {
       <section className="panel ess-tax-panel">
         <div className="section-heading"><div><h2>Your declaration</h2><p>Use only the sections configured by your payroll team.</p></div>
           <label className="ess-inline-label">Financial year
-            <input value={year} maxLength={7} onChange={(event) => setYear(event.target.value)} placeholder="2026-27" aria-label="Financial year" />
+            <select value={year} onChange={(event) => setYear(event.target.value)} aria-label="Financial year">{years.map((item) => <option key={item}>{item}</option>)}</select>
           </label>
         </div>
         {declaration?.reviewer_note && <p className="error-banner"><strong>Payroll feedback:</strong> {declaration.reviewer_note}</p>}
+        {access?.reason && <p className="warning-banner" role="status">{access.reason} Contact payroll if you need a change.</p>}
+        {!access?.reason && deadlines && <p className="ess-status">{deadlines}.</p>}
         <form onSubmit={(event) => { event.preventDefault(); void save(false); }}>
           <div className="form-grid">
             <label>Tax regime
-              <select value={regime} onChange={(event) => setRegime(event.target.value as "old" | "new")} disabled={readOnly}>
+              <select value={regime} onChange={(event) => setRegime(event.target.value as "old" | "new")} disabled={readOnly || access?.regime_locked}>
                 <option value="new">New regime</option><option value="old">Old regime</option>
               </select>
             </label>
             <p className="ess-status">Status: <strong>{declaration ? statusLabel[declaration.status] : "Not started"}</strong></p>
           </div>
+          {access?.regime_locked && !readOnly && <p className="ess-status">The last day to change the regime has passed.</p>}
+          {regime === "new" && !readOnly && <p className="ess-status">Most of these deductions do not reduce tax in the new regime, so you can submit without amounts.</p>}
           {!data?.sections.length ? <EmptyState title="No declaration sections are configured">Payroll must activate tax declaration sections before you can add amounts.</EmptyState> :
             <div className="ess-tax-sections">
               {data.sections.map((section) => <section className="ess-tax-section" key={section.code}>
-                <div><h3>{section.name}</h3><p>{section.description || "Enter the amount you are declaring for this section."}</p><small>{amountFormat(section.annual_limit)}</small></div>
+                <div><h3>{section.name}</h3><p>{section.description || "Enter the amount you are declaring for this section."}</p><small>{amountFormat(section.annual_limit)}</small>
+                  {section.annual_limit != null && Number(amounts[section.code]) > Number(section.annual_limit) && <small role="status">Only ₹{new Intl.NumberFormat("en-IN").format(Number(section.annual_limit))} of this can count.</small>}
+                  {data.ask_rent_proof && section.code === "hra_rent" && <small>Attach the rent receipts. If the rent is above ₹1 lakh a year, attach the landlord's PAN and say how you are related.</small>}</div>
                 <label>Amount (₹)
                   <input type="number" min="0" step="0.01" inputMode="decimal" value={amounts[section.code] ?? ""}
                     onChange={(event) => setAmounts((current) => ({ ...current, [section.code]: event.target.value }))}
@@ -193,28 +211,27 @@ export function TaxDeclarationsPage() {
           </label>
           {!readOnly && <div className="button-row">
             <button className="secondary-button" type="submit" disabled={busy}><Check size={15} />Save draft</button>
-            <button className="primary-button" type="button" disabled={busy || !data?.sections.some((section)=>amounts[section.code]?.trim())}
+            <button className="primary-button" type="button" disabled={busy || (regime === "old" && !hasAmount)}
               onClick={(event) => {
                 const form = (event.currentTarget as HTMLButtonElement).form;
-                const hasAmount=data?.sections.some((section)=>amounts[section.code]?.trim());
-                if (form?.reportValidity()&&hasAmount) void save(true);
+                if (form?.reportValidity()) void save(true);
               }}><Send size={15} />Submit to payroll</button>
           </div>}
         </form>
       </section>
 
       <section className="panel ess-tax-docs">
-        <div className="section-heading"><div><h2>Supporting documents</h2><p>Attach proof to a draft or a declaration returned for changes.</p></div><Paperclip size={17} /></div>
-        {declaration && !readOnly && <label className="secondary-button ess-upload">
+        <div className="section-heading"><div><h2>Supporting documents</h2><p>Attach your proofs any time until the last day. New proofs on a reviewed declaration go back to payroll.</p></div><Paperclip size={17} /></div>
+        {canAddProof && <label className="secondary-button ess-upload">
           <Paperclip size={15} /> Add file
           <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={busy}
             onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) void upload(file); event.currentTarget.value = ""; }} />
         </label>}
-        {!declaration?.documents.length ? <EmptyState title="No supporting documents yet">Save a draft before attaching files.</EmptyState> :
+        {!declaration?.documents.length ? <EmptyState title="No supporting documents yet">{declaration ? canAddProof ? "Add your first file." : "Files can no longer be added." : "Save a draft before attaching files."}</EmptyState> :
           <ul className="ess-document-list">{declaration.documents.map((document) => <li key={document.id}>
             <button type="button" className="text-button" onClick={() => void download(document)}>{document.file_name}</button>
             <span>{Math.ceil(document.byte_size / 1024)} KB</span>
-            {!readOnly && <button type="button" className="icon-button" aria-label={`Remove ${document.file_name}`} onClick={() => void removeDocument(document.id)}><Trash2 size={15} /></button>}
+            {canRemoveProof && <button type="button" className="icon-button" aria-label={`Remove ${document.file_name}`} onClick={() => void removeDocument(document.id)}><Trash2 size={15} /></button>}
           </li>)}</ul>}
       </section>
 

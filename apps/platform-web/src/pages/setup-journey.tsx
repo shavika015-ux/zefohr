@@ -5,6 +5,7 @@ import { PageHeading } from "../components/workspace-layout";
 import { LoadingState } from "../components/ui";
 import { rememberSetupStep } from "../components/setup-return";
 import { api } from "../lib/api";
+import { appliesToday, stateCode, type LevyRule, type LevyType } from "../modules/payroll/pages/state-levy-rates";
 import { masters, type MasterRecord } from "../lib/masters";
 import { useSession } from "../lib/session";
 import "./setup-journey.css";
@@ -33,8 +34,11 @@ export type SetupSnapshot = {
   salaryStructures: number | null;
   pfRules: number | null;
   esiRules: number | null;
-  ptRules: number | null;
-  lwfRules: number | null;
+  /** States of the work locations in use. */
+  locationStates: string[] | null;
+  /** Codes of the states whose rule is in force today. */
+  ptStates: string[] | null;
+  lwfStates: string[] | null;
   bonusRules: number | null;
   gratuityRules: number | null;
 };
@@ -132,17 +136,33 @@ async function count(path: string): Promise<number | null> {
   return result ? result.items.length : null;
 }
 
+/** Deactivated rates stay in the history but do not complete a setup step. */
+async function countActiveRates(type: "pf" | "esi"): Promise<number | null> {
+  const result = await safe(api<Collection<{ status: string }>>(`/hrms/payroll/setup/statutory-contributions?contribution_type=${type}`));
+  return result ? result.items.filter((item) => item.status === "active").length : null;
+}
+
+async function statesWithRules(type: LevyType): Promise<string[] | null> {
+  const result = await safe(api<Collection<LevyRule>>(`/hrms/payroll/setup/masters/${type}`));
+  return result ? result.items.filter(appliesToday).map((item) => stateCode(item.state_code)) : null;
+}
+
+async function countInForce(type: "bonus" | "gratuity"): Promise<number | null> {
+  const result = await safe(api<Collection<LevyRule>>(`/hrms/payroll/setup/masters/${type}`));
+  return result ? result.items.filter(appliesToday).length : null;
+}
+
 export async function loadSnapshot(): Promise<SetupSnapshot> {
   const companyQuery = new URLSearchParams({
     page: "1", page_size: "100", status: "all", sort: "code", direction: "asc",
   });
-  const [companies, summary, departments, locations, users, leaveTypes, workSchedule,
+  const [companies, summary, departments, locationList, users, leaveTypes, workSchedule,
     payGroups, payPeriods, payComponents, salaryStructures, pfRules, esiRules,
-    ptRules, lwfRules, bonusRules, gratuityRules] = await Promise.all([
+    ptStates, lwfStates, bonusRules, gratuityRules] = await Promise.all([
     safe(masters.list("companies", companyQuery)),
     safe(api<{ employees: number; departments: number }>("/hrms/core/summary")),
     count("/hrms/core/departments?limit=100"),
-    count("/hrms/core/locations?limit=100"),
+    safe(api<Collection<{ state?: string | null; archived_at?: string | null }>>("/hrms/core/locations?limit=100")),
     count("/hrms/users?limit=50"),
     count("/hrms/leave/types"),
     safe(api<WorkSchedule>("/hrms/work-schedule")),
@@ -150,19 +170,19 @@ export async function loadSnapshot(): Promise<SetupSnapshot> {
     count("/hrms/payroll/setup/periods"),
     count("/hrms/payroll/setup/components"),
     count("/hrms/payroll/setup/salary-structures"),
-    count("/hrms/payroll/setup/statutory-contributions?contribution_type=pf"),
-    count("/hrms/payroll/setup/statutory-contributions?contribution_type=esi"),
-    count("/hrms/payroll/setup/masters/professional_tax"),
-    count("/hrms/payroll/setup/masters/lwf"),
-    count("/hrms/payroll/setup/masters/bonus"),
-    count("/hrms/payroll/setup/masters/gratuity"),
+    countActiveRates("pf"),
+    countActiveRates("esi"),
+    statesWithRules("professional_tax"),
+    statesWithRules("lwf"),
+    countInForce("bonus"),
+    countInForce("gratuity"),
   ]);
   const company = companies?.items.find((item) => item.status === "active") ?? companies?.items[0] ?? null;
   return {
     companyLoaded: companies !== null,
     company: company as Company | null,
     departments: summary?.departments ?? departments,
-    locations,
+    locations: locationList ? locationList.items.length : null,
     users,
     employees: summary?.employees ?? null,
     leaveTypes,
@@ -173,8 +193,9 @@ export async function loadSnapshot(): Promise<SetupSnapshot> {
     salaryStructures,
     pfRules,
     esiRules,
-    ptRules,
-    lwfRules,
+    locationStates: locationList ? [...new Set(locationList.items.flatMap((item) => item.archived_at || !item.state?.trim() ? [] : [item.state.trim()]))] : null,
+    ptStates,
+    lwfStates,
     bonusRules,
     gratuityRules,
   };

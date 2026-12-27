@@ -39,6 +39,19 @@ type RuleForm = {
 
 const BASE_PATH = "/hrms/payroll/setup/statutory-contributions";
 const blankForm: RuleForm = { wage_ceiling: "", employee_rate: "", employer_rate: "", epf_rate:"",eps_rate:"",effective_from: "", effective_to: "" };
+// Central rates as reported in December 2026; confirm them against the notifications. They only fill the form: the user reviews and saves them.
+const standardRates: Record<ContributionType, { values: RuleForm; note: string; source: string }> = {
+  pf: {
+    values: { wage_ceiling: "25000", employee_rate: "12", employer_rate: "12", epf_rate: "3.67", eps_rate: "8.33", effective_from: "2026-09-17", effective_to: "" },
+    note: "Wage ceiling ₹25,000 from 17 September 2026, notification S.O. 5109(E). For earlier months, add a separate rule with the earlier ceiling.",
+    source: "https://www.labour.gov.in/static/uploads/2026/09/4f607a88c5342aeb980c6b999997caab.pdf",
+  },
+  esi: {
+    values: { wage_ceiling: "21000", employee_rate: "0.75", employer_rate: "3.25", epf_rate: "", eps_rate: "", effective_from: "2026-11-21", effective_to: "" },
+    note: "Wage ceiling ₹21,000, notified again from 21 November 2026, S.O. 6339(E). The ceiling for employees with a disability is ₹25,000.",
+    source: "https://www.scconline.com/blog/post/2026/11/23/esi-wage-ceiling-social-security-code-2026/",
+  },
+};
 const contributionName: Record<ContributionType, string> = { pf: "Provident Fund (PF)", esi: "Employee State Insurance (ESI)" };
 
 function dateLabel(value: string | null | undefined) {
@@ -102,7 +115,7 @@ function PublishedRuleReferences() {
   </section>;
 }
 
-export function StatutoryContributionsPanel({ initialType = "pf" }: { initialType?: ContributionType } = {}) {
+export function StatutoryContributionsPanel({ initialType = "pf", onSaved }: { initialType?: ContributionType; onSaved?: (type: ContributionType) => void } = {}) {
   const [type, setType] = useState<ContributionType>(initialType);
   const [rules, setRules] = useState<Rule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -137,6 +150,13 @@ export function StatutoryContributionsPanel({ initialType = "pf" }: { initialTyp
   const openCreate = () => {
     setEditingId(null);
     setForm(blankForm);
+    setFormOpen(true);
+    setFeedback(null);
+  };
+
+  const openStandard = () => {
+    setEditingId(null);
+    setForm(standardRates[type].values);
     setFormOpen(true);
     setFeedback(null);
   };
@@ -179,6 +199,7 @@ export function StatutoryContributionsPanel({ initialType = "pf" }: { initialTyp
       setEditingId(null);
       setFeedback({ kind: "success", text: editingId ? "Contribution rule updated." : "Contribution rule created and active." });
       await loadRules();
+      onSaved?.(type);
     } catch (problem) {
       setFeedback({ kind: "error", text: problem instanceof Error ? problem.message : "Could not save this contribution rule." });
     } finally {
@@ -226,7 +247,7 @@ export function StatutoryContributionsPanel({ initialType = "pf" }: { initialTyp
 
   return <section className="stat-contrib" aria-labelledby="stat-contrib-heading">
     <style>{`
-      .stat-contrib{--sc-ink:#183b54;--sc-muted:#627c8e;--sc-line:#dce1e9;--sc-paper:#fbfdfc;--sc-teal:#14408d;color:var(--sc-ink)}
+      .stat-contrib{container-type:inline-size;--sc-ink:#183b54;--sc-muted:#627c8e;--sc-line:#dce1e9;--sc-paper:#fbfdfc;--sc-teal:#14408d;color:var(--sc-ink)}
       .sc-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:0 0 20px}
       .sc-heading{display:flex;gap:13px;align-items:flex-start}
       .sc-mark{display:grid;place-items:center;flex:0 0 39px;height:39px;border:1px solid #cfd7e6;border-radius:12px;background:#eaeef6;color:#26477f}
@@ -292,6 +313,11 @@ export function StatutoryContributionsPanel({ initialType = "pf" }: { initialTyp
       .sc-empty h3{margin-top:12px;color:#34566a;font-size:12px}
       .sc-empty p{max-width:370px;margin-top:6px;color:#748b96;font-size:10px;line-height:1.7}
       .sc-empty button{margin-top:13px}
+       .sc-standard{display:flex;align-items:center;gap:10px;margin-bottom:14px;color:#5b7383;font-size:10px;line-height:1.55}
+       .sc-standard button{flex:0 0 auto}
+       .sc-standard a{color:#28628b;font-weight:700}
+       .sc-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+       @media(max-width:600px){.sc-standard{align-items:flex-start;flex-direction:column}}
        .sc-no-audit{color:#7a9099;font-size:10px}
        .sc-platform-rules{margin-top:20px;padding:15px;border:1px solid #d8e2ec;border-radius:11px;background:#f8fbfe}
        .sc-platform-rules-head{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:12px}
@@ -311,7 +337,7 @@ export function StatutoryContributionsPanel({ initialType = "pf" }: { initialTyp
        .sc-platform-source{display:flex;justify-content:space-between;gap:8px;color:#718694;font-size:9px}
        .sc-platform-source a{color:#28628b;font-weight:700}
        .sc-no-platform-rules{padding:12px;border:1px dashed #d5dfe8;border-radius:8px;color:#718594;font-size:9px;line-height:1.5}
-      @media(max-width:920px){.sc-rule-main{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sc-rule-title{grid-column:1/-1}.sc-actions{grid-column:1/-1;justify-content:flex-start}.sc-period{grid-column:span 1}}
+      @container(max-width:920px){.sc-rule-main{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sc-rule-title{grid-column:1/-1}.sc-actions{grid-column:1/-1;justify-content:flex-start}.sc-period{grid-column:span 1}}
        @media(max-width:600px){.sc-header{flex-direction:column}.sc-tabs{width:100%}.sc-tabs button{flex:1}.sc-rule-main{grid-template-columns:repeat(2,minmax(0,1fr));padding:13px}.sc-period{grid-column:auto}.sc-actions{flex-wrap:wrap}.sc-form-grid{grid-template-columns:1fr}.sc-form-foot{align-items:flex-start;flex-direction:column}.sc-form-buttons{width:100%}.sc-form-buttons button{flex:1}.sc-audit-entry{grid-template-columns:1fr 1fr}.sc-confirm{align-items:flex-start;flex-direction:column}.sc-platform-rules-head>div{flex-basis:100%}.sc-platform-rules-head label{flex:1}.sc-platform-rule-list article{grid-template-columns:1fr}}
     `}</style>
     <div className="sc-header">
@@ -339,13 +365,17 @@ export function StatutoryContributionsPanel({ initialType = "pf" }: { initialTyp
       <div className="sc-form-head"><div><h3>{editingId ? `Edit ${type.toUpperCase()} rule` : `Add ${type.toUpperCase()} rule`}</h3><p>Enter values as specified by the applicable official notification.</p></div>
         <button className="icon-button" type="button" aria-label="Close rule form" onClick={() => { setFormOpen(false); setEditingId(null); }}><X size={15}/></button>
       </div>
+      {!editingId && <div className="sc-standard">
+        <button type="button" className="secondary-button" onClick={() => setForm(standardRates[type].values)}>Fill standard {type.toUpperCase()} rates</button>
+        <span>{standardRates[type].note} <a href={standardRates[type].source} target="_blank" rel="noreferrer">Source</a></span>
+      </div>}
       <div className="sc-form-grid">
-        <label>Wage ceiling <span className="sc-field-help">Leave blank if no ceiling applies.</span><input aria-label="Wage ceiling" type="number" min="0" step="any" inputMode="decimal" value={form.wage_ceiling} onChange={event => setForm({ ...form, wage_ceiling: event.target.value })} placeholder="Optional"/></label>
-        <label>Employee rate <span className="sc-field-help">Enter the notified rate; no preset value.</span><input aria-label="Employee rate" required type="number" min="0" step="any" inputMode="decimal" value={form.employee_rate} onChange={event => setForm({ ...form, employee_rate: event.target.value })} placeholder="Required"/></label>
-        <label>Employer rate <span className="sc-field-help">Enter the notified rate; no preset value.</span><input aria-label="Employer rate" required type="number" min="0" step="any" inputMode="decimal" value={form.employer_rate} onChange={event => setForm({ ...form, employer_rate: event.target.value })} placeholder="Required"/></label>
+        <label>Wage ceiling <span className="sc-field-help">₹ a month. Leave blank if none applies.</span><input aria-label="Wage ceiling" type="number" min="0" step="any" inputMode="decimal" value={form.wage_ceiling} onChange={event => setForm({ ...form, wage_ceiling: event.target.value })} placeholder="Optional"/></label>
+        <label>Employee rate (%) <span className="sc-field-help">Percentage of wages, for example {type === "pf" ? "12" : "0.75"}.</span><input aria-label="Employee rate" required type="number" min="0" step="any" inputMode="decimal" value={form.employee_rate} onChange={event => setForm({ ...form, employee_rate: event.target.value })} placeholder="Required"/></label>
+        <label>Employer rate (%) <span className="sc-field-help">Total employer share of wages.</span><input aria-label="Employer rate" required type="number" min="0" step="any" inputMode="decimal" value={form.employer_rate} onChange={event => setForm({ ...form, employer_rate: event.target.value })} placeholder="Required"/></label>
         {type==="pf"&&<>
-          <label>EPF split <span className="sc-field-help">Optional breakdown; leave unconfigured until verified.</span><input aria-label="EPF split rate" type="number" min="0" max="100" step="any" inputMode="decimal" value={form.epf_rate} onChange={event => setForm({ ...form, epf_rate: event.target.value })} placeholder="Not configured"/></label>
-          <label>EPS split <span className="sc-field-help">Optional breakdown; leave unconfigured until verified.</span><input aria-label="EPS split rate" type="number" min="0" max="100" step="any" inputMode="decimal" value={form.eps_rate} onChange={event => setForm({ ...form, eps_rate: event.target.value })} placeholder="Not configured"/></label>
+          <label>Employer EPF part (%) <span className="sc-field-help">Provident fund part of the employer share.</span><input aria-label="EPF split rate" type="number" min="0" max="100" step="any" inputMode="decimal" value={form.epf_rate} onChange={event => setForm({ ...form, epf_rate: event.target.value })} placeholder="Not configured"/></label>
+          <label>Employer EPS part (%) <span className="sc-field-help">Pension part of the employer share.</span><input aria-label="EPS split rate" type="number" min="0" max="100" step="any" inputMode="decimal" value={form.eps_rate} onChange={event => setForm({ ...form, eps_rate: event.target.value })} placeholder="Not configured"/></label>
         </>}
         <label>Effective from<input aria-label="Effective from" required type="date" value={form.effective_from} onChange={event => setForm({ ...form, effective_from: event.target.value })}/></label>
         <label>Effective to <span className="sc-field-help">Optional; leave blank for an open-ended period.</span><input aria-label="Effective to" type="date" min={form.effective_from || undefined} value={form.effective_to} onChange={event => setForm({ ...form, effective_to: event.target.value })}/></label>
@@ -362,7 +392,7 @@ export function StatutoryContributionsPanel({ initialType = "pf" }: { initialTyp
 
     {loadError ? <div className="sc-error-state" role="alert"><span>{loadError}</span><button type="button" onClick={() => void loadRules()}><RefreshCw size={13}/>Retry</button></div> :
       loading ? <div className="sc-loading" aria-label="Loading contribution rules" aria-live="polite"><div className="sc-skeleton"/><div className="sc-skeleton"/></div> :
-      rules.length === 0 ? <div className="sc-empty"><span className="sc-empty-icon"><CalendarDays size={17}/></span><h3>No {type.toUpperCase()} rules configured</h3><p>No rates or wage ceilings are prefilled. Add a rule only after confirming the applicable values and dates from a current official notification.</p><button type="button" className="secondary-button" onClick={openCreate} disabled={busy || formOpen}><CirclePlus size={14}/>Add first rule</button></div> :
+      rules.length === 0 ? <div className="sc-empty"><span className="sc-empty-icon"><CalendarDays size={17}/></span><h3>No {type.toUpperCase()} rules configured</h3><p>Start from the standard central rates and check them before saving, or enter your own values.</p><div className="sc-empty-actions"><button type="button" className="primary-button" onClick={openStandard} disabled={busy || formOpen}><CirclePlus size={14}/>Use standard {type.toUpperCase()} rates</button><button type="button" className="secondary-button" onClick={openCreate} disabled={busy || formOpen}>Enter my own</button></div></div> :
       <div className="sc-list">
         {rules.map(rule => <article className="sc-rule" key={rule.id}>
           <div className="sc-rule-main">

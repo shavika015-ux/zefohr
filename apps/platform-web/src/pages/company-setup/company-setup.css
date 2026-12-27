@@ -1,5 +1,7 @@
 .company-setup { --cs-navy: #00297a; --cs-line: #dfe6f0; --cs-muted: #55627a; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; color: #0f1b3d; font-size: 12px; }
 .company-setup > .adm-subnav { margin: -39px -44px 0; padding-left: 19px; }
+@media (max-width: 1200px) { .company-setup > .adm-subnav { margin-inline: -2.4vw; } }
+@media (max-width: 767px) { .company-setup > .adm-subnav { margin-inline: -14px; } }
 .company-setup h1, .company-setup h2, .company-setup h3, .company-setup h4, .company-setup p, .company-setup dl, .company-setup dd, .company-setup ul { margin: 0; }
 .company-setup ul { padding: 0; list-style: none; }
 .company-setup h2 { font-size: 20px; letter-spacing: -.02em; }
@@ -89,7 +91,7 @@
 .cs-toggle input[role="switch"]:checked::after { left: 15px; }
 
 /* Tables, tags, side cards */
-.cs-table-wrap { overflow-x: auto; border: 1px solid var(--cs-line); border-radius: 12px; background: #fff; }
+.cs-table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--cs-line); border-radius: 12px; background: #fff; }
 .company-setup .cs-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .company-setup .cs-table th, .company-setup .cs-table td { padding: 8px 10px; border-bottom: 1px solid #edf1f7; text-align: left; vertical-align: middle; }
 .company-setup .cs-table thead th { background: #f6f8fc; color: var(--cs-muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
@@ -276,3 +278,14 @@
   .company-setup .cs-chip { gap: 3px; padding: 4px 5px; font-size: 10.5px; }
   .cs-chip i { width: 10px; height: 10px; }
 }
+
+.company-setup .cs-levy { display: grid; justify-items: start; gap: 3px; }
+.company-setup .cs-levy small { color: #5d6b87; font-size: 10.5px; }
+.company-setup .cs-levy small.is-ok { color: #1f7a45; }
+.company-setup .cs-levy small.is-bad { color: #9b2c22; }
+.cs-wage-form { display: grid; gap: 12px; padding: 14px; border: 1px solid #d9e3ee; border-radius: 12px; background: #f8fafd; }
+.cs-wage-form h4 { margin: 0; color: #25345a; font-size: 13px; }
+:root[data-theme="dark"] .cs-wage-form { border-color: #293a5b; background: #141f37; }
+:root[data-theme="dark"] .cs-wage-form h4 { color: #e3eafa; }
+.cs-nowrap { white-space: nowrap; }
+.cs-note.cs-rule { color: #1f7a45; font-weight: 600; }

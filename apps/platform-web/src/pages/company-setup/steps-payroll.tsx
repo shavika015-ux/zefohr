@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { api } from "../../lib/api";
+import { percentOfGross } from "../../modules/payroll/pages/pay-component-types";
 import { monthOptions } from "./steps-company";
 import { Checks, ChoiceCards, Section, Select, StepShell, errorText, money, useAction, useForm, type StepContext } from "./ui";
 
@@ -87,7 +88,7 @@ type Component = {
   component_type:"earning"|"deduction"|"employer_contribution"|"reimbursement";
   calculation_basis:"manual"|"fixed_amount"|"percent_of_gross"|"formula";
   pay_frequency:"monthly"|"weekly"|"biweekly"|"semi_monthly"|null;
-  amount_per_month:string|null;rounding_rule:"nearest_rupee"|"round_up_rupee"|"round_down_rupee"|"exact_paise"|null;
+  amount_per_month:string|null;percentage?:string|null;rounding_rule:"nearest_rupee"|"round_up_rupee"|"round_down_rupee"|"exact_paise"|null;
   effective_from:string|null;taxable:boolean|null;pf_wage:boolean|null;esi_wage:boolean|null;
   counts_as_wages:boolean|null;bonus_wage:boolean|null;gratuity_wage:boolean|null;
   archived_at:string|null;
@@ -259,7 +260,7 @@ export function ComponentsStep({ ctx }: { ctx: StepContext }) {
           {!shown.length && <tr><td colSpan={8}>This template has no components in this category.</td></tr>}
         {shown.map((item) => <tr key={item.id}>
            <td><strong>{item.name}</strong><small>{" "}{COMPONENT_KIND[item.code]??(item.calculation_basis==="fixed_amount"?"Fixed":item.calculation_basis==="formula"?"Auto":"Variable")}</small></td>
-           <td>{item.description||BASIS[item.calculation_basis]}</td>
+           <td>{percentOfGross(item)||item.description||BASIS[item.calculation_basis]}</td>
           <td>{flag(item,"counts_as_wages","counts as wages")}</td>
           <td>{flag(item,"pf_wage","counts for PF")}</td><td>{flag(item,"esi_wage","counts for ESI")}</td>
           <td>{flag(item,"bonus_wage","counts for bonus")}</td><td>{flag(item,"gratuity_wage","counts for gratuity")}</td>

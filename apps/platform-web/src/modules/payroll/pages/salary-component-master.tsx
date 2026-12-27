@@ -17,6 +17,7 @@ type ComponentForm = {
   calculation_basis: PayComponent["calculation_basis"];
   pay_frequency: PayFrequency | null;
   amount_per_month: string;
+  percentage: string;
   rounding_rule: PayComponent["rounding_rule"];
   effective_from: string;
   taxable: boolean | null;
@@ -42,6 +43,7 @@ const emptyComponent: ComponentForm = {
   calculation_basis: "fixed_amount",
   pay_frequency: "monthly",
   amount_per_month: "",
+  percentage: "",
   rounding_rule: "nearest_rupee",
   effective_from: "",
   taxable: null,
@@ -121,6 +123,7 @@ function formFromComponent(component: PayComponent): ComponentForm {
     calculation_basis: component.calculation_basis,
     pay_frequency: component.pay_frequency,
     amount_per_month: component.amount_per_month ?? "",
+    percentage: component.percentage ? String(Number(component.percentage)) : "",
     rounding_rule: component.rounding_rule,
     effective_from: component.effective_from?.slice(0, 10) ?? "",
     taxable: component.taxable,
@@ -146,6 +149,7 @@ export function SalaryComponentMasterPage({ componentId }: { componentId?: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [salaryLabels, setSalaryLabels] = useState(defaultSalaryMasterLabels);
   const [labelsWarning, setLabelsWarning] = useState("");
 
@@ -162,6 +166,7 @@ export function SalaryComponentMasterPage({ componentId }: { componentId?: strin
   }, []);
 
   useEffect(() => {
+    setLoadFailed(false);
     if (!componentId) {
       setForm(emptyComponent);
       setLoading(false);
@@ -176,14 +181,18 @@ export function SalaryComponentMasterPage({ componentId }: { componentId?: strin
         const component = items.find((item) => item.id === componentId);
         if (!component) {
           setError("Salary component not found.");
+          setLoadFailed(true);
         } else if (component.archived_at) {
           setError("This salary component is archived. Restore it from the component master before editing.");
+          setLoadFailed(true);
         } else {
           setForm(formFromComponent(component));
         }
       })
       .catch((problem) => {
-        if (live) setError(problem instanceof Error ? problem.message : "Could not load the salary component.");
+        if (!live) return;
+        setError(problem instanceof Error ? problem.message : "Could not load the salary component.");
+        setLoadFailed(true);
       })
       .finally(() => {
         if (live) setLoading(false);
@@ -199,12 +208,14 @@ export function SalaryComponentMasterPage({ componentId }: { componentId?: strin
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
     const keepAdding = submitter?.dataset.saveAnother === "true";
     const { code, ...updates } = form;
+    const byPercentage = updates.calculation_basis === "percent_of_gross";
     const data = {
       ...updates,
       name: updates.name.trim(),
       name_on_payslip: updates.name_on_payslip.trim() || null,
       description: updates.description.trim() || null,
-      amount_per_month: updates.amount_per_month.trim() || null,
+      amount_per_month: byPercentage ? null : updates.amount_per_month.trim() || null,
+      percentage: byPercentage ? updates.percentage.trim() || null : null,
       effective_from: updates.effective_from || null,
       max_amount_per_month: updates.max_amount_per_month.trim() || null,
       tax_exemption_section: updates.tax_exemption_section || null,
@@ -222,6 +233,7 @@ export function SalaryComponentMasterPage({ componentId }: { componentId?: strin
       }
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not save the salary component.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setBusy(false);
     }
@@ -235,7 +247,7 @@ export function SalaryComponentMasterPage({ componentId }: { componentId?: strin
     {error && <div className="hr-alert error" role="alert">{error}</div>}
     {notice && <div className="hr-alert success" role="status">{notice}</div>}
     {labelsWarning && <div className="hr-alert" role="status">{labelsWarning}</div>}
-    {loading ? <LoadingState label="Loading salary component…" /> : !error && <form className="pay-component-editor" onSubmit={(event) => void saveComponent(event)}>
+    {loading ? <LoadingState label="Loading salary component…" /> : !loadFailed && <form className="pay-component-editor" onSubmit={(event) => void saveComponent(event)}>
       <div className="pay-component-editor-main">
         <section className="pay-component-form-section">
           <header><h3>Basics</h3></header>
@@ -270,8 +282,10 @@ export function SalaryComponentMasterPage({ componentId }: { componentId?: strin
               onChange={(event) => setForm(current => ({ ...current, calculation_basis: event.target.value as PayComponent["calculation_basis"] }))}>
               {Object.entries(salaryLabels.calculation_basis).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
-            <label>Amount per month (₹)<input type="number" min="0" step="0.01" value={form.amount_per_month}
-              onChange={(event) => setForm(current => ({ ...current, amount_per_month: event.target.value }))} placeholder="Leave blank to configure later" /></label>
+            {form.calculation_basis === "percent_of_gross" ? <label>Percentage of gross (%)<input type="number" required min="0.0001" max="100" step="0.0001"
+              value={form.percentage} onChange={(event) => setForm(current => ({ ...current, percentage: event.target.value }))} placeholder="For example 12" /></label>
+            : <label>Amount per month (₹)<input type="number" min="0" step="0.01" value={form.amount_per_month}
+              onChange={(event) => setForm(current => ({ ...current, amount_per_month: event.target.value }))} placeholder="Leave blank to configure later" /></label>}
             <label>Rounding<select value={form.rounding_rule ?? "unset"}
               onChange={(event) => setForm(current => ({ ...current, rounding_rule: event.target.value === "unset" ? null : event.target.value as NonNullable<PayComponent["rounding_rule"]> }))}>
               <option value="unset">Not configured</option>
@@ -318,9 +332,10 @@ export function SalaryComponentMasterPage({ componentId }: { componentId?: strin
           <div><span>Basic</span><strong>₹50,000</strong></div>
           <div><span>House rent allowance</span><strong>₹25,000</strong></div>
           <div className="pay-component-preview-current"><span>{form.name_on_payslip.trim() || form.name || "New component"}</span>
-            <strong>{form.amount_per_month ? `₹${Number(form.amount_per_month).toLocaleString("en-IN")}` : "Not configured"}</strong></div>
+            <strong>{form.calculation_basis === "percent_of_gross" ? form.percentage ? `${form.percentage}% of gross` : "Not configured"
+              : form.amount_per_month ? `₹${Number(form.amount_per_month).toLocaleString("en-IN")}` : "Not configured"}</strong></div>
           <div><span>Special allowance</span><strong>Balance</strong></div>
-          <small>Illustrative breakdown only. Component amount remains unconfigured until entered.</small>
+          <small>Illustrative breakdown only. The component stays unconfigured until its amount or percentage is entered.</small>
         </section>
         <section className="pay-component-side-note"><strong>Who can add this</strong><p>Users with payroll setup permissions can configure components.</p></section>
         <section className="pay-component-side-note is-caution"><strong>Effective date</strong><p>Record the intended effective date. Locked payroll runs are not recalculated.</p></section>

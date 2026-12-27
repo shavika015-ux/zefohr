@@ -14,7 +14,7 @@ export type SetupOption = {
 };
 export type Location = {
   id: string; name: string; city: string | null; state: string | null; address?: string | null;
-  company_id?: string | null; postal_code?: string | null; timezone?: string | null; holiday_calendar_id?: string | null;
+  company_id?: string | null; minimum_wage_zone?: string | null; postal_code?: string | null; timezone?: string | null; holiday_calendar_id?: string | null;
   employee_count?: number | null; archived_at?: string | null;
 };
 

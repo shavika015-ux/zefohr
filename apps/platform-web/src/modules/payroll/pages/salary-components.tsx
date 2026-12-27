@@ -4,7 +4,7 @@ import { Archive, CirclePlus, RotateCcw } from "lucide-react";
 import { ApiError, api } from "../../../lib/api";
 import { EmptyState, LoadingState } from "../../../components/ui";
 import { PageHeading } from "../../../components/workspace-layout";
-import type { PayComponent } from "./pay-component-types";
+import { percentOfGross, type PayComponent } from "./pay-component-types";
 import "./payroll-component-master.css";
 
 const basisLabel:Record<PayComponent["calculation_basis"],string>={manual:"Not configured",fixed_amount:"Fixed amount",percent_of_gross:"Percentage of gross",formula:"Formula"};
@@ -82,7 +82,7 @@ export function SalaryComponentsPage(){
             <thead><tr><th>Component</th><th>Calculation</th><th>Wages</th><th>PF</th><th>ESI</th><th>Bonus</th><th>Gratuity</th><th>Income tax</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{shown.map(item=><tr key={item.id} className={item.archived_at?"is-archived":""}>
               <td><strong>{item.name}</strong><small>{componentKinds[item.code]??(item.calculation_basis==="fixed_amount"?"Fixed":item.calculation_basis==="formula"?"Auto":"Variable")}{item.is_active===false?" · Inactive":""}</small>{item.archived_at&&<span className="pay-component-archived">Archived</span>}</td>
-              <td>{item.description||basisLabel[item.calculation_basis]}</td>
+              <td>{percentOfGross(item)||item.description||basisLabel[item.calculation_basis]}</td>
               <td><span className={`pay-component-wages ${item.counts_as_wages===true?"is-wages":item.counts_as_wages===false?"is-excluded":""}`}>{item.counts_as_wages===null?"Not set":item.counts_as_wages?"Wages":"Excluded"}</span></td>
               <td>{mark(item.pf_wage)}</td><td>{mark(item.esi_wage)}</td><td>{mark(item.bonus_wage)}</td><td>{mark(item.gratuity_wage)}</td>
               <td>{item.taxable===null?"Not set":item.taxable?"Taxable":"Exempt"}</td>

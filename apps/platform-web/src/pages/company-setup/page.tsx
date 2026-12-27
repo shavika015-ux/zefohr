@@ -6,12 +6,16 @@ import { COMPANY_UPDATED_EVENT } from "../../components/setup-progress";
 import { rememberSetupStep } from "../../components/setup-return";
 import { api } from "../../lib/api";
 import { useSession } from "../../lib/session";
+import { stateCode, statesWithoutRates, type LevyType } from "../../modules/payroll/pages/state-levy-rates";
 import { loadSnapshot, type SetupSnapshot } from "../setup-journey";
 import { DetailsStep, LocationsStep, TaxStep, monthOptions } from "./steps-company";
-import { BonusGratuityStep, EsiStep, MinimumWagesStep, PfStep, PtLwfStep } from "./steps-compliance";
-import { EmployeesStep, PortalStep, YtdStep } from "./steps-golive";
+import { BonusGratuityStep } from "./step-bonus-gratuity";
+import { EsiStep, PfStep, PtLwfStep } from "./steps-compliance";
+import { MinimumWagesStep } from "./step-minimum-wages";
+import { PortalStep } from "./step-portal";
+import { EmployeesStep, YtdStep } from "./steps-golive";
 import { ComponentsStep, PayCycleStep } from "./steps-payroll";
-import { errorText, updateOrCreateCompany, type Data, type Settings, type SetupOption, type StepContext } from "./ui";
+import { errorText, updateOrCreateCompany, type Data, type Row, type Settings, type SetupOption, type StepContext } from "./ui";
 import "../../modules/core/components/admin-dashboard.css";
 import "./company-setup.css";
 
@@ -19,9 +23,25 @@ type Group = "Company" | "Payroll rules" | "Compliance" | "Go live";
 type Definition = {
   key: string; chip: string; title: string; group: Group; minutes: number; needed?: boolean;
   Screen: ComponentType<{ ctx: StepContext }>;
-  done: (snapshot: SetupSnapshot, settings: Settings, options?: SetupOption[], domainCounts?: { activeMinimumWageRates: number }) => boolean;
+  done: (snapshot: SetupSnapshot, settings: Settings, options?: SetupOption[], wageStates?: string[]) => boolean;
+};
+/** Location states still waiting for a rule; null when that cannot be told yet. */
+function missingStates(type: LevyType, s: SetupSnapshot, settings: Settings, options: SetupOption[]) {
+  const covered = type === "lwf" ? s.lwfStates : s.ptStates;
+  if (!covered || !s.locationStates?.length) return null;
+  return statesWithoutRates(type, s.locationStates, covered, (settings["pt-lwf"]?.by_state ?? {}) as Record<string, Row>, options);
+}
+const statesWithoutWages = (s: SetupSnapshot, wageStates: string[]) => {
+  const covered = wageStates.map(stateCode);
+  return (s.locationStates ?? []).filter((state) => !covered.includes(stateCode(state)));
 };
 const positive = (value: number | null) => (value ?? 0) > 0;
+/** Settled when a rule is in force, or when the company said it does not apply. */
+function benefitState(type: "bonus" | "gratuity", s: SetupSnapshot, settings: Settings) {
+  const applies = settings["bonus-gratuity"]?.[`${type}_applies`];
+  if (typeof applies !== "boolean") return "none";
+  return !applies || positive(type === "bonus" ? s.bonusRules : s.gratuityRules) ? "ok" : "warn";
+}
 
 const STEPS: Definition[] = [
   { key: "details", chip: "Details", title: "Company details", group: "Company", minutes: 2, needed: true, Screen: DetailsStep, done: (s) => Boolean(s.company?.legal_name && s.company.registered_address && s.company.registered_country_code) },
@@ -31,9 +51,9 @@ const STEPS: Definition[] = [
   { key: "components", chip: "Components", title: "Salary components and templates", group: "Payroll rules", minutes: 4, needed: true, Screen: ComponentsStep, done: (s, settings) => positive(s.payComponents) && positive(s.salaryStructures) && Boolean(settings.components?.salary_template_id && settings.components?.test_annual_ctc) },
   { key: "pf", chip: "PF", title: "Provident Fund", group: "Compliance", minutes: 3, Screen: PfStep, done: (s) => positive(s.pfRules) },
   { key: "esi", chip: "ESI", title: "ESI", group: "Compliance", minutes: 2, Screen: EsiStep, done: (s) => positive(s.esiRules) },
-  { key: "pt-lwf", chip: "PT and LWF", title: "PT and LWF", group: "Compliance", minutes: 1, Screen: PtLwfStep, done: (s) => positive(s.ptRules) && positive(s.lwfRules) },
-  { key: "minimum-wages", chip: "Min. wages", title: "Minimum wages", group: "Compliance", minutes: 3, Screen: MinimumWagesStep, done: (_, __, ___, counts) => (counts?.activeMinimumWageRates ?? 0) > 0 },
-  { key: "bonus-gratuity", chip: "Bonus, gratuity", title: "Bonus and gratuity", group: "Compliance", minutes: 3, Screen: BonusGratuityStep, done: (s, settings) => Boolean(settings["bonus-gratuity"]) || (positive(s.bonusRules) && positive(s.gratuityRules)) },
+  { key: "pt-lwf", chip: "PT and LWF", title: "PT and LWF", group: "Compliance", minutes: 1, Screen: PtLwfStep, done: (s, settings, options = []) => (["professional_tax", "lwf"] as const).every((type) => missingStates(type, s, settings, options)?.length === 0) },
+  { key: "minimum-wages", chip: "Min. wages", title: "Minimum wages", group: "Compliance", minutes: 3, Screen: MinimumWagesStep, done: (s, _, __, wageStates = []) => Boolean(s.locationStates?.length) && !statesWithoutWages(s, wageStates).length },
+  { key: "bonus-gratuity", chip: "Bonus, gratuity", title: "Bonus and gratuity", group: "Compliance", minutes: 3, Screen: BonusGratuityStep, done: (s, settings) => (["bonus", "gratuity"] as const).every((type) => benefitState(type, s, settings) === "ok") },
   { key: "portal", chip: "Portal", title: "Portal and IT declarations", group: "Go live", minutes: 2, Screen: PortalStep, done: (_, settings) => Boolean(settings.portal) },
   { key: "employees", chip: "Employees", title: "Employees – Excel, one by one, or invite", group: "Go live", minutes: 5, needed: true, Screen: EmployeesStep, done: (s) => positive(s.employees) },
   { key: "ytd-import", chip: "YTD import", title: "YTD import: pay, TDS, PF, ESI, PT", group: "Go live", minutes: 5, needed: true, Screen: YtdStep, done: (_, settings, options = []) =>
@@ -43,21 +63,32 @@ const STEPS: Definition[] = [
 const GROUPS: Group[] = ["Company", "Payroll rules", "Compliance", "Go live"];
 
 type Tone = "ok" | "warn" | "bad" | "none";
-function readiness(s: SetupSnapshot, settings: Settings, done: boolean[]): Array<{ label: string; detail: string; tone: Tone; step: string }> {
+function readiness(s: SetupSnapshot, settings: Settings, done: boolean[], options: SetupOption[], wageStates: string[]): Array<{ label: string; detail: string; tone: Tone; step: string }> {
   const registered = s.company?.registration_present ?? {};
   const fund = (label: string, step: string, code: boolean, rule: boolean) => ({ label, step,
     tone: (code && rule ? "ok" : code || rule ? "warn" : "bad") as Tone,
     detail: code && rule ? "Code and rates added" : code ? "Rates not added" : rule ? "Registration code missing" : "Not set up yet" });
-  const benefit = (label: string, saved: boolean) => ({ label, step: "bonus-gratuity", tone: (saved ? "ok" : "none") as Tone, detail: saved ? "Saved" : "Not set" });
+  const levy = (label: string, type: LevyType, what: string) => {
+    const missing = missingStates(type, s, settings, options), total = s.locationStates?.length ?? 0;
+    return { label, step: "pt-lwf", tone: (!missing || missing.length === total ? "bad" : missing.length ? "warn" : "ok") as Tone,
+      detail: !missing ? "Not set up yet" : missing.length ? `${what} missing for ${missing.length} of ${total} states` : "All states covered" };
+  };
+  const wageGaps = statesWithoutWages(s, wageStates).length, wageTotal = s.locationStates?.length ?? 0;
+  const benefit = (label: string, type: "bonus" | "gratuity") => {
+    const tone: Tone = benefitState(type, s, settings);
+    return { label, step: "bonus-gratuity", tone, detail: tone === "none" ? "Not set" : tone === "warn" ? "Rule not added"
+      : settings["bonus-gratuity"]?.[`${type}_applies`] ? "Rule in force" : "Does not apply" };
+  };
   return [
     { label: "TDS and Form 138", step: "tax", tone: done[1] ? "ok" : "warn", detail: done[1] ? "PAN and TAN added" : "PAN or TAN missing" },
     fund("Provident Fund", "pf", Boolean(registered.pf_establishment_code), positive(s.pfRules)),
     fund("ESI", "esi", Boolean(registered.esi_code), positive(s.esiRules)),
-    { label: "Professional Tax", step: "pt-lwf", tone: positive(s.ptRules) ? "ok" : "bad", detail: positive(s.ptRules) ? "Slabs added" : "No slabs added" },
-    { label: "Labour Welfare Fund", step: "pt-lwf", tone: positive(s.lwfRules) ? "ok" : "bad", detail: positive(s.lwfRules) ? "Amounts added" : "No amounts added" },
-    { label: "Minimum wages", step: "minimum-wages", tone: done[8] ? "ok" : "bad", detail: done[8] ? "Rates added" : "Rates not added" },
-    benefit("Statutory bonus", Boolean(settings["bonus-gratuity"]) || positive(s.bonusRules)),
-    benefit("Gratuity", Boolean(settings["bonus-gratuity"]) || positive(s.gratuityRules)),
+    levy("Professional Tax", "professional_tax", "Slabs"),
+    levy("Labour Welfare Fund", "lwf", "Amounts"),
+    { label: "Minimum wages", step: "minimum-wages", tone: !wageTotal || wageGaps === wageTotal ? "bad" : wageGaps ? "warn" : "ok",
+      detail: !wageTotal || wageGaps === wageTotal ? "Rates not added" : wageGaps ? `Rates missing for ${wageGaps} of ${wageTotal} states` : "All states covered" },
+    benefit("Statutory bonus", "bonus"),
+    benefit("Gratuity", "gratuity"),
   ];
 }
 
@@ -68,7 +99,7 @@ export function CompanySetupFlowPage() {
   const [snapshot, setSnapshot] = useState<SetupSnapshot | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [validatedSteps, setValidatedSteps] = useState<string[]>([]);
-  const [domainCounts, setDomainCounts] = useState({ activeMinimumWageRates: 0 });
+  const [wageStates, setWageStates] = useState<string[]>([]);
   const [options, setOptions] = useState<SetupOption[]>([]);
   const [sensitive, setSensitive] = useState<{ responsible_person_pan: boolean }>({ responsible_person_pan: false });
   const [sensitiveStorageReady, setSensitiveStorageReady] = useState(false);
@@ -83,14 +114,14 @@ export function CompanySetupFlowPage() {
     let active = true;
     void Promise.all([
       loadSnapshot(),
-      api<{ ready?: boolean; items: Settings; validatedSteps?: string[]; domainCounts?: { activeMinimumWageRates?: number }; sensitive?: { responsible_person_pan?: boolean }; sensitiveStorageReady?: boolean }>("/hrms/company-setup"),
+      api<{ ready?: boolean; items: Settings; validatedSteps?: string[]; domainCounts?: { minimumWageStates?: string[] }; sensitive?: { responsible_person_pan?: boolean }; sensitiveStorageReady?: boolean }>("/hrms/company-setup"),
       api<{ items: SetupOption[] }>("/hrms/company-setup/options"),
     ])
       .then(([next, stored, optionCatalog]) => {
         if (!active) return;
         setSnapshot(next); setSettings(stored.items ?? {});
         setValidatedSteps(stored.validatedSteps ?? []);
-        setDomainCounts({ activeMinimumWageRates: stored.domainCounts?.activeMinimumWageRates ?? 0 });
+        setWageStates(stored.domainCounts?.minimumWageStates ?? []);
         setOptions(optionCatalog.items ?? []);
         setSensitive({ responsible_person_pan: stored.sensitive?.responsible_person_pan === true });
         setSensitiveStorageReady(stored.sensitiveStorageReady === true);
@@ -105,12 +136,12 @@ export function CompanySetupFlowPage() {
     ? <p className="cs-alert" role="alert">{loadError} <button type="button" className="cs-link" onClick={reload}>Retry</button></p>
     : <LoadingState label="Loading company setup…" />}</main>;
 
-  const done = STEPS.map((step) => validatedSteps.includes(step.key) && step.done(snapshot, settings, options, domainCounts));
+  const done = STEPS.map((step) => validatedSteps.includes(step.key) && step.done(snapshot, settings, options, wageStates));
   const completed = done.filter(Boolean).length;
   // A new company starts on the details form; saving it continues to tax details.
   const active = chosen ?? (done[0] ? null : 0);
   const open = (index: number | null) => navigate(index === null ? "/company-setup" : `/company-setup?step=${index + 1}`);
-  const checks = readiness(snapshot, settings, done);
+  const checks = readiness(snapshot, settings, done, options, wageStates);
   const nextIndex = done.findIndex((value) => !value);
 
   const context = (index: number): StepContext => ({

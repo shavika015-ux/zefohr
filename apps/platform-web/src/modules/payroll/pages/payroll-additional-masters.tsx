@@ -3,6 +3,9 @@ import { Activity, CalendarDays, CirclePlus, ExternalLink, Pencil, Save, ShieldC
 import { api } from "../../../lib/api";
 import { EmptyState, LoadingState } from "../../../components/ui";
 import { Link } from "wouter";
+import { StateLevyForm, levySummary, type LevyMaster } from "./state-levies";
+import { stateName } from "./state-levy-rates";
+import { BenefitRuleForm, benefitSummary, type BenefitMaster } from "./benefit-rules";
 
 type MasterType="professional_tax"|"lwf"|"income_tax"|"gratuity"|"bonus"|"loan_advance"|"payment_mode"|"tax_declaration";
 type Slab={id?:string;range_from:string;range_to:string|null;fixed_amount:string|null;rate_percent:string|null};
@@ -47,15 +50,19 @@ const blankMaster=(master_type:MasterType):MasterForm=>({
 const blankPeriod=():PeriodForm=>({
   pay_group_id:"",period_code:"",name:"",period_start:"",period_end:"",cutoff_date:null,status:"active",
 });
+const isLevy=(type:MasterType):type is "professional_tax"|"lwf"=>type==="professional_tax"||type==="lwf";
+const isBenefit=(type:MasterType):type is "bonus"|"gratuity"=>type==="bonus"||type==="gratuity";
 const dateOnly=(value:string|null|undefined)=>value?value.slice(0,10):"";
 const dateLabel=(value:string|null|undefined)=>value?new Intl.DateTimeFormat("en-IN",{dateStyle:"medium"}).format(new Date(`${value.slice(0,10)}T00:00:00`)):"Not set";
 const nullable=(value:string)=>value.trim()||null;
 
 function masterSummary(item:Master){
   const parts:string[]=[];
-  if(item.state_code)parts.push(item.state_code);
+  if(item.state_code)parts.push(stateName(item.state_code));
   if(item.regime)parts.push(`${item.regime} regime`);
   if(item.effective_from)parts.push(`${dateLabel(item.effective_from)} – ${dateLabel(item.effective_to)}`);
+  if(isLevy(item.master_type))return [...parts,levySummary(item as LevyMaster)].join(" · ");
+  if(isBenefit(item.master_type))return [...parts,benefitSummary(item as BenefitMaster)].join(" · ");
   if(item.slabs?.length)parts.push(`${item.slabs.length} slab${item.slabs.length===1?"":"s"}`);
   if(item.employee_rate)parts.push(`Employee ${item.employee_rate}%`);
   if(item.employer_rate)parts.push(`Employer ${item.employer_rate}%`);
@@ -84,7 +91,8 @@ export function PayrollAdditionalMastersPanel({initialGroup="periods",initialTyp
   const [auditId,setAuditId]=useState("");
   const [auditEntries,setAuditEntries]=useState<AuditEntry[]>([]);
   const [auditLoading,setAuditLoading]=useState(false);
-  const [monthsText,setMonthsText]=useState("");
+  const [levyItem,setLevyItem]=useState<LevyMaster|null>(null);
+  const [benefitItem,setBenefitItem]=useState<BenefitMaster|null>(null);
 
   const loadPeriods=async()=>{
     setPeriodLoading(true);setError("");
@@ -144,7 +152,8 @@ export function PayrollAdditionalMastersPanel({initialGroup="periods",initialTyp
       maximum_bonus_rate:item.maximum_bonus_rate,annual_limit:item.annual_limit,requires_bank:item.requires_bank,
       contribution_months:item.contribution_months,slabs:(item.slabs??[]).map(slab=>({...slab,range_from:String(slab.range_from),range_to:slab.range_to==null?null:String(slab.range_to),fixed_amount:slab.fixed_amount==null?null:String(slab.fixed_amount),rate_percent:slab.rate_percent==null?null:String(slab.rate_percent)})),
     }:blankMaster(type));
-    setMonthsText(item?.contribution_months?.join(", ")??"");
+    setLevyItem(item&&isLevy(item.master_type)?item as LevyMaster:null);
+    setBenefitItem(item&&isBenefit(item.master_type)?item as BenefitMaster:null);
     setMasterOpen(true);setError("");setNotice("");
   };
   const savePeriod=async(event:FormEvent)=>{
@@ -172,7 +181,7 @@ export function PayrollAdditionalMastersPanel({initialGroup="periods",initialTyp
       maximum_amount:nullable(masterForm.maximum_amount??""),eligibility_wage_ceiling:nullable(masterForm.eligibility_wage_ceiling??""),
       minimum_bonus_rate:nullable(masterForm.minimum_bonus_rate??""),maximum_bonus_rate:nullable(masterForm.maximum_bonus_rate??""),
       annual_limit:nullable(masterForm.annual_limit??""),
-      contribution_months:monthsText.trim()?monthsText.split(",").map(value=>Number(value.trim())).filter(Number.isInteger):null,
+      contribution_months:null,
       slabs:masterForm.slabs.filter(slab=>slab.range_from.trim()).map(slab=>({
         range_from:slab.range_from.trim(),range_to:nullable(slab.range_to??""),
         fixed_amount:nullable(slab.fixed_amount??""),rate_percent:nullable(slab.rate_percent??""),
@@ -206,7 +215,7 @@ export function PayrollAdditionalMastersPanel({initialGroup="periods",initialTyp
   const migrationPending=error.toLowerCase().includes("migration")||error.toLowerCase().includes("schema");
 
   return <section className="payroll-additional">
-    <div className="warning-banner payroll-scope-note"><ShieldCheck size={14}/>Setup values only. No rates are prefilled, and these masters do not calculate statutory amounts or change payroll runs.</div>
+    <div className="warning-banner payroll-scope-note"><ShieldCheck size={14}/>Setup values only. Check every rate before saving; these masters do not calculate statutory amounts or change payroll runs.</div>
     <div className="payroll-extra-nav" role="tablist" aria-label="Additional Payroll setup">
       {(Object.keys(groupOptions) as MasterGroup[]).map(item=><button type="button" key={item} role="tab"
         aria-selected={group===item} className={group===item?"active":""} onClick={()=>selectGroup(item)}>
@@ -243,37 +252,21 @@ export function PayrollAdditionalMastersPanel({initialGroup="periods",initialTyp
       </div>
       <div className="payroll-setup-heading"><div><h2>{typeLabels[type]}</h2><p>{type==="income_tax"?"Configure old and new regime values by effective date.":type==="professional_tax"||type==="lwf"?"Configure state-specific values and effective dates.":"Maintain employer-defined setup records. Enter only values confirmed by your organization."}</p></div>
         <button className="primary-button" disabled={busy} onClick={()=>openMaster()}><CirclePlus size={14}/>Add {type==="tax_declaration"?"section":"record"}</button></div>
-      {masterOpen&&<form className="hr-form-grid payroll-setup-form" onSubmit={event=>void saveMaster(event)}>
+      {masterOpen&&isLevy(type)&&<StateLevyForm key={`${type}-${levyItem?.id??"new"}-${levyItem?.status??""}`} type={type} item={levyItem} onClose={()=>setMasterOpen(false)}
+        onSaved={async()=>{setNotice(levyItem?"Payroll master updated.":"Payroll master created.");setMasterOpen(false);setEditingMaster("");await loadMasters(type);}}/>}
+      {masterOpen&&isBenefit(type)&&<BenefitRuleForm key={`${type}-${benefitItem?.id??"new"}-${benefitItem?.status??""}`} type={type} item={benefitItem} onClose={()=>setMasterOpen(false)}
+        onSaved={async()=>{setNotice(benefitItem?"Payroll master updated.":"Payroll master created.");setMasterOpen(false);setEditingMaster("");await loadMasters(type);}}/>}
+      {masterOpen&&!isLevy(type)&&!isBenefit(type)&&<form className="hr-form-grid payroll-setup-form" onSubmit={event=>void saveMaster(event)}>
         <label>Code<input required minLength={2} maxLength={40} pattern="[a-zA-Z0-9][a-zA-Z0-9._/-]{1,39}" disabled={Boolean(editingMaster)} value={masterForm.code} onChange={event=>updateMasterField("code",event.target.value)}/></label>
         <label>Name<input required minLength={2} maxLength={120} value={masterForm.name} onChange={event=>updateMasterField("name",event.target.value)}/></label>
-        {(type==="professional_tax"||type==="lwf")&&textField("state_code","State code")}
         {type==="income_tax"&&<label>Tax regime<select value={masterForm.regime??""} onChange={event=>updateMasterField("regime",event.target.value?event.target.value as "old"|"new":null)}><option value="">Not selected</option><option value="old">Old regime</option><option value="new">New regime</option></select></label>}
-        {["professional_tax","lwf","income_tax","gratuity","bonus"].includes(type)&&<>
+        {type==="income_tax"&&<>
           {textField("effective_from","Effective from","date")}{textField("effective_to","Effective to","date")}
-        </>}
-        {type==="professional_tax"&&<>{textField("wage_ceiling","Wage ceiling","number")}</>}
-        {type==="lwf"&&<>
-          {textField("employee_rate","Employee contribution rate (%)","number")}
-          {textField("employer_rate","Employer contribution rate (%)","number")}
-          <label>Contribution months <small>Enter month numbers separated by commas; no months are preselected.</small><input value={monthsText} onChange={event=>setMonthsText(event.target.value)} placeholder="Example: 6, 12"/></label>
         </>}
         {type==="income_tax"&&<>
           {textField("standard_deduction","Standard deduction","number")}
           <div className="hr-full-field payroll-slabs"><div className="payroll-setup-heading"><div><h3>Income ranges</h3><p>Enter slab ranges and rates from a verified source.</p></div><button type="button" className="secondary-button" onClick={()=>updateMasterField("slabs",[...masterForm.slabs,blankSlab()])}><CirclePlus size={13}/>Add slab</button></div>
-            {masterForm.slabs.map((slab,index)=><SlabRow key={index} slab={slab} label={`Income slab ${index+1}`} onChange={next=>updateMasterField("slabs",masterForm.slabs.map((item,i)=>i===index?next:item))} onRemove={()=>updateMasterField("slabs",masterForm.slabs.filter((_,i)=>i!==index))} showRate/> )}</div>
-        </>}
-        {type==="professional_tax"&&<div className="hr-full-field payroll-slabs"><div className="payroll-setup-heading"><div><h3>Salary ranges</h3><p>Enter state-specific salary ranges and fixed amounts.</p></div><button type="button" className="secondary-button" onClick={()=>updateMasterField("slabs",[...masterForm.slabs,blankSlab()])}><CirclePlus size={13}/>Add slab</button></div>
-          {masterForm.slabs.map((slab,index)=><SlabRow key={index} slab={slab} label={`Salary slab ${index+1}`} onChange={next=>updateMasterField("slabs",masterForm.slabs.map((item,i)=>i===index?next:item))} onRemove={()=>updateMasterField("slabs",masterForm.slabs.filter((_,i)=>i!==index))}/>)}</div>}
-        {type==="gratuity"&&<>
-          {textField("minimum_service_years","Minimum service years","number")}
-          {textField("calculation_months_divisor","Calculation divisor","number")}
-          {textField("maximum_amount","Maximum amount","number")}
-        </>}
-        {type==="bonus"&&<>
-          {textField("eligibility_wage_ceiling","Eligibility wage ceiling","number")}
-          {textField("minimum_bonus_rate","Minimum rate (%)","number")}
-          {textField("maximum_bonus_rate","Maximum rate (%)","number")}
-          {textField("maximum_amount","Maximum amount","number")}
+            {masterForm.slabs.map((slab,index)=><SlabRow key={index} slab={slab} label={`Income slab ${index+1}`} onChange={next=>updateMasterField("slabs",masterForm.slabs.map((item,i)=>i===index?next:item))} onRemove={()=>updateMasterField("slabs",masterForm.slabs.filter((_,i)=>i!==index))}/> )}</div>
         </>}
         {type==="tax_declaration"&&textField("annual_limit","Annual limit (optional)","number")}
         {type==="payment_mode"&&flagSelect("requires_bank","Requires bank details?")}
@@ -302,12 +295,11 @@ export function PayrollAdditionalMastersPanel({initialGroup="periods",initialTyp
   </section>;
 }
 
-function SlabRow({slab,label,onChange,onRemove,showRate=false}:{slab:Slab;label:string;onChange:(next:Slab)=>void;onRemove:()=>void;showRate?:boolean}){
+function SlabRow({slab,label,onChange,onRemove}:{slab:Slab;label:string;onChange:(next:Slab)=>void;onRemove:()=>void}){
   return <div className="payroll-slab-row">
     <label>{label} from<input required type="number" min="0" step="0.01" value={slab.range_from} onChange={event=>onChange({...slab,range_from:event.target.value})}/></label>
     <label>To<input type="number" min={slab.range_from||"0"} step="0.01" value={slab.range_to??""} onChange={event=>onChange({...slab,range_to:event.target.value||null})} placeholder="No upper bound"/></label>
-    {!showRate&&<label>Fixed amount<input type="number" min="0" step="0.01" value={slab.fixed_amount??""} onChange={event=>onChange({...slab,fixed_amount:event.target.value||null})}/></label>}
-    {showRate&&<label>Rate (%)<input type="number" min="0" max="100" step="0.0001" value={slab.rate_percent??""} onChange={event=>onChange({...slab,rate_percent:event.target.value||null})}/></label>}
+    <label>Rate (%)<input type="number" min="0" max="100" step="0.0001" value={slab.rate_percent??""} onChange={event=>onChange({...slab,rate_percent:event.target.value||null})}/></label>
     <button type="button" className="icon-button danger" aria-label={`Remove ${label}`} onClick={onRemove}><X size={13}/></button>
   </div>;
 }

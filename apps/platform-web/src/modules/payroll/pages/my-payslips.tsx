@@ -5,7 +5,7 @@ import { EmptyState, LoadingState } from "../../../components/ui";
 import { PageHeading } from "../../../components/workspace-layout";
 
 type PayslipPeriod = { run_id: string; period_start: string; period_end: string; locked_at: string };
-type PayslipData = { items: PayslipPeriod[] };
+type PayslipData = { items: PayslipPeriod[]; hidden?: boolean };
 const period = (item: PayslipPeriod) => new Intl.DateTimeFormat("en-IN",{
   month:"long",year:"numeric",timeZone:"Asia/Kolkata",
 }).format(new Date(`${item.period_start.slice(0,7)}-01T12:00:00Z`));
@@ -42,6 +42,7 @@ export function MyPayslipsPage() {
     {error&&<p className="error-banner" role="alert">{error}</p>}
     {notEnabled?<section className="state-panel"><span className="state-icon"><WalletCards size={24}/></span><h2>Payroll isn’t enabled</h2><p>Ask your workspace owner to review the available plans.</p></section>:
       loading?<LoadingState label="Loading your payslips…"/>:
+      data?.hidden?<section className="panel"><EmptyState title="Payslips are not shown here">Your company shares payslips another way. Contact payroll for a copy.</EmptyState></section>:
       !data?.items.length?<section className="panel"><EmptyState title="No finalized payslips yet">Locked payroll statements will appear here after payroll completes its approval process.</EmptyState></section>:
       <section className="panel ess-payslip-list">
         <div className="section-heading"><div><h2>Finalized periods</h2><p>Only locked payroll runs are shown.</p></div></div>

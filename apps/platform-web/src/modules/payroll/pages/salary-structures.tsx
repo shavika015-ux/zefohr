@@ -8,11 +8,12 @@ import { Link, useLocation, useSearch } from "wouter";
 import { defaultSalaryMasterLabels, loadSalaryMasterLabels } from "./salary-master-labels";
 import "./payroll-component-master.css";
 import { componentKinds } from "./salary-components";
+import { percentOfGross } from "./pay-component-types";
 
 type Company=Pick<MasterRecord,"id"|"code"|"legal_name"|"trade_name"|"currency_code"|"status">;
 type Grade=Pick<MasterRecord,"id"|"code"|"name"|"status">;
 type PayComponent={
-  id:string;code:string;name:string;name_on_payslip:string|null;amount_per_month:string|null;
+  id:string;code:string;name:string;name_on_payslip:string|null;amount_per_month:string|null;percentage?:string|null;
   component_type:"earning"|"deduction"|"employer_contribution"|"reimbursement";
   description:string|null;calculation_basis:"manual"|"fixed_amount"|"percent_of_gross"|"formula";
   bonus_wage:boolean|null;gratuity_wage:boolean|null;taxable:boolean|null;
@@ -556,7 +557,8 @@ export function SalaryStructuresPage({templateId}:{templateId?:string}){
                   const line=form.lines.find(item=>item.pay_component_id===component.id);
                   const order=line?form.lines.findIndex(item=>item.key===line.key):-1;
                   const excluded=Boolean(component.archived_at)||component.is_active===false;
-                  const calculation=!line?(component.description||"Not configured"):line.calculation_method==="fixed_monthly"
+                  const basis=percentOfGross(component)||component.description;
+                  const calculation=!line?(basis||"Not configured"):line.calculation_method==="fixed_monthly"
                     ?`Flat${line.fixed_monthly_amount?` · ${form.currency_code} ${line.fixed_monthly_amount}`:" · amount not set"}`
                     :line.calculation_method==="percent_of_ctc"
                       ?`${line.percent_of_ctc||"Not set"}% of monthly CTC`
@@ -568,7 +570,7 @@ export function SalaryStructuresPage({templateId}:{templateId?:string}){
                       disabled={excluded&&!line} onChange={event=>toggleComponent(component,event.currentTarget.checked)}/></td>
                     <td><strong>{component.name}</strong><small>{componentKinds[component.code]??component.code}{component.archived_at?" · archived":component.is_active===false?" · inactive":""}</small></td>
                     <td className="salary-inclusion-calculation">
-                      {line&&component.description&&<span className="salary-inclusion-basis">{component.description}</span>}
+                      {line&&basis&&<span className="salary-inclusion-basis">{basis}</span>}
                       <span>{calculation}</span>
                       {line&&<details className="salary-line-config" data-line={line.key}>
                         <summary>Edit calculation</summary>

@@ -10,6 +10,7 @@ export type PayComponent = {
   calculation_basis: "manual" | "fixed_amount" | "percent_of_gross" | "formula";
   pay_frequency: PayFrequency | null;
   amount_per_month: string | null;
+  percentage?: string | null;
   rounding_rule: "nearest_rupee" | "round_up_rupee" | "round_down_rupee" | "exact_paise" | null;
   effective_from: string | null;
   taxable: boolean | null;
@@ -26,3 +27,7 @@ export type PayComponent = {
   is_active: boolean;
   archived_at: string | null;
 };
+
+export const percentOfGross = (component: { calculation_basis: string; percentage?: string | null }) =>
+  component.calculation_basis === "percent_of_gross" && component.percentage
+    ? `${Number(component.percentage)}% of gross` : "";
