@@ -57,6 +57,7 @@ const sheets:EmployeeImportSheet[]=[
       key("designation_id","Optional","UUID from Designations in the same company."),
       key("location_id","Optional","UUID from Work Locations in the same company."),
       key("employee_category_id","Optional","UUID from Employee Categories in the same company."),
+      key("skill_category","Optional","Unskilled, Semi-skilled, Skilled or Highly skilled. Decides the minimum wage."),
       key("manager_id","Optional","UUID of an active employee in this workspace."),
       key("functional_manager"),key("sub_department"),key("job_title"),key("grade"),
       key("source_of_hire"),key("work_effective_from","Optional","Date in YYYY-MM-DD format."),

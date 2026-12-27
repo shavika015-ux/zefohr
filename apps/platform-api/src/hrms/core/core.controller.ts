@@ -46,6 +46,7 @@ import {
   employeeCreateSchema,
   employeeHistoryCreateSchema,
   employeeListSchema,
+  employeeSkillsUpdateSchema,
   employeeUpdateSchema,
   locationCreateSchema,
   locationUpdateSchema,
@@ -457,6 +458,22 @@ export class CoreController {
     const parsed=employeeListSchema.safeParse(query);
     if(!parsed.success)throw invalid();
     return this.service.employees(request.user,parsed.data);
+  }
+
+  @Get("employee-skills")
+  @RequirePermission("hrms.employees.view")
+  @AllowDuringReadOnly()
+  employeeSkills(@Req() request:CoreRequest) {
+    return this.service.employeeSkills(request.user);
+  }
+
+  @Put("employee-skills")
+  @RequirePermission("hrms.employees.edit")
+  async updateEmployeeSkills(@Req() request:CoreRequest,@Body() body:unknown) {
+    const parsed=employeeSkillsUpdateSchema.safeParse(body);
+    if(!parsed.success)throw invalid();
+    try{return await this.service.updateEmployeeSkills(request.user,parsed.data,request.ip);}
+    catch(error){return mapPostgresError(error);}
   }
 
   @Post("employees")

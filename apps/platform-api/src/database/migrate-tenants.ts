@@ -201,6 +201,15 @@ try {
     await client.query(`GRANT EXECUTE ON FUNCTION guard_locked_attendance_month() TO "${appRole}"`);
     await client.query(`GRANT EXECUTE ON FUNCTION invalidate_attendance_results_for(jsonb) TO "${appRole}"`);
     await client.query(`GRANT EXECUTE ON FUNCTION invalidate_changed_attendance_sources() TO "${appRole}"`);
+    await client.query(`GRANT SELECT,INSERT,UPDATE ON TABLE
+      core_employee_profile_extras,core_workspace_posts,core_projects,core_timesheets,recruitment_openings
+      TO "${appRole}"`);
+    await client.query(`REVOKE DELETE ON TABLE
+      core_employee_profile_extras,core_workspace_posts,core_projects,core_timesheets,recruitment_openings
+      FROM "${appRole}"`);
+    await client.query(`GRANT SELECT,INSERT,DELETE ON TABLE core_time_entries,recruitment_saved_openings TO "${appRole}"`);
+    await client.query(`GRANT SELECT,INSERT,UPDATE ON TABLE core_profile_change_requests TO "${appRole}"`);
+    await client.query(`REVOKE DELETE ON TABLE core_profile_change_requests FROM "${appRole}"`);
     currentStep = "commit";
     await client.query("COMMIT");
     console.log(`Applied ${migrationFiles.length} tenant migrations through ${migrationFiles.at(-1)}.`);

@@ -43,7 +43,7 @@ test("notification queries include only enabled modules the user can view", asyn
   assert.ok(listQuery);
   assert.ok(employeeQuery);
   assert.doesNotMatch(employeeQuery.sql, /archived_at/);
-  assert.deepEqual(listQuery.values[2], ["letter", "attendance"]);
+  assert.deepEqual(listQuery.values[2], ["letter", "profile", "attendance"]);
 });
 
 test("notification queries omit categories for disabled modules", async () => {
@@ -60,5 +60,5 @@ test("notification queries omit categories for disabled modules", async () => {
   });
   const listQuery = statements.find((item) => item.sql.includes("SELECT id,category,title"));
   assert.ok(listQuery);
-  assert.deepEqual(listQuery.values[2], ["letter", "payroll", "tax_declaration"]);
+  assert.deepEqual(listQuery.values[2], ["letter", "profile", "payroll", "tax_declaration"]);
 });

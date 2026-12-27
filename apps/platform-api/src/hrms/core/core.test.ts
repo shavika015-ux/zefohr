@@ -319,6 +319,7 @@ test("employee self-profile resolves only the linked login email and rejects HR 
   assert.match(queries[0].sql,/lower\(e\.work_email\)=lower\(\$2\)/);
   assert.equal(queries[0].params[0],owner.tenantId);
   assert.equal(queries[0].params[1],"Person@example.test");
+  assert.doesNotMatch(queries[0].sql,/government|encrypted|bank/i);
   assert.equal(queries[0].sql.includes("WHERE e.tenant_id=$1 AND e.id=$2"),false);
   assert.throws(()=>service.myProfile(owner),ForbiddenException);
   assert.equal(queries.length,1);
@@ -1051,4 +1052,35 @@ test("HR contracts reject unknown payroll fields and invalid list limits",()=>{
   }).success,false);
   assert.equal(onboardingTaskUpdateSchema.safeParse({tenant_id:owner.tenantId}).success,false);
   assert.equal(onboardingTaskStatusSchema.safeParse({status:"cancelled"}).success,false);
+});
+
+test("skill categories are saved together, only where they changed", async () => {
+  const skill = "30000000-0000-4000-8000-000000000001";
+  const [first, second, missing] = ["1", "2", "3"].map((end) => `20000000-0000-4000-8000-00000000000${end}`) as [string, string, string];
+  const writes: Array<{ sql: string; params: unknown[] }> = [];
+  const audits: unknown[][] = [];
+  const tenantDb = { withTenantTransaction: async (work: (client: unknown) => Promise<unknown>) => work({
+    query: async (sql: string, params: unknown[] = []) => {
+      if (sql.includes("information_schema.columns")) return { rows: [{ ready: true }], rowCount: 1 };
+      if (sql.includes("core_company_setup_option_masters")) return { rows: [{ id: skill }], rowCount: 1 };
+      if (sql.includes("FOR UPDATE")) {
+        const rows = [{ id: first, skill_option_id: null }, { id: second, skill_option_id: skill }].filter((row) => (params[1] as string[]).includes(row.id));
+        return { rows, rowCount: rows.length };
+      }
+      writes.push({ sql, params });
+      return { rows: [], rowCount: (params[1] as string[]).length };
+    },
+  }) } as unknown as TenantDbService;
+  const service = new CoreService(tenantDb, { query: async (_sql: string, params: unknown[]) => { audits.push(params); return { rows: [], rowCount: 1 }; } } as unknown as PlatformDatabase);
+
+  const result = await service.updateEmployeeSkills(owner, { items: [first, second].map((id) => ({ id, skill_option_id: skill })) }, "");
+  assert.equal(result.updated, 1);
+  assert.deepEqual(writes.map((write) => write.params[1]), [[first], [first]]);
+  assert.match(writes[1]!.sql, /core_employment_history/);
+  assert.equal(audits.length, 1);
+
+  writes.length = 0;
+  await assert.rejects(() => service.updateEmployeeSkills(owner, { items: [first, missing].map((id) => ({ id, skill_option_id: skill })) }, ""), /no longer available/);
+  assert.equal(writes.length, 0);
+  assert.throws(() => service.employeeSkills({ ...owner, role: "employee" }));
 });

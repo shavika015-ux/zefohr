@@ -37,7 +37,7 @@ export const departmentHierarchySchema=z.object({
   company_id:z.union([uuid,z.literal("unassigned")]).optional(),
 }).strict();
 export const departmentOptionsSchema=z.object({
-  kind:z.enum(["departments","employees","business-units","cost-centers","employee-categories"]),
+  kind:z.enum(["departments","employees","business-units","cost-centers","employee-categories","skills"]),
   company_id:uuid.optional(),
   search:z.string().trim().max(100).optional(),
   cursor:z.string().max(512).optional(),
@@ -229,6 +229,8 @@ const employeeFields = {
   department_id: uuid.nullable().optional(),
   designation_id: uuid.nullable().optional(),
   employee_category_id: uuid.nullable().optional(),
+  /** A skill from the minimum-wage skill list: its ID, or its code or name in imports. */
+  skill_option_id: optionalText(160),
   location_id: uuid.nullable().optional(),
   manager_id: uuid.nullable().optional(),
   confirmation_date: z.string().date().nullable().optional(),
@@ -313,6 +315,7 @@ export const employeeUpdateSchema = z.object({
   department_id: employeeFields.department_id,
   designation_id: employeeFields.designation_id,
   employee_category_id: employeeFields.employee_category_id,
+  skill_option_id: employeeFields.skill_option_id,
   location_id: employeeFields.location_id,
   manager_id: employeeFields.manager_id,
   confirmation_date: employeeFields.confirmation_date,
@@ -411,6 +414,12 @@ export type LocationCatalogueCommit = z.infer<typeof locationCatalogueCommitSche
 export type ReportingRelationshipCreate = z.infer<typeof reportingRelationshipCreateSchema>;
 export type ReportingRelationshipUpdate = z.infer<typeof reportingRelationshipUpdateSchema>;
 export type ReportingRelationshipQuery = z.infer<typeof reportingRelationshipListSchema>;
+/** The skill category of many employees at once; null clears it. */
+export const employeeSkillsUpdateSchema=z.object({
+  items:z.array(z.object({id:uuid,skill_option_id:uuid.nullable()}).strict()).min(1).max(1000),
+}).strict().refine((value)=>new Set(value.items.map((item)=>item.id)).size===value.items.length,"Send each employee only once.");
+export type EmployeeSkillsUpdate = z.infer<typeof employeeSkillsUpdateSchema>;
+
 export type EmployeeListQuery = z.infer<typeof employeeListSchema>;
 export type DepartmentCreate = z.infer<typeof departmentCreateSchema>;
 export type DepartmentUpdate = z.infer<typeof departmentUpdateSchema>;

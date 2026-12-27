@@ -80,10 +80,16 @@ export class DepartmentExtensionsService {
       return {items:result.rows,total:result.rowCount};
     });
   }
-  async options(user:CoreUser,kind:"departments"|"employees"|"business-units"|"cost-centers"|"employee-categories",companyId:string|undefined,search:string|undefined,cursor:string|undefined,limit:number){
+  async options(user:CoreUser,kind:"departments"|"employees"|"business-units"|"cost-centers"|"employee-categories"|"skills",companyId:string|undefined,search:string|undefined,cursor:string|undefined,limit:number){
     const tenant=this.tenant(user);
     if(cursor&&!/^[0-9a-f-]{36}$/i.test(cursor))throw new BadRequestException("Refresh the options list to continue.");
     return this.db.withTenantTransaction(async client=>{
+      if(kind==="skills"){
+        const skills=await client.query(`SELECT id,name,name AS label FROM core_company_setup_option_masters
+          WHERE master_key='company-setup:minimum-wages:skill' AND is_active=true AND (tenant_id IS NULL OR tenant_id=$1)
+          ORDER BY sort_order,name`,[tenant]);
+        return {items:skills.rows,next_cursor:null};
+      }
       const state=await schemaReady(client);if(!state.ready)throw new ServiceUnavailableException({code:"MASTER_SCHEMA_PENDING",message:"These options require the approved department extension migration."});
       const permissionMaster=kind==="business-units"?"business-units":kind==="cost-centers"?"cost-centers":kind==="employee-categories"?"employee-categories":kind;
       if(!await this.allowed(client,user,permissionMaster,"view"))throw new ForbiddenException("You do not have permission to view these options.");
@@ -93,7 +99,7 @@ export class DepartmentExtensionsService {
           code:"MASTER_SCHEMA_PENDING",message:"Employee category options are awaiting their approved database migration.",
         });
         const params:unknown[]=[tenant,search?`%${search.replace(/[\\%_]/g,"\\$&")}%`:null,cursor??null,limit+1];
-        const result=await client.query(`SELECT r.id,r.name AS label FROM core_employee_categories r
+        const result=await client.query(`SELECT r.id,r.name,r.name AS label FROM core_employee_categories r
           WHERE r.tenant_id=$1 AND r.status='active'
             AND (r.effective_from IS NULL OR r.effective_from<=CURRENT_DATE)
             AND (r.effective_to IS NULL OR r.effective_to>=CURRENT_DATE)

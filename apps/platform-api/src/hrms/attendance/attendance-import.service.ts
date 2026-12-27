@@ -248,7 +248,7 @@ export class AttendanceImportService {
     if(!["owner","admin","hr_admin"].includes(user.role)&&
       !(commit
         ? hasExplicitPermission(user,"hrms.attendance.record")||hasExplicitPermission(user,"hrms.attendance.manage")
-        : hasExplicitPermission(user,"hrms.attendance.view")||hasExplicitPermission(user,"hrms.attendance.record")||hasExplicitPermission(user,"hrms.attendance.manage"))){
+        : (!["manager","employee"].includes(user.role)&&hasExplicitPermission(user,"hrms.attendance.view"))||hasExplicitPermission(user,"hrms.attendance.record")||hasExplicitPermission(user,"hrms.attendance.manage"))){
       throw new ForbiddenException("Attendance import is not available for this access profile.");
     }
   }

@@ -4,10 +4,15 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import { PlatformDatabase } from "../database/platform-database.js";
+import { TenantPoolManager } from "../database/tenant-pool-manager.js";
+import { isCompanyPayrollPermission } from "../security/hrms-role-catalog.js";
+import { allowedWhenClosed, applyPortalRules, followsPortalSwitches, portalRulesFor, PORTAL_CLOSED_MESSAGE, type PortalAccess } from "../security/portal-access.js";
+import { recordScopeForRole, type RecordScope } from "../security/user-permissions.js";
 import { matchesCredentialVersion, verifyAccessToken } from "./session-token.js";
 
 type AuthenticatedRequest = FastifyRequest & {
@@ -23,6 +28,11 @@ type AuthenticatedRequest = FastifyRequest & {
     activeRoleCode?: string | null;
     availableRoles?: Array<{ code: string; name: string }>;
     enabledModules?: string[];
+    /** Null means every location. */
+    accessLocationIds?: string[] | null;
+    recordScope?: RecordScope;
+    /** Company setup step 11, for employee and manager logins only. */
+    portal?: PortalAccess;
   };
 };
 
@@ -44,7 +54,10 @@ const cookieValue = (header: string | undefined, name: string) => {
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(@Inject(PlatformDatabase) private readonly database: PlatformDatabase) {}
+  constructor(
+    @Inject(PlatformDatabase) private readonly database: PlatformDatabase,
+    @Optional() @Inject(TenantPoolManager) private readonly pools?: TenantPoolManager,
+  ) {}
 
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -73,9 +86,11 @@ export class AuthGuard implements CanActivate {
       permission_codes: string[];
       access_profile_assigned: boolean;
       enabled_modules: string[];
+      access_location_ids: string[] | null;
+      record_scope: string | null;
     }>(
       `WITH assigned_roles AS (
-         SELECT r.code,r.name,r.id,
+         SELECT r.code,r.name,r.id,to_jsonb(r)->>'record_scope' AS record_scope,
                 CASE
                   WHEN r.code='super_admin' AND u.role='owner' THEN 'owner'
                   WHEN r.code='super_admin' THEN 'admin'
@@ -96,6 +111,7 @@ export class AuthGuard implements CanActivate {
                 AS credential_version,
               selected.code AS active_role_code,
               active.app_role AS active_role,
+              active.record_scope,
               COALESCE((
                 SELECT jsonb_agg(jsonb_build_object('code',available.code,'name',available.name)
                                  ORDER BY available.name)
@@ -131,7 +147,8 @@ export class AuthGuard implements CanActivate {
                 JOIN subscriptions sub ON sub.tenant_id=tm.tenant_id
                 WHERE tm.tenant_id=u.tenant_id AND tm.enabled=true
                   AND sub.status IN ('trial','active','past_due','grace')
-              ),ARRAY[]::text[]) AS enabled_modules
+              ),ARRAY[]::text[]) AS enabled_modules,
+              to_jsonb(u)->'access_location_ids' AS access_location_ids
        FROM users u LEFT JOIN tenants t ON t.id=u.tenant_id
        LEFT JOIN LATERAL (
          SELECT COALESCE(
@@ -174,19 +191,39 @@ export class AuthGuard implements CanActivate {
         [user.id,claims.sid],
       );
     }
+    const assignedRole = user.active_role ?? user.role;
+    const recordScope = recordScopeForRole(assignedRole, user.record_scope);
+    // A manager role limited to its own records works exactly like self-service.
+    const ownOnlyManager = assignedRole === "manager" && recordScope === "own";
     request.user = {
       id: user.id,
       tenantId: user.tenant_id,
       workspaceName: user.workspace_name,
-      role: user.active_role ?? user.role,
+      role: ownOnlyManager ? "employee" : assignedRole,
       email: user.email,
       fullName: user.full_name,
-      permissionCodes: user.permission_codes ?? [],
-      accessProfileAssigned: user.access_profile_assigned,
+      permissionCodes: (user.permission_codes ?? []).filter((code) =>
+        (!ownOnlyManager || !["hrms.attendance.approve", "hrms.leave.approve"].includes(code)) &&
+        // Payroll covers the whole company, so it never works from a location-limited view.
+        (!user.access_location_ids || !isCompanyPayrollPermission(code))),
+      recordScope,
+      // The owner chose every permission of a custom role, so those count as explicit.
+      accessProfileAssigned: user.access_profile_assigned || Boolean(user.active_role_code?.startsWith("custom_")),
       activeRoleCode: user.active_role_code,
       availableRoles: user.available_roles ?? [],
       enabledModules: user.enabled_modules ?? [],
+      accessLocationIds: user.access_location_ids ?? null,
     };
+    if (this.pools && user.tenant_id && followsPortalSwitches(request.user.role)) {
+      const applied = applyPortalRules(await portalRulesFor(this.pools, user.tenant_id), {
+        role: request.user.role, activeRoleCode: user.active_role_code, permissionCodes: request.user.permissionCodes ?? [],
+      });
+      request.user.permissionCodes = applied.permissionCodes;
+      request.user.portal = applied.portal;
+      if (applied.portal.closed && !allowedWhenClosed(request.url)) {
+        throw new ForbiddenException({ code: "PORTAL_CLOSED", message: PORTAL_CLOSED_MESSAGE });
+      }
+    }
     return true;
   }
 }

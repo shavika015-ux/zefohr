@@ -18,7 +18,7 @@ import type {
   AttendanceSubmissionsListQuery,
   TeamAttendanceQuery,
 } from "./attendance.schema.js";
-import { hasAnyExplicitPermission, hasExplicitPermission } from "../../security/user-permissions.js";
+import { hasOwnRecordPermission, hasAnyExplicitPermission, hasExplicitPermission, managerSeesEveryone } from "../../security/user-permissions.js";
 import { createEmployeeNotification } from "../notifications/notification-events.js";
 import {
   deriveAttendanceStatusFromMinutes,
@@ -391,7 +391,7 @@ export class AttendanceReviewService {
 
   async submissions(user: CoreUser, query: AttendanceSubmissionsListQuery) {
     const tenantId = this.requireTenant(user);
-    const organizationWide = hasAnyExplicitPermission(user,[
+    const organizationWide = managerSeesEveryone(user) || hasAnyExplicitPermission(user,[
       "hrms.attendance.manage","hrms.attendance.edit","hrms.attendance.record",
     ]);
     if (!reviewRoles.has(user.role) && !organizationWide && !hasExplicitPermission(user,"hrms.attendance.approve")) {
@@ -459,7 +459,7 @@ export class AttendanceReviewService {
     input: AttendanceSubmissionDecisionInput,
     ip: string,
   ) {
-    const organizationWide = hasAnyExplicitPermission(user,[
+    const organizationWide = managerSeesEveryone(user) || hasAnyExplicitPermission(user,[
       "hrms.attendance.manage","hrms.attendance.edit","hrms.attendance.record",
     ]);
     if (!reviewRoles.has(user.role) && !hasExplicitPermission(user,"hrms.attendance.approve")) {
@@ -547,7 +547,8 @@ export class AttendanceReviewService {
   }
 
   async teamAttendance(user: CoreUser, query: TeamAttendanceQuery) {
-    const organizationWide = user.permissionCodes?.includes("hrms.attendance.manage") ?? false;
+    const organizationWide = managerSeesEveryone(user) ||
+      (user.permissionCodes?.includes("hrms.attendance.manage") ?? false);
     if (user.role !== "manager" && !organizationWide) {
       throw new ForbiddenException("This attendance view is not available for your access profile.");
     }
@@ -603,7 +604,7 @@ export class AttendanceReviewService {
 
   async corrections(user: CoreUser, query: AttendanceCorrectionsListQuery) {
     const tenantId = this.requireTenant(user);
-    const organizationWide = hasAnyExplicitPermission(user,[
+    const organizationWide = managerSeesEveryone(user) || hasAnyExplicitPermission(user,[
       "hrms.attendance.manage","hrms.attendance.edit","hrms.attendance.record",
     ]);
     if (user.role === "employee" && !organizationWide) {
@@ -727,7 +728,7 @@ export class AttendanceReviewService {
     input: AttendanceCorrectionDecisionInput,
     ip: string,
   ) {
-    const organizationWide = hasAnyExplicitPermission(user,[
+    const organizationWide = managerSeesEveryone(user) || hasAnyExplicitPermission(user,[
       "hrms.attendance.manage","hrms.attendance.edit","hrms.attendance.record",
     ]);
     if (!reviewRoles.has(user.role) && !hasExplicitPermission(user,"hrms.attendance.approve")) {
@@ -888,7 +889,7 @@ export class AttendanceReviewService {
 
   private requireEmployee(user: CoreUser) {
     this.requireTenant(user);
-    if (user.role !== "employee" && !hasAnyExplicitPermission(user,[
+    if (user.role !== "employee" && !hasOwnRecordPermission(user,[
       "hrms.attendance.view","hrms.attendance.correct",
     ])) {
       throw new ForbiddenException("Employee self-service is not available for this account.");

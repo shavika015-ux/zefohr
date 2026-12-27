@@ -64,6 +64,13 @@ export class AttendanceProcessingController {
     return this.service.myRequests(request.user);
   }
 
+  @Get("my/schedule")
+  @RequirePermission("hrms.attendance.view")
+  @AllowDuringReadOnly()
+  mySchedule(@Req() request: Request) {
+    return this.service.mySchedule(request.user);
+  }
+
   @Post("requests")
   @RequirePermission("hrms.attendance.correct")
   createRequest(@Req() request: Request, @Body() body: unknown) {

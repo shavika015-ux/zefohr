@@ -17,7 +17,7 @@ import type {
   WorkSettingsInput,
   WorkShiftInput,
 } from "./attendance.schema.js";
-import { hasAnyExplicitPermission } from "../../security/user-permissions.js";
+import { hasAnyExplicitPermission, managerSeesEveryone } from "../../security/user-permissions.js";
 
 const managers = new Set(["owner", "admin", "hr_admin"]);
 const defaultTimeZone = "Asia/Kolkata";
@@ -201,6 +201,11 @@ export class AttendanceService {
   }
 
   private requireManager(user: CoreUser) {
+    this.requireTenant(user);
+    // Managers limited to their team use the team endpoints; these lists cover everyone.
+    if (user.role === "manager" && !managerSeesEveryone(user)) {
+      throw new ForbiddenException("Your role can only see your own team’s attendance and leave.");
+    }
     if (!this.requireTenant(user) || (!managers.has(user.role) && !hasAnyExplicitPermission(user, [
       "hrms.attendance.record", "hrms.attendance.edit", "hrms.attendance.manage",
       "hrms.leave.approve", "hrms.leave.manage",

@@ -113,6 +113,26 @@ export const HRMS_ROLE_TEMPLATES: readonly HrmsRoleTemplate[] = [
   },
 ];
 
+/** Payroll work that covers the whole company, unlike a person's own payslips. */
+export const isCompanyPayrollPermission = (code: string) =>
+  code.startsWith("hrms.payroll.") && code !== "hrms.payroll.self_view";
+
+/** These act on every employee's attendance or leave, so they cannot be combined with a narrower record scope. */
+export const EVERYONE_RECORD_PERMISSIONS: readonly string[] =
+  ["hrms.attendance.record", "hrms.attendance.edit", "hrms.attendance.manage", "hrms.leave.manage"];
+
+/**
+ * Custom roles may hold any assignable permission. The employee and payroll types only
+ * understand their own permissions, so a wider role uses the type that honours the rest.
+ */
+export function customRoleType(baseRole: string, permissionCodes: readonly string[]) {
+  const template = HRMS_ROLE_TEMPLATES.find((role) => role.userRole === baseRole);
+  if (!template || permissionCodes.every((code) => template.permissions.includes(code))) return baseRole;
+  if (baseRole === "employee") return "manager";
+  if (baseRole === "payroll_admin") return "hr_admin";
+  return baseRole;
+}
+
 export function roleCodeForUserRole(role: string): HrmsRoleCode | null {
   if (role === "owner" || role === "admin") return "super_admin";
   if (role === "hr_admin" || role === "manager" || role === "employee" || role === "payroll_admin") return role;

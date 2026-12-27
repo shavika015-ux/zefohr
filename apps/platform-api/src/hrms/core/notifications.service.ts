@@ -82,7 +82,10 @@ export class NotificationsService {
     const enabled = new Set(user.enabledModules ?? []);
     const permissions = new Set(user.permissionCodes ?? []);
     const categories = new Set<string>();
-    if (enabled.has("hrms_core") && permissions.has("hrms.employee_details.view")) categories.add("letter");
+    if (enabled.has("hrms_core") && permissions.has("hrms.employee_details.view")) {
+      categories.add("letter");
+      categories.add("profile");
+    }
     if (enabled.has("attendance") && permissions.has("hrms.attendance.view")) categories.add("attendance");
     if (enabled.has("leave") && permissions.has("hrms.leave.view")) categories.add("leave");
     if (enabled.has("payroll") && permissions.has("hrms.payroll.self_view")) {

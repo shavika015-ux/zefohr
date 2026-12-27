@@ -25,7 +25,7 @@ import type {
   AttendanceRequestDecisionInput,
   AttendanceRequestListQuery,
 } from "./attendance-processing.schema.js";
-import { hasAnyExplicitPermission, hasExplicitPermission } from "../../security/user-permissions.js";
+import { hasOwnRecordPermission, hasAnyExplicitPermission, hasExplicitPermission, managerSeesEveryone } from "../../security/user-permissions.js";
 import {
   selectPolicyForEmployee,
   type ScopedAttendancePolicy,
@@ -157,6 +157,86 @@ export class AttendanceProcessingService {
         [tenantId, employee.id],
       );
       return { employee, items: result.rows };
+    });
+  }
+
+  /** The signed-in employee's own shifts for the current week, Sunday to Saturday. */
+  async mySchedule(user: CoreUser) {
+    this.requireSelfService(user);
+    const tenantId = this.requireTenant(user);
+    return this.tenantDb.withTenantTransaction(async (client) => {
+      const employee = await this.findLinkedEmployee(client, tenantId, user);
+      const settingsResult = await client.query(
+        `SELECT timezone,working_days,starts_at::text,ends_at::text,break_minutes,grace_minutes
+         FROM core_work_settings WHERE tenant_id=$1`,
+        [tenantId],
+      );
+      const settings = settingsResult.rows[0];
+      const timezone = String(settings?.timezone ?? "Asia/Kolkata");
+      const today = this.todayInTimeZone(timezone);
+      const weekStart = dateOffset(today, -new Date(`${today}T00:00:00Z`).getUTCDay());
+      const weekEnd = dateOffset(weekStart, 6);
+      const shifts = await client.query<ShiftRow & { is_default: boolean }>(
+        `SELECT id,name,starts_at::text,ends_at::text,shift_type,rotation_cycle_weeks,working_days,
+                break_minutes,grace_minutes,is_default
+         FROM core_shifts WHERE tenant_id=$1 AND archived_at IS NULL`,
+        [tenantId],
+      );
+      const rosters = await client.query<RosterRow>(
+        `SELECT employee_id,shift_ids,starts_on::text,ends_on::text
+         FROM core_shift_rosters
+         WHERE tenant_id=$1 AND employee_id=$2 AND archived_at IS NULL
+           AND starts_on<=$4::date AND (ends_on IS NULL OR ends_on>=$3::date)
+         ORDER BY starts_on DESC,id DESC`,
+        [tenantId, employee.id, weekStart, weekEnd],
+      );
+      const weeklyPolicy = await client.query<{ working_days: boolean[] }>(
+        `SELECT policy.working_days
+         FROM core_weekly_off_policy_locations assignment
+         JOIN core_weekly_off_policies policy
+           ON policy.tenant_id=assignment.tenant_id AND policy.id=assignment.policy_id
+         WHERE assignment.tenant_id=$1 AND assignment.location_id=$2
+           AND policy.archived_at IS NULL AND policy.status='active' LIMIT 1`,
+        [tenantId, employee.location_id],
+      );
+      const holidays = await client.query<{ holiday_date: string; name: string }>(
+        `SELECT holiday_date::text,name FROM core_holidays
+         WHERE tenant_id=$1 AND archived_at IS NULL AND holiday_date BETWEEN $3::date AND $4::date
+           AND (location_id IS NULL OR location_id=$2)
+         ORDER BY holiday_date,name`,
+        [tenantId, employee.location_id, weekStart, weekEnd],
+      );
+      const leave = await client.query<{ starts_on: string; ends_on: string }>(
+        `SELECT starts_on::text,ends_on::text FROM leave_requests
+         WHERE tenant_id=$1 AND employee_id=$2 AND status='approved'
+           AND starts_on<=$4::date AND ends_on>=$3::date`,
+        [tenantId, employee.id, weekStart, weekEnd],
+      );
+      const shiftById = new Map<string, ShiftRow>(shifts.rows.map((shift) => [shift.id, shift]));
+      const defaultShift = shifts.rows.find((shift) => shift.is_default);
+      const rostersByEmployee = new Map([[employee.id, rosters.rows]]);
+      const days = datesBetween(weekStart, weekEnd).map((date) => {
+        const shift = shiftForEmployeeOnDate(employee.id, date, rostersByEmployee, shiftById, defaultShift);
+        // Same order of precedence as attendance processing; index 0 is Monday.
+        const workingDays: boolean[] | undefined =
+          weeklyPolicy.rows[0]?.working_days ?? shift?.working_days ?? settings?.working_days;
+        const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+        const holiday = holidays.rows.find((item) => item.holiday_date === date);
+        const type = holiday ? "holiday"
+          : workingDays && !workingDays[weekday] ? "weekly_off"
+            : leave.rows.some((item) => item.starts_on <= date && item.ends_on >= date) ? "leave" : "working";
+        return {
+          date,
+          type,
+          shift_name: shift?.name ?? null,
+          starts_at: shift?.starts_at ?? settings?.starts_at ?? null,
+          ends_at: shift?.ends_at ?? settings?.ends_at ?? null,
+          break_minutes: shift?.break_minutes ?? settings?.break_minutes ?? null,
+          grace_minutes: shift?.grace_minutes ?? settings?.grace_minutes ?? 0,
+          holiday_name: holiday?.name ?? null,
+        };
+      });
+      return { timezone, today, days };
     });
   }
 
@@ -407,7 +487,7 @@ export class AttendanceProcessingService {
     const toDate = query.to_date ?? query.work_date ?? fromDate;
     return this.tenantDb.withTenantTransaction(async (client) => {
       await this.requireProcessingSchema(client);
-      const scopeEmployee = ["manager", "employee"].includes(user.role)
+      const scopeEmployee = ["manager", "employee"].includes(user.role) && !managerSeesEveryone(user)
         ? await this.findLinkedEmployee(client, tenantId, user)
         : null;
       const params: unknown[] = [tenantId, fromDate, toDate, query.search || null, query.limit + 1];
@@ -481,6 +561,9 @@ export class AttendanceProcessingService {
 
   async closeMonth(user: CoreUser, period: string, ip: string) {
     this.requireAttendanceManager(user);
+    if (user.accessLocationIds) {
+      throw new ForbiddenException("Locking a month covers every location. Ask someone with access to all locations.");
+    }
     const tenantId = this.requireTenant(user);
     const result = await this.tenantDb.withTenantTransaction(async (client) => {
       await this.requireProcessingSchema(client);
@@ -1145,11 +1228,12 @@ export class AttendanceProcessingService {
   }
 
   private hasOrganizationAttendanceAccess(user: CoreUser) {
-    return organizationRoles.has(user.role) || hasExplicitPermission(user, "hrms.attendance.manage");
+    return organizationRoles.has(user.role) || managerSeesEveryone(user) ||
+      hasExplicitPermission(user, "hrms.attendance.manage");
   }
 
   private requireSelfService(user: CoreUser) {
-    if (!selfServiceRoles.has(user.role) && !hasAnyExplicitPermission(user, [
+    if (!selfServiceRoles.has(user.role) && !hasOwnRecordPermission(user, [
       "hrms.attendance.correct", "hrms.attendance.view",
     ])) {
       throw new ForbiddenException("Attendance self-service is not available for this account.");

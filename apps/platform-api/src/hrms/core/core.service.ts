@@ -22,6 +22,7 @@ import type {
   EmployeeCreate,
   EmployeeHistoryCreate,
   EmployeeListQuery,
+  EmployeeSkillsUpdate,
   EmployeeUpdate,
   LocationCreate,
   LocationUpdate,
@@ -42,7 +43,7 @@ import {
   decryptEmployeeIdentifiers,
   encryptEmployeeIdentifiers,
 } from "./employee-sensitive-crypto.js";
-import { hasAnyExplicitPermission, hasExplicitPermission } from "../../security/user-permissions.js";
+import { hasOwnRecordPermission, hasAnyExplicitPermission, hasExplicitPermission } from "../../security/user-permissions.js";
 import { EmployeeLoginProvisioningService } from "./employee-login-provisioning.service.js";
 
 export type CoreUser = {
@@ -55,6 +56,8 @@ export type CoreUser = {
   permissionCodes?: string[];
   accessProfileAssigned?: boolean;
   enabledModules?: string[];
+  accessLocationIds?: string[] | null;
+  recordScope?: "own" | "team" | "all";
 };
 
 const managementRoles = new Set(["owner", "admin", "hr_admin"]);
@@ -766,6 +769,8 @@ export class CoreService {
       if(fields.employee_category_id&&!await this.employeeCategorySchemaReady(client))
         throw new ConflictException("Employee category assignment is awaiting the approved database migration.");
       if(!fields.employee_category_id)delete fields.employee_category_id;
+      if(fields.skill_option_id)fields.skill_option_id=await this.employeeSkill(client,tenantId,fields.skill_option_id);
+      else delete fields.skill_option_id;
       if(fields.company_id!=null&&!companyAssignmentRoles.has(user.role)&&
         !hasAnyExplicitPermission(user,["hrms.employees.create","hrms.employees.edit"]))
         throw new ForbiddenException("Only HR administrators can assign an employee to a company.");
@@ -813,6 +818,7 @@ export class CoreService {
          RETURNING id,company_id,employee_code,full_name,work_email,phone,employment_type,status,
                    hire_date,job_title,department_id,designation_id,location_id,manager_id,
                    to_jsonb(core_employees)->>'employee_category_id' AS employee_category_id,
+                   to_jsonb(core_employees)->>'skill_option_id' AS skill_option_id,
                    title,middle_name,last_name,company_email,confirmation_date,date_of_birth,gender,marital_status,
                    religion,marriage_date,nationality,country_of_birth,state_of_birth,city_of_birth,blood_group,
                    identification_mark,extra_activity,personal_email,pay_group_id,tax_location_id,
@@ -890,7 +896,8 @@ export class CoreService {
       }
       const currentResult = await client.query(
         `SELECT company_id,employee_code,full_name,work_email,phone,employment_type,status,hire_date,job_title,
-                 department_id,designation_id,to_jsonb(core_employees)->>'employee_category_id' AS employee_category_id,location_id,manager_id,title,middle_name,last_name,company_email,
+                 department_id,designation_id,to_jsonb(core_employees)->>'employee_category_id' AS employee_category_id,
+                 to_jsonb(core_employees)->>'skill_option_id' AS skill_option_id,location_id,manager_id,title,middle_name,last_name,company_email,
                  confirmation_date,date_of_birth,gender,marital_status,religion,marriage_date,nationality,
                  country_of_birth,state_of_birth,city_of_birth,blood_group,identification_mark,extra_activity,
                  personal_email,pay_group_id,tax_location_id,current_address,current_city,current_state,
@@ -921,6 +928,10 @@ export class CoreService {
         if((fields.employee_category_id||current.employee_category_id)&&!await this.employeeCategorySchemaReady(client))
           throw new ConflictException("Employee category assignment is awaiting the approved database migration.");
         if(!fields.employee_category_id&&!current.employee_category_id)delete fields.employee_category_id;
+      }
+      if(Object.hasOwn(fields,"skill_option_id")){
+        if((fields.skill_option_id||null)===(current.skill_option_id??null))delete fields.skill_option_id;
+        else fields.skill_option_id=fields.skill_option_id?await this.employeeSkill(client,tenantId,fields.skill_option_id):null;
       }
       if(Object.hasOwn(fields,"company_id")&&fields.company_id!==current.company_id
         &&!companyAssignmentRoles.has(user.role)&&
@@ -1041,6 +1052,7 @@ export class CoreService {
          RETURNING id,company_id,employee_code,full_name,work_email,phone,employment_type,status,
                    hire_date,job_title,department_id,designation_id,location_id,manager_id,
                    to_jsonb(core_employees)->>'employee_category_id' AS employee_category_id,
+                   to_jsonb(core_employees)->>'skill_option_id' AS skill_option_id,
                    title,middle_name,last_name,company_email,confirmation_date,date_of_birth,gender,marital_status,
                    religion,marriage_date,nationality,country_of_birth,state_of_birth,city_of_birth,blood_group,
                    identification_mark,extra_activity,personal_email,pay_group_id,tax_location_id,
@@ -1054,7 +1066,7 @@ export class CoreService {
       if (!result.rowCount) throw new NotFoundException("Employee not found.");
       const historyFields = changed.filter((key)=>[
         "company_id","employee_code","full_name","employment_type","status","hire_date","job_title",
-        "department_id","designation_id","employee_category_id","location_id","tax_location_id","manager_id","confirmation_date",
+        "department_id","designation_id","employee_category_id","skill_option_id","location_id","tax_location_id","manager_id","confirmation_date",
       ].includes(key));
       if (historyFields.length) {
         const before = Object.fromEntries(historyFields.map((key)=>[key,current[key] ?? null]));
@@ -1063,7 +1075,7 @@ export class CoreService {
           ? "employment_status"
           : historyFields.includes("manager_id")
             ? "manager_changed"
-             : historyFields.some((key)=>["department_id","designation_id","employee_category_id","location_id","tax_location_id","company_id"].includes(key))
+             : historyFields.some((key)=>["department_id","designation_id","employee_category_id","skill_option_id","location_id","tax_location_id","company_id"].includes(key))
               ? "work_assignment"
               : "profile_updated";
         await client.query(
@@ -1103,6 +1115,9 @@ export class CoreService {
         `SELECT e.id,e.company_id,e.employee_code,e.full_name,e.work_email,e.phone,e.employment_type,e.status,
                 e.hire_date,e.job_title,e.department_id,e.designation_id,e.location_id,e.manager_id,
                 to_jsonb(e)->>'employee_category_id' AS employee_category_id,
+                to_jsonb(e)->>'skill_option_id' AS skill_option_id,
+                (SELECT o.name FROM core_company_setup_option_masters o
+                  WHERE o.id::text=to_jsonb(e)->>'skill_option_id') AS skill_name,
                 e.title,e.middle_name,e.last_name,e.company_email,e.confirmation_date,e.date_of_birth,
                 e.gender,e.marital_status,e.religion,e.marriage_date,e.nationality,
                 e.country_of_birth,e.state_of_birth,e.city_of_birth,e.blood_group,e.identification_mark,
@@ -1152,10 +1167,19 @@ export class CoreService {
     const email=user.email.trim();
     return this.tenantDb.withTenantTransaction(async(client)=>{
       const result=await client.query(
-        `SELECT e.employee_code,e.full_name,e.work_email,e.phone,e.employment_type,e.status,
+        // The person's own record. Government and bank identifiers are left out on purpose.
+        `SELECT e.id,e.employee_code,e.full_name,e.work_email,e.phone,e.employment_type,e.status,
                 e.hire_date,e.job_title,d.name AS department_name,ds.name AS designation_name,
-                l.name AS location_name,m.full_name AS manager_name
+                l.name AS location_name,m.full_name AS manager_name,
+                COALESCE(NULLIF(c.trade_name,''),c.legal_name) AS company_name,
+                e.confirmation_date::text,e.date_of_birth::text,e.gender,e.marital_status,
+                e.blood_group,e.nationality,e.personal_email,
+                e.current_address,e.current_city,e.current_state,e.current_postal_code,e.current_country_code,
+                e.permanent_address,e.permanent_city,e.permanent_state,e.permanent_postal_code,
+                e.permanent_country_code,e.permanent_same_as_current,
+                e.emergency_contact_name,e.emergency_contact_phone,e.emergency_contact_relationship
          FROM core_employees e
+         LEFT JOIN core_legal_entities c ON c.tenant_id=e.tenant_id AND c.id=e.company_id
          LEFT JOIN core_departments d ON d.tenant_id=e.tenant_id AND d.id=e.department_id
          LEFT JOIN core_designations ds ON ds.tenant_id=e.tenant_id AND ds.id=e.designation_id
          LEFT JOIN core_locations l ON l.tenant_id=e.tenant_id AND l.id=e.location_id
@@ -1879,7 +1903,7 @@ export class CoreService {
   private employeeColumns(input: EmployeeCreate | EmployeeUpdate) {
     const allowed = [
       "company_id","employee_code","full_name","work_email","phone","employment_type","status",
-      "hire_date","job_title","department_id","designation_id","employee_category_id","location_id","manager_id",
+      "hire_date","job_title","department_id","designation_id","employee_category_id","skill_option_id","location_id","manager_id",
       "title","middle_name","last_name","company_email","confirmation_date","date_of_birth","gender",
       "marital_status","religion","marriage_date","nationality","country_of_birth","state_of_birth",
       "city_of_birth","blood_group","identification_mark","extra_activity","pay_group_id","tax_location_id",
@@ -2067,6 +2091,98 @@ export class CoreService {
     if(!found.rowCount)throw new ConflictException(`Choose an active ${label.toLowerCase()} from this workspace.`);
   }
 
+  /** Everyone still employed, with the skill that decides their minimum wage. */
+  employeeSkills(user:CoreUser){
+    this.requireDirectory(user);
+    const tenantId=this.requireTenant(user);
+    return this.tenantDb.withTenantTransaction(async(client)=>{
+      const employees=await client.query(
+        `SELECT e.id,e.employee_code,e.full_name,e.status,d.name AS department_name,
+                COALESCE(ds.name,e.job_title) AS role_name,l.name AS location_name,
+                to_jsonb(e)->>'skill_option_id' AS skill_option_id
+         FROM core_employees e
+         LEFT JOIN core_departments d ON d.tenant_id=e.tenant_id AND d.id=e.department_id
+         LEFT JOIN core_designations ds ON ds.tenant_id=e.tenant_id AND ds.id=e.designation_id
+         LEFT JOIN core_locations l ON l.tenant_id=e.tenant_id AND l.id=e.location_id
+         WHERE e.tenant_id=$1 AND e.status<>'terminated'
+         ORDER BY e.full_name,e.id`,
+        [tenantId],
+      );
+      const skills=await client.query(
+        `SELECT id,name FROM core_company_setup_option_masters
+         WHERE master_key='company-setup:minimum-wages:skill' AND is_active=true AND (tenant_id IS NULL OR tenant_id=$1)
+         ORDER BY sort_order,name`,
+        [tenantId],
+      );
+      return {ready:await this.employeeSkillReady(client),items:employees.rows,skills:skills.rows};
+    });
+  }
+
+  /** Saves all the choices together, or none of them. Unchanged employees are left alone. */
+  async updateEmployeeSkills(user:CoreUser,input:EmployeeSkillsUpdate,ip:string){
+    this.requireManager(user);
+    const tenantId=this.requireTenant(user);
+    const changed=await this.tenantDb.withTenantTransaction(async(client)=>{
+      const skills=new Map<string,string>();
+      for(const id of new Set(input.items.flatMap((item)=>item.skill_option_id??[])))
+        skills.set(id,await this.employeeSkill(client,tenantId,id));
+      if(!skills.size)await this.assertEmployeeSkillReady(client);
+      const found=await client.query<{id:string;skill_option_id:string|null}>(
+        `SELECT id,skill_option_id FROM core_employees
+         WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND status<>'terminated' ORDER BY id FOR UPDATE`,
+        [tenantId,input.items.map((item)=>item.id)],
+      );
+      const current=new Map(found.rows.map((row)=>[row.id,row.skill_option_id]));
+      if(input.items.some((item)=>!current.has(item.id)))
+        throw new ConflictException("Some of these employees are no longer available. Reload the page and try again.");
+      const changes=input.items.map((item)=>({id:item.id,before:current.get(item.id)??null,after:item.skill_option_id?skills.get(item.skill_option_id)!:null}))
+        .filter((item)=>item.before!==item.after);
+      if(changes.length){
+        const ids=changes.map((item)=>item.id),before=changes.map((item)=>item.before),after=changes.map((item)=>item.after);
+        const saved=await client.query(
+          `UPDATE core_employees e SET skill_option_id=x.skill,updated_at=now()
+           FROM unnest($2::uuid[],$3::uuid[]) AS x(id,skill) WHERE e.tenant_id=$1 AND e.id=x.id`,
+          [tenantId,ids,after],
+        );
+        if(saved.rowCount!==changes.length)throw new ConflictException("Some employees could not be changed. Reload the page and try again.");
+        await client.query(
+          `INSERT INTO core_employment_history(tenant_id,employee_id,change_type,effective_date,details,created_by)
+           SELECT $1,x.id,'work_assignment',CURRENT_DATE,jsonb_build_object(
+             'before',jsonb_build_object('skill_option_id',x.old_skill),'after',jsonb_build_object('skill_option_id',x.new_skill)),$5
+           FROM unnest($2::uuid[],$3::uuid[],$4::uuid[]) AS x(id,old_skill,new_skill)`,
+          [tenantId,ids,before,after,user.id],
+        );
+      }
+      return changes.map((item)=>item.id);
+    });
+    for(const id of changed)await this.audit(user,tenantId,"hrms.employee.updated","employee",id,{fields:["skill_option_id"]},ip);
+    return {updated:changed.length};
+  }
+
+  private async employeeSkillReady(client:PoolClient){
+    const ready=await client.query(`SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+      AND table_name='core_employees' AND column_name='skill_option_id') AS ready`);
+    return ready.rows[0]?.ready===true;
+  }
+
+  private async assertEmployeeSkillReady(client:PoolClient){
+    if(!await this.employeeSkillReady(client))throw new ConflictException("Skill category needs the workspace database update 056 before it can be saved.");
+  }
+
+  /** Resolves a skill given by ID, code or name to an active skill of this workspace. */
+  private async employeeSkill(client:PoolClient,tenantId:string,value:unknown){
+    await this.assertEmployeeSkillReady(client);
+    const found=await client.query<{id:string}>(
+      `SELECT id FROM core_company_setup_option_masters
+       WHERE master_key='company-setup:minimum-wages:skill' AND is_active=true AND (tenant_id IS NULL OR tenant_id=$1)
+         AND (id::text=$2 OR lower(code)=lower($2) OR lower(name)=lower($2))
+       ORDER BY tenant_id NULLS LAST LIMIT 1`,
+      [tenantId,String(value).trim()],
+    );
+    if(!found.rows[0])throw new ConflictException("Choose an active skill category, such as Unskilled or Skilled.");
+    return found.rows[0].id;
+  }
+
   private async employeeCategorySchemaReady(client:PoolClient){
     const result=await client.query(`SELECT to_regclass('public.core_employee_categories') IS NOT NULL
       AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public'
@@ -2119,7 +2235,7 @@ export class CoreService {
 
   private requireEmployee(user:CoreUser) {
     this.requireTenant(user);
-    if(user.role!=="employee" && !hasAnyExplicitPermission(user, [
+    if(user.role!=="employee" && !hasOwnRecordPermission(user, [
       "hrms.employee_details.view", "hrms.attendance.view", "hrms.leave.request",
       "hrms.onboarding.view", "hrms.payroll.self_view",
     ])) throw new ForbiddenException("Employee self-service is not available for this account.");

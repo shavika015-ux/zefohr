@@ -15,6 +15,7 @@ import { PayrollModule } from "../hrms/payroll/payroll.module.js";
 import { TenantUsersModule } from "../hrms/tenant-users.module.js";
 import { MastersModule } from "../hrms/masters.module.js";
 import { RecruitmentModule } from "../hrms/recruitment.module.js";
+import { EmployeeWorkspaceModule } from "../hrms/employee-workspace.module.js";
 import { PgBossService } from "./pg-boss.service.js";
 import { OutboxPublisherJob } from "./outbox-publisher.job.js";
 import { PlatformLogger } from "./platform-logger.js";
@@ -38,6 +39,7 @@ import { OwnerAdminTelemetryService } from "./owner-admin-telemetry.service.js";
     TenantUsersModule,
     MastersModule,
     RecruitmentModule,
+    EmployeeWorkspaceModule,
     PlatformAdminModule,
   ],
   controllers: [HealthController],

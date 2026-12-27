@@ -28,6 +28,9 @@ export const tenantUserInviteSchema = z.object({
   role: assignableRole.optional(),
   role_codes: assignableRoleCodes.optional(),
   permission_codes: userPermissionCodes.optional(),
+  // Omitted means every location.
+  location_ids: z.array(z.string().uuid()).min(1).max(200)
+    .refine((ids) => new Set(ids).size === ids.length, "Choose each location only once.").optional(),
 }).strict().refine((value) => Boolean(value.role || value.role_codes?.length),
   "Choose at least one assignable role.");
 
@@ -45,13 +48,17 @@ export const tenantUserUpdateSchema = z.object({
   "Choose either a single legacy role or multiple role assignments, not both.",
 );
 
+const recordScope = z.enum(["own", "team", "all"]);
+
 export const tenantRolePermissionsSchema = z.object({
+  record_scope: recordScope.optional(),
   permission_codes: z.array(z.string().trim().min(3).max(120)).max(100),
 }).strict();
 
 export const customRoleCreateSchema = z.object({
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(500).default(""),
+  record_scope: recordScope.optional(),
   base_role: z.enum(["hr_admin", "payroll_admin", "manager", "employee"]),
   permission_codes: z.array(z.string().trim().min(3).max(120)).max(100),
 }).strict();

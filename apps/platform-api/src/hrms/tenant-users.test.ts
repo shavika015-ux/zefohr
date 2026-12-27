@@ -452,3 +452,107 @@ test("access history is owner-only, tenant-scoped, and returns only permission d
     removed_permission_codes: ["hrms.attendance.view"],
   }]);
 });
+
+const inviteWithLocations = async (role: string, locationIds?: string[], pendingLocationIds?: string[]) => {
+  const saved: unknown[] = [];
+  let audited = "";
+  const member = { id: "8a271d76-58f7-44bd-bc21-506c85c77ebd", full_name: "New Person", email: "new@example.com",
+    role, status: "pending", created_at: new Date(), has_password: false };
+  const client = { query: async (sql: string, values?: unknown[]) => {
+    if (sql.includes("SELECT account_id,name FROM tenants")) return { rows: [{ account_id: "a", name: "Acme" }] };
+    if (sql.includes("SELECT id,code,base_role FROM tenant_roles")) {
+      const codes = values?.[1] as string[];
+      return { rows: codes.map((code) => ({ id: `${code}-id`, code, base_role: code })), rowCount: codes.length };
+    }
+    if (sql.includes("INSERT INTO tenant_roles")) return { rows: [{ id: "role-id" }], rowCount: 1 };
+    if (sql.includes("FROM users WHERE email_normalized")) return { rows: pendingLocationIds
+      ? [{ ...member, tenant_id: owner.tenantId, password_hash: null, access_location_ids: pendingLocationIds }] : [] };
+    if (sql.includes("SET access_location_ids")) saved.push(values?.[2]);
+    if (sql.includes("INSERT INTO audit_log")) audited += JSON.stringify(values);
+    if (sql.includes("INSERT INTO users") || sql.includes("UPDATE users SET full_name")) return { rows: [member] };
+    return { rows: [], rowCount: 0 };
+  } };
+  const service = new TenantUsersService(
+    { transaction: async (work: (tx: typeof client) => Promise<unknown>) => work(client) } as unknown as PlatformDatabase,
+    { assertCanAdd: async () => {} } as unknown as SeatService,
+    { sendPasswordSetupInvitation: async () => true } as unknown as AuthService,
+  );
+  await service.invite(owner, { full_name: "New Person", email: "new@example.com", role: role as "hr_admin",
+    ...(locationIds ? { location_ids: locationIds } : {}) }, "127.0.0.1");
+  return { saved, audited };
+};
+
+test("an invitation can limit a member to chosen locations", async () => {
+  const location = "0d1b5d0a-6f0c-4c43-9d8b-0a7a5a1f0001";
+  const limited = await inviteWithLocations("hr_admin", [location]);
+  assert.deepEqual(limited.saved, [[location]]);
+  assert.ok(limited.audited.includes(location));
+  assert.deepEqual((await inviteWithLocations("hr_admin")).saved, []);
+  assert.deepEqual((await inviteWithLocations("hr_admin", undefined, [location])).saved, [null], "inviting again can restore all locations");
+  await assert.rejects(() => inviteWithLocations("payroll_admin", [location]), /Payroll roles need access to all locations/);
+});
+
+test("whose records a role sees can be changed for manager roles only", async () => {
+  const saved: unknown[][] = [];
+  const client = { query: async (sql: string, values?: unknown[]) => {
+    if (sql.includes("SET record_scope")) saved.push(values ?? []);
+    return { rows: [{ id: "role-id" }], rowCount: 1 };
+  } };
+  const service = new TenantUsersService(
+    { transaction: async (work: (tx: typeof client) => Promise<unknown>) => work(client) } as unknown as PlatformDatabase,
+    {} as SeatService, {} as AuthService);
+  await service.updateRolePermissions(owner, "manager", { permission_codes: ["hrms.leave.view"], record_scope: "all" }, "");
+  assert.deepEqual(saved, [["role-id", "all"]]);
+  await service.updateRolePermissions(owner, "manager", { permission_codes: ["hrms.leave.view"] }, "");
+  assert.equal(saved.length, 1);
+  for (const code of ["employee", "hr_admin", "payroll_admin"]) {
+    await assert.rejects(() => service.updateRolePermissions(owner, code, { permission_codes: [], record_scope: "all" }, ""), ForbiddenException);
+  }
+});
+
+test("custom roles can hold any assignable permission and take a type that honours it", async () => {
+  const inserts: unknown[][] = [];
+  const client = { query: async (sql: string, values?: unknown[]) => {
+    if (sql.includes("INSERT INTO tenant_roles") && sql.includes("false")) inserts.push(values ?? []);
+    return { rows: [{ id: "role-id" }], rowCount: 1 };
+  } };
+  const service = new TenantUsersService(
+    { transaction: async (work: (tx: typeof client) => Promise<unknown>) => work(client) } as unknown as PlatformDatabase,
+    {} as SeatService, {} as AuthService);
+  const create = (base_role: "hr_admin" | "payroll_admin" | "manager" | "employee", permission_codes: string[], record_scope?: "own" | "team" | "all") =>
+    service.createCustomRole(owner, { name: "Mixed", description: "", base_role, permission_codes, record_scope }, "");
+
+  assert.equal((await create("employee", ["hrms.leave.request"])).base_role, "employee");
+  assert.equal((await create("employee", ["hrms.employees.view", "hrms.payroll.view"])).base_role, "manager");
+  assert.equal((await create("payroll_admin", ["hrms.payroll.view", "hrms.leave.approve"])).base_role, "hr_admin");
+  assert.equal((await create("manager", ["hrms.payroll.create", "hrms.payroll.approve"])).base_role, "manager");
+  assert.equal((await create("manager", ["hrms.attendance.manage"], "all")).base_role, "manager");
+  assert.equal(inserts.length, 5);
+  await assert.rejects(() => create("manager", ["hrms.attendance.manage"], "team"), /covers everyone/);
+  await assert.rejects(() => create("employee", ["hrms.leave.manage"]), /covers everyone/);
+  await assert.rejects(() => create("hr_admin", ["hrms.users.manage"]), ForbiddenException);
+  await assert.rejects(() => create("hr_admin", ["hrms.roles.manage"]), ForbiddenException);
+  await assert.rejects(() => create("hr_admin", ["hrms.made.up"]), ForbiddenException);
+});
+
+test("a role with company payroll access cannot be limited to locations", async () => {
+  const invite = (permission_code: string) => {
+    const client = { query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes("SELECT account_id,name FROM tenants")) return { rows: [{ account_id: "a", name: "Acme" }] };
+      if (sql.includes("SELECT id,code,base_role FROM tenant_roles")) {
+        return { rows: (values?.[1] as string[]).map((code) => ({ id: "role-id", code, base_role: "manager" })), rowCount: 1 };
+      }
+      if (sql.includes("SELECT permission_code FROM role_permissions")) return { rows: [{ permission_code }], rowCount: 1 };
+      if (sql.includes("INSERT INTO users")) return { rows: [{ id: "new-user", role: "manager", email: "a@example.com", full_name: "A" }] };
+      return { rows: [], rowCount: 0 };
+    } };
+    return new TenantUsersService(
+      { transaction: async (work: (tx: typeof client) => Promise<unknown>) => work(client) } as unknown as PlatformDatabase,
+      { assertCanAdd: async () => {} } as unknown as SeatService,
+      { sendPasswordSetupInvitation: async () => true } as unknown as AuthService,
+    ).invite(owner, { full_name: "A", email: "a@example.com", role_codes: ["custom_manager_1"],
+      location_ids: ["0d1b5d0a-6f0c-4c43-9d8b-0a7a5a1f0001"] }, "127.0.0.1");
+  };
+  await assert.rejects(() => invite("hrms.payroll.view"), /access to all locations/);
+  assert.equal((await invite("hrms.payroll.self_view")).id, "new-user");
+});

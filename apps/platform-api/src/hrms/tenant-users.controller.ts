@@ -48,6 +48,9 @@ const auditQuerySchema=z.object({
 function mapDatabaseError(error: unknown): never {
   const code = (error as { code?: string })?.code;
   if (code === "23505") throw new ConflictException("This email already has a workspace account.");
+  if (code === "42703") {
+    throw new ConflictException("This access setting is waiting for the platform database migration.");
+  }
   if (code === "23503" || code === "23514") {
     throw new ConflictException("The requested member change could not be applied.");
   }
@@ -126,14 +129,14 @@ export class TenantUsersController {
 
   @Put("roles/:code/permissions")
   @RequirePermission("hrms.roles.manage")
-  updateRolePermissions(
+  async updateRolePermissions(
     @Req() request: TenantUsersRequest,
     @Param("code") code: string,
     @Body() body: unknown,
   ) {
     const parsed = tenantRolePermissionsSchema.safeParse(body);
     if (!parsed.success) throw invalid();
-    return this.service.updateRolePermissions(request.user, code, parsed.data, request.ip);
+    return this.service.updateRolePermissions(request.user, code, parsed.data, request.ip).catch(mapDatabaseError);
   }
 
   @Post("roles")
@@ -142,7 +145,7 @@ export class TenantUsersController {
   createCustomRole(@Req() request: TenantUsersRequest, @Body() body: unknown) {
     const parsed = customRoleCreateSchema.safeParse(body);
     if (!parsed.success) throw invalid();
-    return this.service.createCustomRole(request.user, parsed.data, request.ip);
+    return this.service.createCustomRole(request.user, parsed.data, request.ip).catch(mapDatabaseError);
   }
 
   @Put("roles/:code")
@@ -155,7 +158,7 @@ export class TenantUsersController {
   ) {
     const parsed = customRoleUpdateSchema.safeParse(body);
     if (!parsed.success) throw invalid();
-    return this.service.updateCustomRole(request.user, code, parsed.data, request.ip);
+    return this.service.updateCustomRole(request.user, code, parsed.data, request.ip).catch(mapDatabaseError);
   }
 
   @Delete("roles/:code")

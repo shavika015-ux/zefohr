@@ -13,7 +13,7 @@ import type {
   LeaveListQuery,
   LeaveRequestInput,
 } from "./leave.schema.js";
-import { hasAnyExplicitPermission } from "../../security/user-permissions.js";
+import { hasAnyExplicitPermission, managerSeesEveryone } from "../../security/user-permissions.js";
 import { leaveTypeAppliesToEmployee,loadLeaveEmployeeScope,loadLeaveTypeScope } from "./leave-policy-scope.js";
 
 const managers = new Set(["owner", "admin", "hr_admin"]);
@@ -110,6 +110,8 @@ export class LeaveRequestService {
 
   async decideLeaveRequest(user: CoreUser,id: string,input: LeaveDecisionInput,ip: string) {
     this.requireManager(user);
+    // Managers decide through the review endpoint, which also blocks approving their own leave.
+    if (user.role === "manager") throw new ForbiddenException("Review this request from Manager approvals.");
     const tenantId = this.requireTenant(user);
     const request = await this.tenantDb.withTenantTransaction(async (client) => {
       const found = await client.query(
@@ -147,6 +149,11 @@ export class LeaveRequestService {
   }
 
   private requireManager(user: CoreUser) {
+    this.requireTenant(user);
+    // Managers limited to their team use the team endpoints; these lists cover everyone.
+    if (user.role === "manager" && !managerSeesEveryone(user)) {
+      throw new ForbiddenException("Your role can only see your own team’s attendance and leave.");
+    }
     if (!this.requireTenant(user) || (!managers.has(user.role) && !hasAnyExplicitPermission(user, [
       "hrms.attendance.record", "hrms.attendance.edit", "hrms.attendance.manage",
       "hrms.leave.approve", "hrms.leave.manage",

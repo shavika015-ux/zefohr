@@ -10,7 +10,15 @@ import { randomUUID } from "node:crypto";
 import { AuthService } from "../auth/auth.service.js";
 import { PlatformDatabase } from "../database/platform-database.js";
 import { SeatService } from "../security/seat.service.js";
-import { HRMS_PERMISSIONS, HRMS_ROLE_TEMPLATES, roleCodeForUserRole } from "../security/hrms-role-catalog.js";
+import { recordScopeForRole, type RecordScope } from "../security/user-permissions.js";
+import {
+  customRoleType,
+  EVERYONE_RECORD_PERMISSIONS,
+  HRMS_PERMISSIONS,
+  HRMS_ROLE_TEMPLATES,
+  isCompanyPayrollPermission,
+  roleCodeForUserRole,
+} from "../security/hrms-role-catalog.js";
 import {
   assignTenantUserRole,
   ensureTenantRoleCatalog,
@@ -156,9 +164,11 @@ export class TenantUsersService {
       description: string;
       base_role: string;
       is_system: boolean;
+      record_scope: string | null;
       permission_code: string | null;
     }>(
-      `SELECT r.code,r.name,r.description,r.base_role,r.is_system,rp.permission_code
+      `SELECT r.code,r.name,r.description,r.base_role,r.is_system,
+              to_jsonb(r)->>'record_scope' AS record_scope,rp.permission_code
        FROM tenant_roles r
        LEFT JOIN role_permissions rp ON rp.role_id=r.id
        WHERE r.tenant_id=$1
@@ -184,6 +194,7 @@ export class TenantUsersService {
       base_role: string;
       maximum_permission_codes: string[];
       permissions: string[];
+      record_scope: RecordScope;
     }> = HRMS_ROLE_TEMPLATES.map((role) => ({
       code: role.code,
       name: role.name,
@@ -193,6 +204,7 @@ export class TenantUsersService {
       base_role: role.userRole,
       maximum_permission_codes: [...role.permissions],
       permissions: saved.get(role.code) ?? [],
+      record_scope: recordScopeForRole(role.userRole, result.rows.find((row) => row.code === role.code)?.record_scope),
     }));
     for (const row of result.rows) {
       if (row.is_system || !row.code || roles.some((role) => role.code === row.code)) continue;
@@ -205,8 +217,9 @@ export class TenantUsersService {
         assignable: true,
         is_custom: true,
         base_role: row.base_role as typeof template.userRole,
-        maximum_permission_codes: [...template.permissions],
+        maximum_permission_codes: [...assignablePermissionCodes],
         permissions: saved.get(row.code) ?? [],
+        record_scope: recordScopeForRole(row.base_role, row.record_scope),
       });
     }
     return {
@@ -499,6 +512,7 @@ export class TenantUsersService {
     if (!permissionBoundary || (template && !template.assignable)) {
       throw new ForbiddenException("The Super Admin role is fixed to protect organization ownership.");
     }
+    this.assertRecordScope(baseRole, input.record_scope);
     const permissionCodes = [...new Set(input.permission_codes)];
     const allowed = new Set(permissionBoundary);
     if (permissionCodes.some((permissionCode) => !allowed.has(permissionCode))) {
@@ -529,25 +543,28 @@ export class TenantUsersService {
           [role.rows[0].id, permissionCodes],
         );
       }
+      if (input.record_scope) await this.saveRecordScope(client, role.rows[0].id, input.record_scope);
       await this.audit(client, actor, tenantId, "hrms.role.permissions_updated", role.rows[0].id,
-        { role: code, permission_codes: permissionCodes }, ip, undefined, "role");
+        { role: code, permission_codes: permissionCodes, ...(input.record_scope ? { record_scope: input.record_scope } : {}) },
+        ip, undefined, "role");
       return { code, permission_codes: permissionCodes };
     });
   }
 
   async createCustomRole(actor: TenantUserActor, input: CustomRoleCreate, ip: string) {
     const tenantId = this.requireOwner(actor);
-    const template = HRMS_ROLE_TEMPLATES.find((role) => role.userRole === input.base_role && role.assignable);
-    if (!template) throw new ForbiddenException("Choose an assignable built-in role as the access boundary.");
-    this.assertRolePermissions(input.permission_codes, template.permissions);
+    this.assertRolePermissions(input.permission_codes, [...assignablePermissionCodes]);
+    const baseRole = customRoleType(input.base_role, input.permission_codes);
+    this.assertRecordScope(baseRole, input.record_scope);
     return this.database.transaction(async (client) => {
       await ensureTenantRoleCatalog(client, tenantId);
-      const code = `custom_${input.base_role}_${randomUUID().replaceAll("-", "")}`;
+      this.assertScopeFitsPermissions(baseRole, input.record_scope, input.permission_codes);
+      const code = `custom_${baseRole}_${randomUUID().replaceAll("-", "")}`;
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO tenant_roles(tenant_id,name,is_system,code,description,base_role)
          VALUES($1,$2,false,$3,$4,$5)
          RETURNING id`,
-        [tenantId, input.name, code, input.description, input.base_role],
+        [tenantId, input.name, code, input.description, baseRole],
       ).catch((error: unknown) => {
         if ((error as { code?: string })?.code === "23505") {
           throw new ConflictException("A role with this name already exists.");
@@ -555,17 +572,19 @@ export class TenantUsersService {
         throw error;
       });
       const roleId = inserted.rows[0].id;
+      if (input.record_scope) await this.saveRecordScope(client, roleId, input.record_scope);
       await this.insertRolePermissions(client, roleId, input.permission_codes);
       await this.audit(client, actor, tenantId, "hrms.role.created", roleId,
-        { code, name: input.name, base_role: input.base_role, permission_codes: input.permission_codes }, ip, undefined, "role");
+        { code, name: input.name, base_role: baseRole, permission_codes: input.permission_codes,
+          ...(input.record_scope ? { record_scope: input.record_scope } : {}) }, ip, undefined, "role");
       return {
         code,
         name: input.name,
         description: input.description,
-        base_role: input.base_role,
+        base_role: baseRole,
         assignable: true,
         is_custom: true,
-        maximum_permission_codes: template.permissions,
+        maximum_permission_codes: [...assignablePermissionCodes],
         permissions: [...new Set(input.permission_codes)],
       };
     });
@@ -573,9 +592,9 @@ export class TenantUsersService {
 
   async updateCustomRole(actor: TenantUserActor, code: string, input: CustomRoleUpdate, ip: string) {
     const tenantId = this.requireOwner(actor);
-    const template = HRMS_ROLE_TEMPLATES.find((role) => role.userRole === input.base_role && role.assignable);
-    if (!template) throw new ForbiddenException("Choose an assignable built-in role as the access boundary.");
-    this.assertRolePermissions(input.permission_codes, template.permissions);
+    this.assertRolePermissions(input.permission_codes, [...assignablePermissionCodes]);
+    const baseRole = customRoleType(input.base_role, input.permission_codes);
+    this.assertRecordScope(baseRole, input.record_scope);
     return this.database.transaction(async (client) => {
       const existing = await client.query<{ id: string }>(
         `SELECT id FROM tenant_roles
@@ -585,11 +604,18 @@ export class TenantUsersService {
       );
       if (!existing.rowCount) throw new NotFoundException("Custom role not found.");
       const roleId = existing.rows[0].id;
+      // A saved scope belongs to manager-type roles only, so clear it before the type changes.
+      const previous = await client.query<{ record_scope: string | null }>(
+        "SELECT to_jsonb(tenant_roles)->>'record_scope' AS record_scope FROM tenant_roles WHERE id=$1", [roleId]);
+      this.assertScopeFitsPermissions(baseRole, input.record_scope ?? previous.rows[0]?.record_scope, input.permission_codes);
+      if (previous.rows[0]?.record_scope && baseRole !== "manager") {
+        await this.saveRecordScope(client, roleId, null);
+      }
       try {
         await client.query(
           `UPDATE tenant_roles SET name=$3,description=$4,base_role=$5
            WHERE tenant_id=$1 AND id=$2`,
-          [tenantId, roleId, input.name, input.description, input.base_role],
+          [tenantId, roleId, input.name, input.description, baseRole],
         );
       } catch (error) {
         if ((error as { code?: string })?.code === "23505") {
@@ -597,21 +623,23 @@ export class TenantUsersService {
         }
         throw error;
       }
+      if (input.record_scope) await this.saveRecordScope(client, roleId, input.record_scope);
       await client.query(
         "DELETE FROM role_permissions WHERE role_id=$1 AND permission_code=ANY($2::text[])",
         [roleId, HRMS_PERMISSIONS.map((permission) => permission.code)],
       );
       await this.insertRolePermissions(client, roleId, input.permission_codes);
       await this.audit(client, actor, tenantId, "hrms.role.updated", roleId,
-        { code, name: input.name, base_role: input.base_role, permission_codes: input.permission_codes }, ip, undefined, "role");
+        { code, name: input.name, base_role: baseRole, permission_codes: input.permission_codes,
+          ...(input.record_scope ? { record_scope: input.record_scope } : {}) }, ip, undefined, "role");
       return {
         code,
         name: input.name,
         description: input.description,
-        base_role: input.base_role,
+        base_role: baseRole,
         assignable: true,
         is_custom: true,
-        maximum_permission_codes: template.permissions,
+        maximum_permission_codes: [...assignablePermissionCodes],
         permissions: [...new Set(input.permission_codes)],
       };
     });
@@ -657,6 +685,7 @@ export class TenantUsersService {
       if (!tenant) throw new NotFoundException("Workspace not found.");
       const selectedRoles = await resolveAssignableTenantRoles(client, tenantId, roleCodes);
       const primaryRole = selectedRoles[0].base_role;
+      if (input.location_ids) await this.assertRolesAllowLocationLimit(client, selectedRoles);
 
       const existingResult = await client.query<{
         id: string;
@@ -665,8 +694,10 @@ export class TenantUsersService {
         password_hash: string | null;
         role: string;
         full_name: string;
+        access_location_ids: string[] | null;
       }>(
-        `SELECT id,tenant_id,status,password_hash,role,full_name
+        `SELECT id,tenant_id,status,password_hash,role,full_name,
+                to_jsonb(users)->'access_location_ids' AS access_location_ids
          FROM users WHERE email_normalized=$1 FOR UPDATE`,
         [emailNormalized],
       );
@@ -685,15 +716,19 @@ export class TenantUsersService {
          [existing.id, tenantId, input.full_name, primaryRole],
         );
         await replaceTenantUserRoles(client, tenantId, existing.id, roleCodes);
+        const nextLocationIds = input.location_ids ?? null;
+        const locationsChanged = [...(existing.access_location_ids ?? [])].sort().join() !==
+          [...(nextLocationIds ?? [])].sort().join();
+        if (locationsChanged) await this.saveUserLocations(client, tenantId, existing.id, nextLocationIds);
         if (input.permission_codes !== undefined) {
           await this.saveUserPermissions(client, actor, tenantId, existing.id, input.permission_codes);
           await this.audit(client, actor, tenantId, "hrms.user.access_updated", existing.id,
             { permission_codes: input.permission_codes }, ip,
             { permission_codes: previousPermissionCodes ?? [] });
         }
-        if (existing.role !== primaryRole || existing.full_name !== input.full_name) {
+        if (existing.role !== primaryRole || existing.full_name !== input.full_name || locationsChanged) {
           await this.audit(client, actor, tenantId, "hrms.user.invitation_updated", existing.id,
-            { role: primaryRole, role_codes: roleCodes, status: "pending" }, ip);
+            { role: primaryRole, role_codes: roleCodes, status: "pending", location_ids: nextLocationIds }, ip);
         }
         return { user: updated.rows[0], workspaceName: tenant.name };
       }
@@ -707,6 +742,7 @@ export class TenantUsersService {
       );
       const user = created.rows[0];
       await replaceTenantUserRoles(client, tenantId, user.id, roleCodes);
+      if (input.location_ids) await this.saveUserLocations(client, tenantId, user.id, input.location_ids);
       if (input.permission_codes !== undefined) {
         await this.saveUserPermissions(client, actor, tenantId, user.id, input.permission_codes);
       }
@@ -718,6 +754,7 @@ export class TenantUsersService {
           status: "pending",
           module_permission_count: input.permission_codes?.length ?? null,
           permission_codes: permissionCodes,
+          location_ids: input.location_ids ?? null,
         }, ip, { permission_codes: [] });
       return { user, workspaceName: tenant.name };
     });
@@ -793,8 +830,10 @@ export class TenantUsersService {
         full_name: string;
         email: string;
         created_at: Date | string;
+        access_location_ids: string[] | null;
       }>(
-        `SELECT id,role,status,password_hash,full_name,email,created_at
+        `SELECT id,role,status,password_hash,full_name,email,created_at,
+                to_jsonb(users)->'access_location_ids' AS access_location_ids
          FROM users WHERE id=$1 AND tenant_id=$2 FOR UPDATE`,
         [id, tenantId],
       );
@@ -821,6 +860,9 @@ export class TenantUsersService {
       const selectedRoles = input.role_codes
         ? await resolveAssignableTenantRoles(client, tenantId, input.role_codes)
         : null;
+      if (current.access_location_ids) {
+        await this.assertRolesAllowLocationLimit(client, selectedRoles ?? (input.role ? [{ base_role: input.role }] : []));
+      }
       const nextRole = selectedRoles
         ? selectedRoles[0].base_role
         : input.role ?? current.role;
@@ -883,6 +925,43 @@ export class TenantUsersService {
       throw new ForbiddenException("Only the workspace owner can manage workspace users.");
     }
     return actor.tenantId;
+  }
+
+  private assertRecordScope(baseRole: string | undefined, scope?: RecordScope) {
+    if (scope && baseRole !== "manager") {
+      throw new ForbiddenException("Only manager roles can change whose attendance and leave they see.");
+    }
+  }
+
+  private assertScopeFitsPermissions(baseRole: string, scope: string | null | undefined, permissionCodes: string[]) {
+    if (baseRole === "manager" && scope !== "all" &&
+        permissionCodes.some((code) => EVERYONE_RECORD_PERMISSIONS.includes(code))) {
+      throw new ConflictException(
+        "Recording or managing attendance and leave covers everyone. Set whose records they see to everyone at their allowed locations.");
+    }
+  }
+
+  private async saveRecordScope(client: PoolClient, roleId: string, scope: RecordScope | null) {
+    await client.query("UPDATE tenant_roles SET record_scope=$2 WHERE id=$1", [roleId, scope]);
+  }
+
+  /** Payroll runs cover the whole company, so a partial view would leave people unpaid. */
+  private async assertRolesAllowLocationLimit(client: PoolClient, roles: ReadonlyArray<{ id?: string; base_role: string }>) {
+    const saved = await client.query<{ permission_code: string }>(
+      "SELECT permission_code FROM role_permissions WHERE role_id::text=ANY($1::text[])",
+      [roles.flatMap((role) => role.id ?? [])],
+    );
+    if (roles.some((role) => role.base_role === "payroll_admin") ||
+        saved.rows.some((row) => isCompanyPayrollPermission(row.permission_code ?? ""))) {
+      throw new ConflictException("Payroll roles need access to all locations because payroll covers the whole company.");
+    }
+  }
+
+  private async saveUserLocations(client: PoolClient, tenantId: string, userId: string, locationIds: string[] | null) {
+    await client.query(
+      "UPDATE users SET access_location_ids=$3::uuid[],updated_at=now() WHERE id=$1 AND tenant_id=$2",
+      [userId, tenantId, locationIds],
+    );
   }
 
   private assertRolePermissions(permissionCodes: string[], boundary: readonly string[]) {

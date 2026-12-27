@@ -15,7 +15,7 @@ import type {
   LeaveSelfRequestInput,
   LeaveWorkflowListQuery,
 } from "./leave.schema.js";
-import { hasAnyExplicitPermission, hasExplicitPermission } from "../../security/user-permissions.js";
+import { hasOwnRecordPermission, hasExplicitPermission, managerSeesEveryone } from "../../security/user-permissions.js";
 import { leaveTypeAppliesToEmployee,loadLeaveEmployeeScope,loadLeaveTypeScope } from "./leave-policy-scope.js";
 import { createEmployeeNotification } from "../notifications/notification-events.js";
 import { calculateAccruedLeaveDays } from "./leave-policy.service.js";
@@ -171,7 +171,7 @@ export class LeaveWorkflowService {
 
   async calendar(user: CoreUser, query: LeaveCalendarQuery) {
     const tenantId = this.requireTenant(user);
-    const organizationWide = hasExplicitPermission(user,"hrms.leave.manage");
+    const organizationWide = managerSeesEveryone(user) || hasExplicitPermission(user,"hrms.leave.manage");
     if (!selfServiceRoles.has(user.role) && !hrRoles.has(user.role) && !organizationWide) {
       throw new ForbiddenException("You do not have access to this leave calendar.");
     }
@@ -299,7 +299,7 @@ export class LeaveWorkflowService {
   }
 
   async reviewRequest(user: CoreUser,id: string,input: LeaveDecisionInput,ip: string) {
-    const organizationWide = hasExplicitPermission(user,"hrms.leave.manage");
+    const organizationWide = managerSeesEveryone(user) || hasExplicitPermission(user,"hrms.leave.manage");
     if (!reviewRoles.has(user.role) && !hasExplicitPermission(user,"hrms.leave.approve")) {
       throw new ForbiddenException("You cannot review leave requests.");
     }
@@ -408,7 +408,7 @@ export class LeaveWorkflowService {
 
   async history(user: CoreUser,id: string) {
     const tenantId = this.requireTenant(user);
-    const organizationWide = hasExplicitPermission(user,"hrms.leave.manage");
+    const organizationWide = managerSeesEveryone(user) || hasExplicitPermission(user,"hrms.leave.manage");
     if (!hrRoles.has(user.role) && !selfServiceRoles.has(user.role) && !organizationWide) {
       throw new ForbiddenException("You do not have access to leave history.");
     }
@@ -462,7 +462,7 @@ export class LeaveWorkflowService {
     }
     const own = await client.query(
       `SELECT id FROM core_employees
-       WHERE e.tenant_id=$1 AND lower(e.work_email)=lower($2) AND e.status<>'terminated'
+       WHERE tenant_id=$1 AND lower(work_email)=lower($2) AND status<>'terminated'
        LIMIT 2`,
       [tenantId,user.email.trim()],
     );
@@ -541,7 +541,7 @@ export class LeaveWorkflowService {
 
   private requireSelfService(user: CoreUser) {
     this.requireTenant(user);
-    if (!selfServiceRoles.has(user.role) && !hasAnyExplicitPermission(user,[
+    if (!selfServiceRoles.has(user.role) && !hasOwnRecordPermission(user,[
       "hrms.leave.view","hrms.leave.request",
     ])) {
       throw new ForbiddenException("Employee leave self-service is not available for this account.");

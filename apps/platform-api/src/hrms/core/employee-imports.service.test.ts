@@ -96,7 +96,7 @@ test("employee template mirrors profile sections and limits owner fields by role
   const addEmployeeFields=[
     "employee_code","title","first_name","middle_name","last_name","guardian_name","guardian_relation","gender","date_of_birth","hire_date",
     "employment_type","nick_name","marital_status","blood_group","nationality","differently_abled","status",
-    "company_id","department_id","designation_id","location_id","employee_category_id","manager_id","functional_manager","sub_department",
+    "company_id","department_id","designation_id","location_id","employee_category_id","skill_category","manager_id","functional_manager","sub_department",
     "job_title","grade","source_of_hire","work_effective_from","confirmation_date","probation_months",
     "phone","alternate_mobile","personal_email","work_email","emergency_contact_name","emergency_contact_relationship","emergency_contact_phone",
     "current_line1","current_line2","current_city","current_district","current_state","current_country_code","current_postal_code",

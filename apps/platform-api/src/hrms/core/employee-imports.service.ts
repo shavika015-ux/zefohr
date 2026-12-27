@@ -376,6 +376,7 @@ export class EmployeeImportsService{
       designation_id:work.designation_id,
       location_id:work.location_id,
       employee_category_id:work.employee_category_id,
+      skill_option_id:work.skill_category,
       manager_id:work.manager_id,
       job_title:work.job_title,
       phone:contact.phone,

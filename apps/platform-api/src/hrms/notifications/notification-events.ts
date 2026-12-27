@@ -5,7 +5,8 @@ export type HrmsNotificationCategory =
   | "attendance"
   | "payroll"
   | "tax_declaration"
-  | "letter";
+  | "letter"
+  | "profile";
 
 export type EmployeeNotificationInput = {
   tenantId: string;

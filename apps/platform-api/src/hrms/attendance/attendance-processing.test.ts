@@ -144,3 +144,54 @@ test("processing a date range recalculates each day in one tenant transaction", 
   assert.equal(auditQueries.length, 1);
   assert.ok(!queries.some((sql) => sql.includes("e.archived_at")));
 });
+
+test("employees read only their own week, with rosters, weekly offs, holidays and leave applied", async () => {
+  const queries: Array<{ sql: string; params: unknown[] }> = [];
+  let week = { start: "", end: "" };
+  const offset = (days: number) =>
+    new Date(Date.parse(`${week.start}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  const tenantDb = {
+    withTenantTransaction: async (work: (client: unknown) => Promise<unknown>) => work({
+      query: async (sql: string, params: unknown[] = []) => {
+        queries.push({ sql, params });
+        const rows = (items: unknown[]) => ({ rows: items, rowCount: items.length });
+        if (sql.includes("FROM core_employees e")) return rows([{ id: "employee-one", location_id: "location-one" }]);
+        if (sql.includes("FROM core_work_settings")) return rows([{
+          timezone: "Asia/Kolkata", working_days: [true, true, true, true, true, false, false],
+          starts_at: "09:00:00", ends_at: "18:00:00",
+        }]);
+        if (sql.includes("FROM core_shifts")) return rows([
+          { id: "general", name: "General", starts_at: "09:00:00", ends_at: "18:00:00", shift_type: "fixed", rotation_cycle_weeks: null, working_days: [true, true, true, true, true, false, false], is_default: true },
+          { id: "late", name: "Late", starts_at: "14:00:00", ends_at: "22:00:00", shift_type: "fixed", rotation_cycle_weeks: null, working_days: [true, true, true, true, true, true, false], is_default: false },
+        ]);
+        if (sql.includes("FROM core_shift_rosters")) {
+          week = { start: String(params[2]), end: String(params[3]) };
+          return rows([{ employee_id: "employee-one", shift_ids: ["late"], starts_on: offset(5), ends_on: null }]);
+        }
+        if (sql.includes("FROM core_holidays")) return rows([{ holiday_date: offset(2), name: "Founders Day" }]);
+        if (sql.includes("FROM leave_requests")) return rows([{ starts_on: offset(3), ends_on: offset(3) }]);
+        return rows([]);
+      },
+    }),
+  } as unknown as TenantDbService;
+  const service = new AttendanceProcessingService(tenantDb, {} as PlatformDatabase);
+  const user = {
+    id: "user-one", tenantId: "10000000-0000-4000-8000-000000000001", role: "employee",
+    fullName: "Employee", email: "employee@example.test",
+  } as CoreUser;
+
+  const result = await service.mySchedule(user);
+
+  assert.equal(new Date(`${week.start}T00:00:00Z`).getUTCDay(), 0);
+  assert.equal(result.days.length, 7);
+  assert.ok(result.days.some((day) => day.date === result.today));
+  assert.deepEqual(result.days.map((day) => day.type),
+    ["weekly_off", "working", "holiday", "leave", "working", "working", "working"]);
+  assert.deepEqual(result.days.map((day) => day.shift_name),
+    ["General", "General", "General", "General", "General", "Late", "Late"]);
+  assert.equal(result.days[2]!.holiday_name, "Founders Day");
+  const personal = queries.filter(({ sql }) => /FROM (core_shift_rosters|leave_requests)/.test(sql));
+  assert.equal(personal.length, 2);
+  assert.ok(personal.every(({ params }) => params[1] === "employee-one"));
+  await assert.rejects(service.mySchedule({ ...user, role: "payroll_admin" } as CoreUser), /not available/);
+});
