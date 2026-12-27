@@ -1,3 +1,4 @@
+import { hasAnyExplicitPermission } from "../security/user-permissions.js";
 import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Optional,
   NotFoundException, ServiceUnavailableException,
@@ -191,7 +192,8 @@ export class CompanySetupOptionsService {
 
   private tenant(user: CoreUser, write: boolean) {
     if (!user.tenantId) throw new ForbiddenException("Choose a company workspace first.");
-    if (write && !adminRoles.has(user.role))
+    if (write && !adminRoles.has(user.role) &&
+      !hasAnyExplicitPermission(user, ["hrms.masters.create", "hrms.masters.edit", "hrms.masters.deactivate"]))
       throw new ForbiddenException("Only company administrators can change Company Setup options.");
     if (!write && !adminRoles.has(user.role) &&
       !user.permissionCodes?.some((permission) => permission.startsWith("hrms.masters.")))

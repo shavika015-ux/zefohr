@@ -20,7 +20,7 @@ import type {
   PayrollRunCreate,
   PayrollRunListQuery,
 } from "./payroll.schema.js";
-import { hasAnyExplicitPermission, hasExplicitPermission } from "../../security/user-permissions.js";
+import { hasOwnRecordPermission, hasAnyExplicitPermission, hasExplicitPermission } from "../../security/user-permissions.js";
 import { moneyToPaise, paiseToMoney } from "./payroll.schema.js";
 import {
   decryptPayDetails,
@@ -33,6 +33,7 @@ import {
 } from "./payroll-crypto.js";
 import { buildPayrollStatementCsv } from "./payroll-export.js";
 import { createEmployeeNotification } from "../notifications/notification-events.js";
+import { loadPortalRules } from "./portal-rules.js";
 import {
   calculateEmployeePayrollAmounts,calculateProratedPayrollAmounts,type SalaryCalculationLine,
 } from "./salary-structure-calculator.js";
@@ -671,8 +672,15 @@ export class PayrollService {
     return statement;
   }
 
+  /** Company setup step 11 can keep payslips off the employee portal. */
+  private payslipsShown(user:CoreUser){
+    const tenantId=this.requireTenant(user);
+    return this.tenantDb.withTenantTransaction(async(client)=>(await loadPortalRules(client,tenantId)).show_payslips);
+  }
+
   async myStatements(user:CoreUser,ip:string){
     this.requireEmployee(user);
+    if(!await this.payslipsShown(user))throw new ForbiddenException("Your company does not show payslips here. Contact payroll for a copy.");
     const tenantId=this.requireTenant(user);
     if(!user.email)throw new ForbiddenException("Your employee profile is not linked to this login. Contact HR.");
     const email=user.email.trim();
@@ -738,6 +746,8 @@ export class PayrollService {
   }
 
   async myStatementPeriods(user:CoreUser,ip:string){
+    this.requireEmployee(user);
+    if(!await this.payslipsShown(user))return {items:[],hidden:true};
     const statements=await this.myStatements(user,ip);
     return {
       items:statements.items.map(({run_id,period_start,period_end,locked_at})=>({
@@ -1364,7 +1374,7 @@ export class PayrollService {
   }
 
   private requireEmployee(user:CoreUser){
-    if(!user.tenantId||(user.role!=="employee"&&!hasExplicitPermission(user,"hrms.payroll.self_view"))){
+    if(!user.tenantId||(user.role!=="employee"&&!hasOwnRecordPermission(user,["hrms.payroll.self_view"]))){
       throw new ForbiddenException("Employee payroll records are available only to the linked employee.");
     }
   }

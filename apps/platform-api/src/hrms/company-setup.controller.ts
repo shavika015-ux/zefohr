@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, ServiceUnavailableException, UseGuards } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import { AuthGuard } from "../auth/auth.guard.js";
+import { forgetPortalRules } from "../security/portal-access.js";
 import { TenantDbService } from "../database/tenant-db.service.js";
 import { AllowDuringReadOnly, RequireModule, RequireModuleGuard, RequirePermission, RequirePermissionGuard, SubscriptionStateGuard } from "../security/authorization.js";
 import type { CoreUser } from "./core/core.service.js";
@@ -10,7 +11,7 @@ import { CompanySetupOptionsService } from "./company-setup-options.service.js";
 import { companySetupOptionSchema } from "./company-setup-options.schema.js";
 import { calculateSalaryBreakdown } from "./payroll/salary-structure-calculator.js";
 import { MinimumWageRatesService } from "./minimum-wage-rates.service.js";
-import { minimumWageRateLookupSchema, minimumWageRateSchema } from "./minimum-wage-rates.schema.js";
+import { minimumWageRateLookupSchema, minimumWageRateSchema, minimumWageRateSetSchema } from "./minimum-wage-rates.schema.js";
 
 type Request = FastifyRequest & { user: CoreUser };
 const missingTable = (error: unknown) => (error as { code?: string })?.code === "42P01";
@@ -85,6 +86,15 @@ export class CompanySetupController {
     return this.minimumWageRates.create(request.user, parsed.data);
   }
 
+  @Post("minimum-wage-rates/set")
+  @RequirePermission("hrms.masters.create")
+  createMinimumWageRateSet(@Req() request: Request, @Body() body: unknown) {
+    const parsed = minimumWageRateSetSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.issues.find((issue) => issue.code === "custom")?.message
+      ?? "Review the minimum-wage amounts, zone, source, and effective dates.");
+    return this.minimumWageRates.createSet(request.user, parsed.data);
+  }
+
   @Put("minimum-wage-rates/:id")
   @RequirePermission("hrms.masters.edit")
   updateMinimumWageRate(@Req() request: Request, @Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
@@ -107,8 +117,12 @@ export class CompanySetupController {
       return await this.db.withTenantTransaction(async (client) => {
         const result = await client.query<{ step_key: string; data: Record<string, unknown>; validated_at: Date | null }>(
           "SELECT step_key,data,validated_at FROM core_company_setup_settings WHERE tenant_id=$1", [request.user.tenantId]);
-        const wageRates = await client.query<{ count: number }>(
-          "SELECT count(*)::int AS count FROM core_minimum_wage_rates WHERE tenant_id=$1 AND status='active' AND is_verified=true",
+        const wageRates = await client.query<{ state_name: string }>(
+          `SELECT DISTINCT s.name AS state_name FROM core_minimum_wage_rates r
+           JOIN core_hr_states s ON s.tenant_id=r.tenant_id AND s.id=r.state_id
+           WHERE r.tenant_id=$1 AND r.status='active' AND r.is_verified=true
+             AND r.effective_from<=(now() AT TIME ZONE 'Asia/Kolkata')::date
+             AND (r.effective_to IS NULL OR r.effective_to>=(now() AT TIME ZONE 'Asia/Kolkata')::date)`,
           [request.user.tenantId],
         );
         let responsiblePersonPanSaved = false;
@@ -126,7 +140,7 @@ export class CompanySetupController {
           ready: true,
           items: Object.fromEntries(result.rows.map((row) => [row.step_key, row.data])),
           validatedSteps: result.rows.filter((row) => row.validated_at !== null).map((row) => row.step_key),
-          domainCounts: { activeMinimumWageRates: wageRates.rows[0]?.count ?? 0 },
+          domainCounts: { minimumWageStates: wageRates.rows.map((row) => row.state_name) },
           sensitive: { responsible_person_pan: responsiblePersonPanSaved },
           sensitiveStorageReady,
         };
@@ -176,7 +190,7 @@ export class CompanySetupController {
     const data = parseSetupData(body);
     if (!key || !data) throw new BadRequestException("Review the setup values and try again.");
     try {
-      return await this.db.withTenantTransaction(async (client) => {
+      const saved = await this.db.withTenantTransaction(async (client) => {
         await this.options.validateSelections(client, request.user.tenantId!, key, data);
         if (key === "pay-cycle") await this.validatePayCycle(client, request.user.tenantId!, data);
         if (key === "locations") await this.validateLocations(client, request.user.tenantId!, data);
@@ -190,6 +204,8 @@ export class CompanySetupController {
           [request.user.tenantId, key, JSON.stringify(data), request.user.id]);
         return { step: key, data };
       });
+      if (key === "portal") forgetPortalRules(request.user.tenantId!);
+      return saved;
     } catch (error) {
       if (missingTable(error)) throw new ServiceUnavailableException("Company setup storage needs its workspace database update.");
       throw error;

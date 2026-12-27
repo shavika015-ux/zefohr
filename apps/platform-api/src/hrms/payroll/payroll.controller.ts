@@ -109,7 +109,10 @@ export class PayrollController {
   @RequirePermission("hrms.payroll.self_view")
   async saveMyTaxDeclaration(@Req() request:Request,@Body() body:unknown) {
     const parsed=taxDeclarationSaveSchema.safeParse(body);
-    if(!parsed.success)throw taxInvalid();
+    if(!parsed.success){
+      const problem=parsed.error.issues.find((issue)=>issue.code==="custom")?.message;
+      throw problem?new BadRequestException(problem):taxInvalid();
+    }
     try{return await this.taxDeclarations.saveMyDeclaration(request.user,parsed.data,request.ip);}
     catch(error){return mapPostgresError(error);}
   }

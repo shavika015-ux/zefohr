@@ -9,6 +9,8 @@ const name = z.string().trim().min(2).max(100);
 const description = z.string().trim().max(500).nullable().optional();
 const salaryAmount=z.string().trim().regex(/^\d{1,12}(?:\.\d{1,2})?$/);
 const salaryPercent=z.string().trim().regex(/^\d{1,4}(?:\.\d{1,4})?$/);
+const componentPercentage=z.string().trim().regex(/^\d{1,3}(?:\.\d{1,4})?$/,"Enter a percentage with up to 4 decimal places.")
+  .refine(value=>Number(value)>0&&Number(value)<=100,"Enter a percentage above 0 and up to 100.");
 const employmentType=z.enum(["full_time","part_time","contractor","intern"]);
 const dateValue=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
 const effectiveDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value)=>{
@@ -95,6 +97,7 @@ export const payComponentCreateSchema = z.object({
   calculation_basis:z.enum(["manual","fixed_amount","percent_of_gross","formula"]),
   pay_frequency:z.enum(["monthly","weekly","biweekly","semi_monthly"]).nullable().optional(),
   amount_per_month:salaryAmount.nullable().optional(),
+  percentage:componentPercentage.nullable().optional(),
   max_amount_per_month:salaryAmount.nullable().optional(),
   rounding_rule:z.enum(["nearest_rupee","round_up_rupee","round_down_rupee","exact_paise"]).nullable().optional(),
   effective_from:effectiveDate.nullable().optional(),
@@ -109,7 +112,13 @@ export const payComponentCreateSchema = z.object({
   tax_exemption_section:taxExemptionSection.nullable().optional(),
   show_on_payslip:z.boolean().optional(),
   is_active:z.boolean().optional(),
-}).strict();
+}).strict().superRefine((value,context)=>{
+  const percent=value.calculation_basis==="percent_of_gross";
+  if(percent&&!value.percentage)
+    context.addIssue({code:"custom",message:"Enter the percentage of gross for this component.",path:["percentage"]});
+  if(!percent&&value.percentage)
+    context.addIssue({code:"custom",message:"A percentage applies only when the component is calculated as a percentage of gross.",path:["percentage"]});
+});
 export const payComponentUpdateSchema = z.object({
   name:name.optional(),
   name_on_payslip:z.string().trim().min(1).max(100).nullable().optional(),
@@ -118,6 +127,7 @@ export const payComponentUpdateSchema = z.object({
   calculation_basis:z.enum(["manual","fixed_amount","percent_of_gross","formula"]).optional(),
   pay_frequency:z.enum(["monthly","weekly","biweekly","semi_monthly"]).nullable().optional(),
   amount_per_month:salaryAmount.nullable().optional(),
+  percentage:componentPercentage.nullable().optional(),
   max_amount_per_month:salaryAmount.nullable().optional(),
   rounding_rule:z.enum(["nearest_rupee","round_up_rupee","round_down_rupee","exact_paise"]).nullable().optional(),
   effective_from:effectiveDate.nullable().optional(),

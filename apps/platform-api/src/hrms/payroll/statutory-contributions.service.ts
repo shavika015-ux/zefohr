@@ -1,3 +1,4 @@
+import { hasExplicitPermission } from "../../security/user-permissions.js";
 import {
   ConflictException,ForbiddenException,Inject,Injectable,NotFoundException,
 } from "@nestjs/common";
@@ -7,6 +8,11 @@ import type {StatutoryContributionRule} from "./payroll.schema.js";
 
 const allowedRoles=new Set(["owner","admin","hr_admin","payroll_admin"]);
 const masterKey="statutory-contributions";
+// Dates are read as text: a JavaScript date would move them to the previous day in India's time zone.
+const ruleColumns=`r.id,r.contribution_type,r.wage_ceiling,r.employee_rate,r.employer_rate,
+  NULLIF(to_jsonb(r)->>'epf_rate','') AS epf_rate,
+  NULLIF(to_jsonb(r)->>'eps_rate','') AS eps_rate,
+  r.effective_from::text,r.effective_to::text,r.status,r.created_at,r.updated_at`;
 type Action="view"|"create"|"edit"|"deactivate";
 type TenantClient={query:(sql:string,params?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number}>};
 
@@ -19,10 +25,7 @@ export class StatutoryContributionsService{
     return this.tenantDb.withTenantTransaction(async(client)=>{
       await this.allow(client,user,"view");
       const result=await client.query(
-        `SELECT r.id,r.contribution_type,r.wage_ceiling,r.employee_rate,r.employer_rate,
-                NULLIF(to_jsonb(r)->>'epf_rate','') AS epf_rate,
-                NULLIF(to_jsonb(r)->>'eps_rate','') AS eps_rate,
-                r.effective_from,r.effective_to,r.status,r.created_at,r.updated_at
+        `SELECT ${ruleColumns}
          FROM core_statutory_contribution_rules r
          WHERE r.tenant_id=$1 AND ($2::text IS NULL OR r.contribution_type=$2)
          ORDER BY r.contribution_type,r.effective_from DESC,r.id`,
@@ -37,10 +40,7 @@ export class StatutoryContributionsService{
     return this.tenantDb.withTenantTransaction(async(client)=>{
       await this.allow(client,user,"view");
       const result=await client.query(
-        `SELECT r.id,r.contribution_type,r.wage_ceiling,r.employee_rate,r.employer_rate,
-                NULLIF(to_jsonb(r)->>'epf_rate','') AS epf_rate,
-                NULLIF(to_jsonb(r)->>'eps_rate','') AS eps_rate,
-                r.effective_from,r.effective_to,r.status,r.created_at,r.updated_at
+        `SELECT ${ruleColumns}
          FROM core_statutory_contribution_rules r
          WHERE r.tenant_id=$1 AND r.contribution_type=$2 AND r.status='active'
            AND r.effective_from<=$3::date AND (r.effective_to IS NULL OR r.effective_to>=$3::date)
@@ -87,7 +87,7 @@ export class StatutoryContributionsService{
              effective_from,effective_to,status,created_by,updated_by)
            VALUES($1,$2,$3,$4,$5,$6,$7,'active',$8,$8)
            RETURNING id,contribution_type,wage_ceiling,employee_rate,employer_rate,
-                     effective_from,effective_to,status,created_at,updated_at`,
+                     effective_from::text,effective_to::text,status,created_at,updated_at`,
           [tenantId,input.contribution_type,input.wage_ceiling,input.employee_rate,input.employer_rate,
             input.effective_from,input.effective_to,user.id],
         );
@@ -101,7 +101,7 @@ export class StatutoryContributionsService{
            effective_from,effective_to,status,created_by,updated_by)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',$10,$10)
          RETURNING id,contribution_type,wage_ceiling,employee_rate,employer_rate,epf_rate,eps_rate,
-                   effective_from,effective_to,status,created_at,updated_at`,
+                   effective_from::text,effective_to::text,status,created_at,updated_at`,
         [tenantId,input.contribution_type,input.wage_ceiling,input.employee_rate,input.employer_rate,
           input.epf_rate??null,input.eps_rate??null,input.effective_from,input.effective_to,user.id],
       );
@@ -132,7 +132,7 @@ export class StatutoryContributionsService{
                effective_from=$7,effective_to=$8,updated_by=$9,updated_at=now()
            WHERE tenant_id=$1 AND id=$2
            RETURNING id,contribution_type,wage_ceiling,employee_rate,employer_rate,
-                     effective_from,effective_to,status,created_at,updated_at`,
+                     effective_from::text,effective_to::text,status,created_at,updated_at`,
           [tenantId,id,input.contribution_type,input.wage_ceiling,input.employee_rate,
             input.employer_rate,input.effective_from,input.effective_to,user.id],
         );
@@ -141,13 +141,13 @@ export class StatutoryContributionsService{
         return updated;
       }
       const result=await client.query(
-        `UPDATE core_statutory_contribution_rules
+        `UPDATE core_statutory_contribution_rules r
          SET contribution_type=$3,wage_ceiling=$4,employee_rate=$5,employer_rate=$6,
              epf_rate=CASE WHEN $7::boolean THEN $8::numeric ELSE epf_rate END,
              eps_rate=CASE WHEN $9::boolean THEN $10::numeric ELSE eps_rate END,
              effective_from=$11,effective_to=$12,updated_by=$13,updated_at=now()
          WHERE tenant_id=$1 AND id=$2
-         RETURNING *`,
+         RETURNING ${ruleColumns}`,
         [tenantId,id,input.contribution_type,input.wage_ceiling,input.employee_rate,
           input.employer_rate,input.epf_rate!==undefined,input.epf_rate??null,input.eps_rate!==undefined,
           input.eps_rate??null,input.effective_from,input.effective_to,user.id],
@@ -164,9 +164,9 @@ export class StatutoryContributionsService{
       const before=await this.load(client,tenantId,id,true);
       await this.allow(client,user,"deactivate");
       const result=await client.query(
-        `UPDATE core_statutory_contribution_rules SET status='inactive',updated_by=$3,updated_at=now()
+        `UPDATE core_statutory_contribution_rules r SET status='inactive',updated_by=$3,updated_at=now()
          WHERE tenant_id=$1 AND id=$2 AND status='active'
-         RETURNING *`,
+         RETURNING ${ruleColumns}`,
         [tenantId,id,user.id],
       );
       if(!result.rowCount)throw new NotFoundException("Active contribution rule not found.");
@@ -177,7 +177,7 @@ export class StatutoryContributionsService{
   }
 
   private tenant(user:CoreUser){
-    if(!allowedRoles.has(user.role))throw new ForbiddenException("Only authorised payroll administrators can access contribution rules.");
+    if(!allowedRoles.has(user.role)&&!hasExplicitPermission(user,"hrms.payroll.setup"))throw new ForbiddenException("Only authorised payroll administrators can access contribution rules.");
     if(!user.tenantId)throw new ForbiddenException("Choose a workspace before managing contribution rules.");
     return user.tenantId;
   }
@@ -212,7 +212,7 @@ export class StatutoryContributionsService{
 
   private async load(client:TenantClient,tenantId:string,id:string,lock=false){
     const result=await client.query(
-      `SELECT * FROM core_statutory_contribution_rules
+      `SELECT ${ruleColumns} FROM core_statutory_contribution_rules r
        WHERE tenant_id=$1 AND id=$2${lock?" FOR UPDATE":""}`,
       [tenantId,id],
     );

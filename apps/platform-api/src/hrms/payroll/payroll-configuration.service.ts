@@ -21,6 +21,18 @@ const masterColumns = [
   "minimum_service_years", "calculation_months_divisor", "maximum_amount", "eligibility_wage_ceiling",
   "minimum_bonus_rate", "maximum_bonus_rate", "annual_limit", "requires_bank", "contribution_months",
 ] as const;
+// Added by tenant migration 055. Other payroll masters keep working until it is applied.
+const levyColumns = [
+  "employee_amount", "employer_amount", "employee_maximum", "employer_maximum", "wage_period", "special_month", "locality",
+] as const;
+// Dates are read as text: a JavaScript date would move them to the previous day in India's time zone.
+const periodDates = "period_start::text,period_end::text,cutoff_date::text";
+const masterRow = "m.*,m.effective_from::text AS effective_from,m.effective_to::text AS effective_to";
+const slabObject = `jsonb_build_object(
+             'id',s.id,'display_order',s.display_order,'range_from',s.range_from,
+             'range_to',s.range_to,'fixed_amount',s.fixed_amount,'rate_percent',s.rate_percent,
+             'gender',to_jsonb(s)->'gender','special_amount',to_jsonb(s)->'special_amount'
+           )`;
 const salaryMasterLabels = [
   ["company-setup:payroll:component_type","earning","Earning"],
   ["company-setup:payroll:component_type","deduction","Deduction"],
@@ -48,7 +60,7 @@ export class PayrollConfigurationService {
       await this.ready(client);
       await this.allow(client, user, "view");
       const result = await client.query(
-        `SELECT p.id,p.pay_group_id,p.period_code,p.name,p.period_start,p.period_end,p.cutoff_date,
+        `SELECT p.id,p.pay_group_id,p.period_code,p.name,p.period_start::text,p.period_end::text,p.cutoff_date::text,
                 p.status,p.created_at,p.updated_at,g.code AS pay_group_code,g.name AS pay_group_name
          FROM core_payroll_periods p
          JOIN core_pay_groups g ON g.tenant_id=p.tenant_id AND g.id=p.pay_group_id
@@ -71,7 +83,7 @@ export class PayrollConfigurationService {
         `INSERT INTO core_payroll_periods
           (tenant_id,pay_group_id,period_code,name,period_start,period_end,cutoff_date,status,created_by,updated_by)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)
-         RETURNING id,pay_group_id,period_code,name,period_start,period_end,cutoff_date,status,created_at,updated_at`,
+         RETURNING id,pay_group_id,period_code,name,${periodDates},status,created_at,updated_at`,
         [tenantId,input.pay_group_id,input.period_code,input.name,input.period_start,input.period_end,
           input.cutoff_date,input.status,user.id],
       );
@@ -97,7 +109,7 @@ export class PayrollConfigurationService {
          SET period_code=$3,name=$4,period_start=$5,period_end=$6,cutoff_date=$7,status=$8,
              updated_by=$9,updated_at=now()
          WHERE tenant_id=$1 AND id=$2
-         RETURNING id,pay_group_id,period_code,name,period_start,period_end,cutoff_date,status,created_at,updated_at`,
+         RETURNING id,pay_group_id,period_code,name,${periodDates},status,created_at,updated_at`,
         [tenantId,id,input.period_code,input.name,input.period_start,input.period_end,
           input.cutoff_date,input.status,user.id],
       );
@@ -113,11 +125,8 @@ export class PayrollConfigurationService {
       await this.ready(client);
       await this.allow(client,user,"view");
       const result = await client.query(
-        `SELECT m.*,COALESCE(
-           jsonb_agg(jsonb_build_object(
-             'id',s.id,'display_order',s.display_order,'range_from',s.range_from,
-             'range_to',s.range_to,'fixed_amount',s.fixed_amount,'rate_percent',s.rate_percent
-           ) ORDER BY s.display_order) FILTER (WHERE s.id IS NOT NULL),'[]'::jsonb
+        `SELECT ${masterRow},COALESCE(
+           jsonb_agg(${slabObject} ORDER BY s.display_order) FILTER (WHERE s.id IS NOT NULL),'[]'::jsonb
          ) AS slabs
          FROM core_payroll_configuration_masters m
          LEFT JOIN core_payroll_configuration_slabs s
@@ -192,11 +201,12 @@ export class PayrollConfigurationService {
       await this.ready(client);
       await this.allow(client,user,"create");
       await this.assertMasterAvailable(client,tenantId,input);
-      const values = masterColumns.map(column => input[column]);
+      const columns = await this.writableColumns(client,input);
+      const values = columns.map(column => input[column] ?? null);
       const placeholders = values.map((_,index) => `$${index+2}`);
       const result = await client.query(
         `INSERT INTO core_payroll_configuration_masters
-          (tenant_id,${masterColumns.join(",")},created_by,updated_by)
+          (tenant_id,${columns.join(",")},created_by,updated_by)
          VALUES($1,${placeholders.join(",")},$${values.length+2},$${values.length+2})
          RETURNING id`,
         [tenantId,...values,user.id],
@@ -218,12 +228,13 @@ export class PayrollConfigurationService {
       if (before.master_type !== type) throw new NotFoundException("Payroll configuration record not found.");
       await this.allow(client,user,"edit");
       await this.assertMasterAvailable(client,tenantId,input,id);
-      const assignments = masterColumns.map((column,index) => `${column}=$${index+3}`);
+      const columns = await this.writableColumns(client,input);
+      const assignments = columns.map((column,index) => `${column}=$${index+3}`);
       await client.query(
         `UPDATE core_payroll_configuration_masters
-         SET ${assignments.join(",")},updated_by=$${masterColumns.length+3},updated_at=now()
+         SET ${assignments.join(",")},updated_by=$${columns.length+3},updated_at=now()
          WHERE tenant_id=$1 AND id=$2`,
-        [tenantId,id,...masterColumns.map(column=>input[column]),user.id],
+        [tenantId,id,...columns.map(column=>input[column] ?? null),user.id],
       );
       await this.replaceSlabs(client,tenantId,id,input.slabs);
       const updated = await this.master(client,tenantId,id);
@@ -326,7 +337,7 @@ export class PayrollConfigurationService {
 
   private async period(client: TenantClient, tenantId: string, id: string, lock = false) {
     const result = await client.query(
-      `SELECT id,pay_group_id,period_code,name,period_start,period_end,cutoff_date,status,created_at,updated_at
+      `SELECT id,pay_group_id,period_code,name,${periodDates},status,created_at,updated_at
        FROM core_payroll_periods WHERE tenant_id=$1 AND id=$2${lock?" FOR UPDATE":""}`,
       [tenantId,id],
     );
@@ -334,13 +345,31 @@ export class PayrollConfigurationService {
     return result.rows[0]!;
   }
 
+  private async writableColumns(client: TenantClient, input: PayrollConfigurationMasterInput) {
+    const result = await client.query(
+      `SELECT count(*)=2 AS ready FROM information_schema.columns WHERE table_schema='public'
+         AND ((table_name='core_payroll_configuration_masters' AND column_name='locality')
+           OR (table_name='core_payroll_configuration_slabs' AND column_name='special_amount'))`,
+    );
+    if (result.rows[0]?.ready) return [...masterColumns,...levyColumns];
+    if (levyColumns.some(column => input[column] != null) || input.slabs.some(slab => slab.gender || slab.special_amount != null)) {
+      throw new ServiceUnavailableException("State levy amounts need the workspace database update 055 before they can be saved.");
+    }
+    return [...masterColumns];
+  }
+
   private async assertMasterAvailable(client: TenantClient, tenantId: string, input: PayrollConfigurationMasterInput, excludeId?: string) {
     if (input.status !== "active") return;
-    const identity = `${input.master_type}:${input.state_code??""}:${input.regime??""}:${input.code}`;
+    // One state levy applies at a time for a state or local body, whatever the record is called.
+    const levy = input.master_type === "professional_tax" || input.master_type === "lwf";
+    // The company follows one bonus rule and one gratuity rule at a time.
+    const single = levy || input.master_type === "bonus" || input.master_type === "gratuity";
+    const identity = `${input.master_type}:${input.state_code??""}:${input.regime??""}:${single?"":input.code}`;
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`${tenantId}:payroll-master:${identity}`]);
     const conflict = await client.query(
-      `SELECT id FROM core_payroll_configuration_masters
-       WHERE tenant_id=$1 AND master_type=$2 AND code=$3
+      `SELECT m.id FROM core_payroll_configuration_masters m
+       WHERE tenant_id=$1 AND master_type=$2
+         AND CASE WHEN $9::boolean THEN lower(COALESCE(to_jsonb(m)->>'locality',''))=lower($10) ELSE code=$3 END
          AND COALESCE(state_code,'')=COALESCE($4::text,'')
          AND COALESCE(regime,'')=COALESCE($5::text,'')
          AND status='active' AND id IS DISTINCT FROM $8::uuid
@@ -348,32 +377,34 @@ export class PayrollConfigurationService {
          AND ($7::date IS NULL OR effective_from IS NULL OR effective_from <= $7::date)
        LIMIT 1`,
       [tenantId,input.master_type,input.code,input.state_code,input.regime,
-        input.effective_from,input.effective_to,excludeId??null],
+        input.effective_from,input.effective_to,excludeId??null,single,input.locality??""],
     );
     if (conflict.rowCount) {
-      throw new ConflictException("An active Payroll rule with this code already overlaps the selected jurisdiction and effective dates.");
+      throw new ConflictException(levy
+        ? "An active rule for this state already covers part of these dates. Edit it, or give it an end date first."
+        : single ? "An active rule already covers part of these dates. Edit it, or give it an end date first."
+        : "An active Payroll rule with this code already overlaps the selected jurisdiction and effective dates.");
     }
   }
 
   private async replaceSlabs(client: TenantClient, tenantId: string, masterId: string, slabs: PayrollConfigurationMasterInput["slabs"]) {
     await client.query("DELETE FROM core_payroll_configuration_slabs WHERE tenant_id=$1 AND master_id=$2",[tenantId,masterId]);
     for (const [index,slab] of slabs.entries()) {
+      const levy = slab.gender || slab.special_amount != null;
       await client.query(
         `INSERT INTO core_payroll_configuration_slabs
-          (tenant_id,master_id,display_order,range_from,range_to,fixed_amount,rate_percent)
-         VALUES($1,$2,$3,$4,$5,$6,$7)`,
-        [tenantId,masterId,index+1,slab.range_from,slab.range_to,slab.fixed_amount,slab.rate_percent],
+          (tenant_id,master_id,display_order,range_from,range_to,fixed_amount,rate_percent${levy ? ",gender,special_amount" : ""})
+         VALUES($1,$2,$3,$4,$5,$6,$7${levy ? ",$8,$9" : ""})`,
+        [tenantId,masterId,index+1,slab.range_from,slab.range_to,slab.fixed_amount,slab.rate_percent,
+          ...(levy ? [slab.gender ?? null,slab.special_amount ?? null] : [])],
       );
     }
   }
 
   private async master(client: TenantClient, tenantId: string, id: string, lock = false) {
     const result = await client.query(
-      `SELECT m.*,
-         COALESCE((SELECT jsonb_agg(jsonb_build_object(
-           'id',s.id,'display_order',s.display_order,'range_from',s.range_from,
-           'range_to',s.range_to,'fixed_amount',s.fixed_amount,'rate_percent',s.rate_percent
-         ) ORDER BY s.display_order) FROM core_payroll_configuration_slabs s
+      `SELECT ${masterRow},
+         COALESCE((SELECT jsonb_agg(${slabObject} ORDER BY s.display_order) FROM core_payroll_configuration_slabs s
            WHERE s.tenant_id=m.tenant_id AND s.master_id=m.id),'[]'::jsonb) AS slabs
        FROM core_payroll_configuration_masters m
        WHERE m.tenant_id=$1 AND m.id=$2${lock?" FOR UPDATE OF m":""}`,

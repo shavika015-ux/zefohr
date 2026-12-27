@@ -142,6 +142,9 @@ test("approval workflow definitions require consecutive steps and named role or 
   const parsed=approvalWorkflowInputSchema.parse(base);
   assert.equal(parsed.allow_delegation,false);
   assert.equal(parsed.steps[0]?.step,1);
+  const reply=approvalWorkflowInputSchema.parse({...base,steps:[{...base.steps[0],remind_daily:true,auto_approve_no_reply:false}]}).steps[0];
+  assert.equal(reply?.remind_daily,true);
+  assert.equal(reply?.auto_approve_no_reply,false);
 
   assert.equal(approvalWorkflowInputSchema.safeParse({
     ...base,steps:[{step:2,approver_type:"reporting_manager",condition_field:"always"}],

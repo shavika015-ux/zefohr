@@ -32,6 +32,8 @@ export const approvalWorkflowStepSchema = z.object({
   condition_field: z.enum(["always","days","amount","grade"]).default("always"),
   condition_operator: z.enum(["gt","gte","eq","lte","lt"]).nullable().optional(),
   condition_value: z.string().trim().max(80).nullable().optional(),
+  remind_daily: z.boolean().optional(),
+  auto_approve_no_reply: z.boolean().optional(),
 }).superRefine((value,ctx)=>{
   if(["role","user"].includes(value.approver_type)&&!value.approver_reference?.trim())
     ctx.addIssue({code:"custom",path:["approver_reference"],message:"Enter the role or user reference."});

@@ -15,6 +15,9 @@ import { PayrollConfigurationService } from "./payroll-configuration.service.js"
 import { ReferenceMastersService } from "../reference-masters.service.js";
 
 type Request = FastifyRequest & { user: CoreUser };
+/** Rules written for people are shown as they are; technical format errors get one general message. */
+const invalidMaster = (error?: { issues: Array<{ code: string; message: string }> }) =>
+  new BadRequestException(error?.issues.find((issue) => issue.code === "custom")?.message ?? "Review the Payroll master type and configuration details.");
 
 @Controller("hrms/payroll/setup")
 @RequireModule("payroll")
@@ -82,7 +85,7 @@ export class PayrollConfigurationController {
     const typeResult = payrollConfigurationTypeSchema.safeParse(type);
     const parsed = payrollConfigurationMasterSchema.safeParse(body);
     if (!typeResult.success || !parsed.success || parsed.data.master_type !== typeResult.data) {
-      throw new BadRequestException("Review the Payroll master type and configuration details.");
+      throw invalidMaster(parsed.error);
     }
     return this.service.createMaster(request.user,parsed.data);
   }
@@ -94,7 +97,7 @@ export class PayrollConfigurationController {
     const typeResult = payrollConfigurationTypeSchema.safeParse(type);
     const parsed = payrollConfigurationMasterSchema.safeParse(body);
     if (!typeResult.success || !parsed.success || parsed.data.master_type !== typeResult.data) {
-      throw new BadRequestException("Review the Payroll master type and configuration details.");
+      throw invalidMaster(parsed.error);
     }
     return this.service.updateMaster(request.user,typeResult.data,id,parsed.data);
   }

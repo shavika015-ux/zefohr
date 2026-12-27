@@ -45,6 +45,8 @@ const slabSchema = z.object({
   range_to: nullableAmount,
   fixed_amount: nullableAmount,
   rate_percent: nullableRate,
+  gender: z.enum(["male", "female"]).nullable().optional(),
+  special_amount: nullableAmount.optional(),
 }).strict().superRefine((slab, context) => {
   if (slab.range_to !== null && Number(slab.range_to) < Number(slab.range_from)) {
     context.addIssue({ code: "custom", path: ["range_to"], message: "The upper bound cannot be below the lower bound." });
@@ -79,6 +81,13 @@ export const payrollConfigurationMasterSchema = z.object({
   annual_limit: nullableAmount,
   requires_bank: z.boolean().nullable(),
   contribution_months: z.array(z.number().int().min(1).max(12)).max(12).nullable(),
+  employee_amount: nullableAmount.optional(),
+  employer_amount: nullableAmount.optional(),
+  employee_maximum: nullableAmount.optional(),
+  employer_maximum: nullableAmount.optional(),
+  wage_period: z.enum(["monthly", "half_yearly"]).nullable().optional(),
+  special_month: z.number().int().min(1).max(12).nullable().optional(),
+  locality: z.string().trim().min(1).max(80).nullable().optional(),
   slabs: z.array(slabSchema).max(100),
 }).strict().superRefine((value, context) => {
   if (value.effective_from && !validDate(value.effective_from)) {
@@ -93,15 +102,32 @@ export const payrollConfigurationMasterSchema = z.object({
   if (new Set(value.contribution_months ?? []).size !== (value.contribution_months ?? []).length) {
     context.addIssue({ code: "custom", path: ["contribution_months"], message: "Choose each contribution month only once." });
   }
-  for (let index = 1; index < value.slabs.length; index++) {
-    const previous = value.slabs[index - 1]!;
-    const current = value.slabs[index]!;
-    if (previous.range_to === null || Number(current.range_from) <= Number(previous.range_to)) {
-      context.addIssue({
-        code: "custom",
-        path: ["slabs", index, "range_from"],
-        message: "Slab ranges must increase without overlapping, and an open-ended range must be last.",
-      });
+  // A slab without a gender applies to everyone, so it is checked against both lists.
+  const overlapping = new Set<number>();
+  for (const gender of ["male", "female"]) {
+    let previous: (typeof value.slabs)[number] | null = null;
+    value.slabs.forEach((current, index) => {
+      if (current.gender && current.gender !== gender) return;
+      if (previous && (previous.range_to === null || Number(current.range_from) <= Number(previous.range_to))) overlapping.add(index);
+      previous = current;
+    });
+  }
+  for (const index of overlapping) {
+    context.addIssue({
+      code: "custom",
+      path: ["slabs", index, "range_from"],
+      message: "Slab ranges must increase without overlapping, and an open-ended range must be last.",
+    });
+  }
+  if (value.master_type !== "professional_tax" && value.slabs.some(slab => slab.gender || slab.special_amount != null)) {
+    context.addIssue({ code: "custom", path: ["slabs"], message: "Only Professional Tax slabs can differ by gender or month." });
+  }
+  if (value.slabs.some(slab => slab.special_amount != null) && !value.special_month) {
+    context.addIssue({ code: "custom", path: ["special_month"], message: "Choose the month that has a different amount." });
+  }
+  for (const side of ["employee", "employer"] as const) {
+    if (value[`${side}_amount`] != null && value[`${side}_rate`] != null) {
+      context.addIssue({ code: "custom", path: [`${side}_amount`], message: `Enter either an amount or a percentage for the ${side}, not both.` });
     }
   }
   if (value.master_type === "professional_tax" && value.slabs.some(slab => slab.fixed_amount === null || slab.rate_percent !== null)) {
@@ -109,6 +135,9 @@ export const payrollConfigurationMasterSchema = z.object({
   }
   if (value.master_type === "income_tax" && value.slabs.some(slab => slab.rate_percent === null || slab.fixed_amount !== null)) {
     context.addIssue({ code: "custom", path: ["slabs"], message: "Income-tax slabs need a percentage rate only." });
+  }
+  if (value.minimum_bonus_rate !== null && value.maximum_bonus_rate !== null && Number(value.maximum_bonus_rate) < Number(value.minimum_bonus_rate)) {
+    context.addIssue({ code: "custom", path: ["maximum_bonus_rate"], message: "The maximum bonus rate cannot be below the minimum." });
   }
   if (value.status !== "active") return;
 
@@ -124,17 +153,25 @@ export const payrollConfigurationMasterSchema = z.object({
   } else if (value.master_type === "lwf") {
     requireValue("state_code", "Choose a state for an active LWF rule.");
     requireValue("effective_from", "Enter the effective-from date.");
-    if (value.employee_rate === null && value.employer_rate === null && !value.contribution_months?.length) {
-      context.addIssue({ code: "custom", path: ["employee_rate"], message: "Enter contribution details before activating." });
+    if (value.employee_rate === null && value.employer_rate === null && value.employee_amount == null && value.employer_amount == null) {
+      context.addIssue({ code: "custom", path: ["employee_amount"], message: "Enter the employee and employer contribution before activating." });
+    }
+    if (!value.contribution_months?.length) {
+      context.addIssue({ code: "custom", path: ["contribution_months"], message: "Choose the months in which the contribution is deducted." });
     }
   } else if (value.master_type === "income_tax") {
     requireValue("regime", "Choose the old or new tax regime.");
     requireValue("effective_from", "Enter the effective-from date.");
     if (!value.slabs.length) context.addIssue({ code: "custom", path: ["slabs"], message: "Add at least one income-tax slab before activating." });
   } else if (value.master_type === "gratuity") {
+    requireValue("effective_from", "Enter the effective-from date.");
     requireValue("minimum_service_years", "Enter the configured service threshold.");
     requireValue("calculation_months_divisor", "Enter the configured calculation divisor.");
+    if (value.calculation_months_divisor !== null && !(Number(value.calculation_months_divisor) > 0)) {
+      context.addIssue({ code: "custom", path: ["calculation_months_divisor"], message: "The days counted in a month must be above zero." });
+    }
   } else if (value.master_type === "bonus") {
+    requireValue("effective_from", "Enter the effective-from date.");
     requireValue("eligibility_wage_ceiling", "Enter the configured eligibility wage ceiling.");
     requireValue("minimum_bonus_rate", "Enter the configured minimum rate.");
     requireValue("maximum_bonus_rate", "Enter the configured maximum rate.");

@@ -4,7 +4,7 @@ export const taxDeclarationSaveSchema = z.object({
   financial_year: z.string().regex(/^\d{4}-\d{2}$/),
   regime: z.enum(["old", "new"]),
   sections: z.array(z.object({
-    code: z.string().trim().min(1).max(60).regex(/^[A-Z0-9_]+$/),
+    code: z.string().trim().min(1).max(60).regex(/^[A-Za-z0-9._/-]+$/),
     amount: z.string().trim().regex(/^\d{1,9}(?:\.\d{1,2})?$/),
     note: z.string().trim().max(500).nullable().optional(),
   })).max(60),
@@ -27,11 +27,12 @@ export const taxDeclarationSaveSchema = z.object({
       message: "Each tax declaration section can be entered only once.",
     });
   }
-  if (value.submit && value.sections.length === 0) {
+  // The new regime allows hardly any deductions, so choosing it is a complete declaration.
+  if (value.submit && value.regime === "old" && value.sections.length === 0) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["sections"],
-      message: "Enter at least one amount before submitting.",
+      message: "Enter at least one amount before submitting under the old regime.",
     });
   }
 });

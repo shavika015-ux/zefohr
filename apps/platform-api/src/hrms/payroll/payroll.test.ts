@@ -395,9 +395,13 @@ test("employee payroll statements are linked by login email and only include loc
   });
   const employee={id:"employee-login",tenantId:tenant,role:"employee",email:"PERSON@example.test",fullName:"Jordan Lee"};
   const queries:Array<{sql:string;params:unknown[]}>=[];
+  let showPayslips=true;
   const tenantDb={
     withTenantTransaction:(work:(client:{query:(sql:string,params?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number}>})=>Promise<unknown>)=>
       work({query:async(sql,params=[])=>{
+        // The portal choices of company setup are read first.
+        if(sql.includes("to_regclass('public.core_company_setup_settings')"))return {rows:[{ready:true}],rowCount:1};
+        if(sql.includes("step_key='portal'"))return {rows:[{data:{show_payslips:showPayslips}}],rowCount:1};
         queries.push({sql,params});
         if(sql.includes("FROM core_employees"))return {rows:[{
           id:"employee-row",employee_code:"E-7",full_name:"Jordan Lee",
@@ -443,6 +447,10 @@ test("employee payroll statements are linked by login email and only include loc
       ()=>service.myPayslipPdf(employee,"00000000-0000-4000-8000-000000000099",""),
       NotFoundException,
     );
+    showPayslips=false;
+    assert.deepEqual(await service.myStatementPeriods(employee,""),{items:[],hidden:true});
+    await assert.rejects(()=>service.myPayslipPdf(employee,"run-one",""),ForbiddenException);
+    await assert.rejects(()=>service.myStatements(employee,""),ForbiddenException);
   }finally{
     if(original===undefined)delete process.env.HRMS_DATA_ENCRYPTION_KEY;
     else process.env.HRMS_DATA_ENCRYPTION_KEY=original;

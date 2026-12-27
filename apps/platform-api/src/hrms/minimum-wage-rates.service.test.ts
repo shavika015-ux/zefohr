@@ -3,7 +3,7 @@ import test from "node:test";
 import { ConflictException, ForbiddenException } from "@nestjs/common";
 import type { TenantDbService } from "../database/tenant-db.service.js";
 import type { CoreUser } from "./core/core.service.js";
-import { minimumWageRateSchema } from "./minimum-wage-rates.schema.js";
+import { minimumWageRateSchema, minimumWageRateSetSchema } from "./minimum-wage-rates.schema.js";
 import { MinimumWageRatesService } from "./minimum-wage-rates.service.js";
 
 const tenantId = "10000000-0000-4000-8000-000000000001";
@@ -57,4 +57,24 @@ test("effective minimum-wage lookup uses the selected date and refuses ambiguous
   assert.match(queryText,/effective_from<=\$5::date/);
   assert.match(queryText,/effective_to>=\$5::date/);
   assert.equal(minimumWageRateSchema.safeParse({...input,effective_from:"2026-02-30"}).success,false);
+});
+
+test("a rate set is checked as a whole before it is saved",()=>{
+  const {basic_rate,vda_rate,skill_option_id,status:_status,...shared}=input;
+  const set={...shared,rates:[{skill_option_id,basic_rate:"9000",vda_rate:"1500.50"}]};
+  assert.equal(minimumWageRateSetSchema.safeParse(set).success,true);
+  assert.equal(minimumWageRateSetSchema.safeParse({...set,source_reference:null}).success,false);
+  assert.equal(minimumWageRateSetSchema.safeParse({...set,rates:[...set.rates,...set.rates]}).success,false);
+  assert.equal(minimumWageRateSetSchema.safeParse({...set,rates:[{skill_option_id,basic_rate,vda_rate}]}).success,false);
+});
+
+test("a zone in use keeps its last active rate and names the location",async()=>{
+  let params:unknown[]=[];
+  const rates=service(async(sql,values)=>{
+    if(sql.includes("FROM core_locations l")){params=values;return {rows:[{name:"Pune"}],rowCount:1};}
+    if(sql.includes("FOR UPDATE OF r"))return {rows:[{id:"rate",state_id:input.state_id,state_name:"Maharashtra",zone_name:"I",status:"active"}],rowCount:1};
+    throw new Error("The rate must not change.");
+  });
+  await assert.rejects(()=>rates.deactivate(owner,"rate"),/used by Pune/);
+  assert.deepEqual(params.slice(1,3),["Maharashtra","I"]);
 });

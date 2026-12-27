@@ -10,7 +10,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { PlatformDatabase } from "../../database/platform-database.js";
 import { TenantDbService } from "../../database/tenant-db.service.js";
-import { hasExplicitPermission } from "../../security/user-permissions.js";
+import { hasExplicitPermission, hasOwnRecordPermission } from "../../security/user-permissions.js";
 import type { CoreUser } from "../core/core.service.js";
 import { EmployeeDocumentStorage } from "../core/employee-document-storage.js";
 import type { EmployeeDocumentUpload } from "../core/employee-document-validation.js";
@@ -21,6 +21,7 @@ import {
   type EncryptedTaxDeclaration,
   type TaxDeclarationPayload,
 } from "./tax-declaration-crypto.js";
+import { currentFinancialYear, declarationAccess, loadPortalRules } from "./portal-rules.js";
 import type {
   TaxDeclarationReviewInput,
   TaxDeclarationSaveInput,
@@ -68,8 +69,14 @@ export class TaxDeclarationsService {
         [tenantId, employee.id],
       );
       const documents = await this.documentsByDeclaration(client,tenantId,result.rows.map((row)=>String(row.id)));
+      const rules = await loadPortalRules(client, tenantId);
+      const status = new Map(result.rows.map((row) => [String(row.financial_year), String(row.status)]));
+      const years = [...new Set([currentFinancialYear(), ...status.keys()])].sort().reverse();
       return {
         sections,
+        default_regime: rules.default_regime,
+        ask_rent_proof: rules.ask_rent_proof,
+        years: years.map((year) => declarationAccess(rules, year, status.get(year) ?? null)),
         declarations: result.rows.map((row) => ({
           ...this.declarationResponse(tenantId, row as DeclarationRow),
           documents:documents.get(String(row.id))??[],
@@ -90,7 +97,7 @@ export class TaxDeclarationsService {
         throw new BadRequestException("Use only active sections configured by payroll.");
       }
       const existing = await client.query(
-        `SELECT id,status FROM core_employee_tax_declarations
+        `SELECT id,status,regime FROM core_employee_tax_declarations
          WHERE tenant_id=$1 AND employee_id=$2 AND financial_year=$3
          FOR UPDATE`,
         [tenantId, employee.id, input.financial_year],
@@ -98,6 +105,12 @@ export class TaxDeclarationsService {
       const current = existing.rows[0];
       if (current && !["draft", "needs_changes"].includes(String(current.status))) {
         throw new ConflictException("This declaration has already been submitted and cannot be edited.");
+      }
+      const rules = await loadPortalRules(client, tenantId);
+      const access = declarationAccess(rules, input.financial_year, current ? String(current.status) : null);
+      if (!access.can_declare) throw new ConflictException(`${access.reason} Contact payroll if you need a change.`);
+      if (access.regime_locked && input.regime !== (current?.regime ?? rules.default_regime)) {
+        throw new ConflictException("The last day to change your tax regime has passed. Contact payroll if you need a change.");
       }
       const id = current ? String(current.id) : randomUUID();
       const payload: TaxDeclarationPayload = {
@@ -112,7 +125,7 @@ export class TaxDeclarationsService {
           `UPDATE core_employee_tax_declarations
            SET regime=$4,encrypted_payload=$5,encryption_nonce=$6,encryption_tag=$7,key_id=$8,
                employee_note=NULL,status=$9,reviewer_note=NULL,
-               submitted_by=CASE WHEN $9='submitted' THEN $10 ELSE NULL END,
+               submitted_by=CASE WHEN $9='submitted' THEN $10::uuid ELSE NULL END,
                submitted_at=CASE WHEN $9='submitted' THEN now() ELSE NULL END,
                reviewed_by=NULL,reviewed_at=NULL,updated_at=now()
            WHERE tenant_id=$1 AND employee_id=$2 AND financial_year=$3
@@ -164,14 +177,12 @@ export class TaxDeclarationsService {
       await this.requireSchema(client);
       const linked = await this.linkedEmployee(client, tenantId, user);
       const declaration = await client.query(
-        `SELECT status FROM core_employee_tax_declarations
+        `SELECT status,financial_year FROM core_employee_tax_declarations
          WHERE tenant_id=$1 AND id=$2 AND employee_id=$3 FOR UPDATE`,
         [tenantId,declarationId,linked.id],
       );
       if (!declaration.rows[0]) throw new NotFoundException("Tax declaration not found.");
-      if (!["draft","needs_changes"].includes(String(declaration.rows[0].status))) {
-        throw new ConflictException("Supporting documents can only be changed while the declaration is a draft or returned.");
-      }
+      await this.requireProofWindow(client,tenantId,declaration.rows[0]);
       return linked;
     });
 
@@ -181,12 +192,20 @@ export class TaxDeclarationsService {
       const document = await this.tenantDb.withTenantTransaction(async (client) => {
         await this.requireSchema(client);
         const declaration = await client.query(
-          `SELECT status FROM core_employee_tax_declarations
+          `SELECT status,financial_year FROM core_employee_tax_declarations
            WHERE tenant_id=$1 AND id=$2 AND employee_id=$3 FOR UPDATE`,
           [tenantId,declarationId,employee.id],
         );
-        if (!declaration.rows[0] || !["draft","needs_changes"].includes(String(declaration.rows[0].status))) {
-          throw new ConflictException("This declaration no longer accepts supporting documents.");
+        if (!declaration.rows[0]) throw new ConflictException("This declaration no longer accepts supporting documents.");
+        await this.requireProofWindow(client,tenantId,declaration.rows[0]);
+        // Proofs usually follow months after the review, so new ones go back to payroll.
+        if (declaration.rows[0].status === "approved") {
+          await client.query(
+            `UPDATE core_employee_tax_declarations
+             SET status='submitted',submitted_at=now(),reviewed_by=NULL,reviewed_at=NULL,updated_at=now()
+             WHERE tenant_id=$1 AND id=$2 AND employee_id=$3`,
+            [tenantId,declarationId,employee.id],
+          );
         }
         const result = await client.query(
           `INSERT INTO core_employee_documents
@@ -320,7 +339,8 @@ export class TaxDeclarationsService {
       );
       await createEmployeeNotification(client,{
         tenantId,employeeId:String(current.rows[0].employee_id),
-        eventKey:`tax-declaration-review:${id}:${input.status}`,
+        // A declaration can be reviewed again after new proofs, and each decision is told.
+        eventKey:`tax-declaration-review:${id}:${input.status}:${new Date(String(updated.rows[0]!.reviewed_at)).getTime()}`,
         category:"tax_declaration",
         title:input.status==="approved"?"Your tax declaration was reviewed":"Your tax declaration needs an update",
         message:input.status==="approved"
@@ -359,6 +379,11 @@ export class TaxDeclarationsService {
     await this.audit(user,tenantId,"hrms.payroll.tax_declaration.document_viewed",
       "employee_document",document.id,{declaration_id:declarationId},ip);
     return {...document,bytes};
+  }
+
+  private async requireProofWindow(client: TenantClient, tenantId: string, declaration: Record<string, unknown>) {
+    const access = declarationAccess(await loadPortalRules(client, tenantId), String(declaration.financial_year), String(declaration.status));
+    if (!access.can_add_proof) throw new ConflictException(`${access.reason} Contact payroll if you need a change.`);
   }
 
   private async sections(client: TenantClient, tenantId: string) {
@@ -442,7 +467,7 @@ export class TaxDeclarationsService {
   }
 
   private requireSelfService(user: CoreUser) {
-    if (!hasExplicitPermission(user,"hrms.payroll.self_view")) {
+    if (!hasOwnRecordPermission(user,["hrms.payroll.self_view"])) {
       throw new ForbiddenException("Employee tax self-service is not available for this account.");
     }
   }

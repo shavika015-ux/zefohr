@@ -19,6 +19,10 @@ import {PayrollConfigurationService} from "./payroll-configuration.service.js";
 
 type Request=FastifyRequest&{user:CoreUser};
 const invalid=()=>new BadRequestException("Review the pay group or component details and try again.");
+const invalidComponent=(error:z.ZodError)=>{
+  const percentage=error.issues.find(issue=>issue.path[0]==="percentage");
+  return percentage?new BadRequestException(percentage.message):invalid();
+};
 const invalidSalary=()=>new BadRequestException("Review the company, grade, dates, component lines, and formulas.");
 function mapPostgresError(error:unknown):never{
   const code=(error as {code?:string})?.code;
@@ -101,13 +105,13 @@ export class PayrollSetupController{
 
   @Post("components")
   createComponent(@Req() request:Request,@Body() body:unknown){
-    const parsed=payComponentCreateSchema.safeParse(body);if(!parsed.success)throw invalid();
+    const parsed=payComponentCreateSchema.safeParse(body);if(!parsed.success)throw invalidComponent(parsed.error);
     return this.service.createComponent(request.user,parsed.data,request.ip).catch(mapPostgresError);
   }
 
   @Patch("components/:id")
   updateComponent(@Req() request:Request,@Param("id",ParseUUIDPipe) id:string,@Body() body:unknown){
-    const parsed=payComponentUpdateSchema.safeParse(body);if(!parsed.success)throw invalid();
+    const parsed=payComponentUpdateSchema.safeParse(body);if(!parsed.success)throw invalidComponent(parsed.error);
     return this.service.updateComponent(request.user,id,parsed.data,request.ip).catch(mapPostgresError);
   }
 

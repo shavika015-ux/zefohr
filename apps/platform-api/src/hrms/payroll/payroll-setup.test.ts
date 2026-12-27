@@ -206,8 +206,8 @@ test("new pay-component controls are inserted with safe default visibility and a
   },"");
   const insert=statements.find((statement)=>statement.sql.includes("INSERT INTO core_pay_components"))!;
   assert.match(insert.sql,/max_amount_per_month/);
-  assert.match(insert.sql,/tax_exemption_section,show_on_payslip,is_active,created_by,updated_by/);
-  assert.equal(insert.params.length,24);
+  assert.match(insert.sql,/tax_exemption_section,show_on_payslip,is_active,percentage,created_by,updated_by/);
+  assert.equal(insert.params.length,25);
   assert.equal(insert.params[9],"1800.00");
   assert.equal(insert.params[16],false);
   assert.equal(insert.params[20],"none");
@@ -215,6 +215,38 @@ test("new pay-component controls are inserted with safe default visibility and a
   assert.equal(insert.params[22],true);
   assert.equal(result.show_on_payslip,true);
   assert.equal(result.is_active,true);
+});
+
+test("a percentage is required for percent-of-gross components of every type and refused for others",()=>{
+  for(const component_type of ["earning","deduction","employer_contribution","reimbursement"]){
+    const base={code:"percent_part",name:"Percent part",component_type,calculation_basis:"percent_of_gross"};
+    assert.equal(payComponentCreateSchema.safeParse({...base,percentage:"12.5"}).success,true);
+    for(const percentage of [undefined,null,"","0","100.01","-5","1.23456"])
+      assert.equal(payComponentCreateSchema.safeParse({...base,percentage}).success,false,String(percentage));
+  }
+  assert.equal(payComponentCreateSchema.safeParse({
+    code:"flat",name:"Flat part",component_type:"earning",calculation_basis:"fixed_amount",percentage:"12",
+  }).success,false);
+});
+
+test("editing a component keeps its percentage in step with how it is calculated",async()=>{
+  let before:Record<string,unknown>={id:"c1",calculation_basis:"percent_of_gross",percentage:"12.0000"};
+  let update:{sql:string;params:unknown[]}|undefined;
+  const {service}=makeService(async(sql,params)=>{
+    if(sql.includes("information_schema.columns"))return {rows:[{ready:true}],rowCount:1};
+    if(sql.includes("SELECT * FROM core_pay_components"))return {rows:[before],rowCount:1};
+    if(sql.includes("UPDATE core_pay_components SET")){update={sql,params};return {rows:[before],rowCount:1};}
+    return {rows:[],rowCount:1};
+  });
+  await service.updateComponent(owner,"c1",{calculation_basis:"fixed_amount"},"");
+  assert.match(update!.sql,/percentage=\$4/);
+  assert.equal(update!.params[3],null);
+  await assert.rejects(()=>service.updateComponent(owner,"c1",{percentage:null},""),/Enter the percentage/);
+  before={id:"c1",calculation_basis:"fixed_amount",percentage:null};
+  await assert.rejects(()=>service.updateComponent(owner,"c1",{calculation_basis:"percent_of_gross"},""),/Enter the percentage/);
+  await assert.rejects(()=>service.updateComponent(owner,"c1",{percentage:"5"},""),/applies only/);
+  await service.updateComponent(owner,"c1",{name:"Renamed"},"");
+  assert.doesNotMatch(update!.sql,/percentage=/);
 });
 
 test("payroll setup rejects managers before querying tenant data",()=>{

@@ -134,3 +134,38 @@ test("published statutory references are date- and state-filtered and read-only"
   assert.match(calls[1]?.sql??"",/status='published'/);
   assert.match(calls[1]?.sql??"",/effective_from<=\$1::date/);
 });
+
+test("Professional Tax slabs can differ for women and for one month without counting as an overlap",()=>{
+  const slab=(range_from:string,range_to:string|null,fixed_amount:string,extra:Record<string,unknown>={})=>({range_from,range_to,fixed_amount,rate_percent:null,...extra});
+  const rule=configurationMaster({state_code:"MH",effective_from:"2026-04-01",status:"active",special_month:2,slabs:[
+    slab("0","7500","0",{gender:"male"}),slab("7500.01",null,"200",{gender:"male",special_amount:"300"}),
+    slab("0","25000","0",{gender:"female"}),slab("25000.01",null,"200",{gender:"female",special_amount:"300"}),
+  ]});
+  assert.equal(payrollConfigurationMasterSchema.safeParse(rule).success,true);
+  assert.equal(payrollConfigurationMasterSchema.safeParse({...rule,special_month:null}).success,false);
+  // A slab for everyone still collides with the women's slab that covers the same wages.
+  assert.equal(payrollConfigurationMasterSchema.safeParse({...rule,slabs:[slab("0",null,"0"),slab("0","25000","0",{gender:"female"})]}).success,false);
+});
+
+test("an active LWF rule needs a contribution and its months, as an amount or a percentage",()=>{
+  const rule=configurationMaster({master_type:"lwf",state_code:"KA",effective_from:"2025-01-10",status:"active",
+    employee_amount:"50",employer_amount:"100",contribution_months:[12]});
+  assert.equal(payrollConfigurationMasterSchema.safeParse(rule).success,true);
+  assert.equal(payrollConfigurationMasterSchema.safeParse({...rule,contribution_months:null}).success,false);
+  assert.equal(payrollConfigurationMasterSchema.safeParse({...rule,employee_amount:null,employer_amount:null}).success,false);
+  assert.equal(payrollConfigurationMasterSchema.safeParse({...rule,employee_rate:"0.2"}).success,false);
+});
+
+test("an active bonus or gratuity rule needs its date and sensible figures",()=>{
+  const bonus=configurationMaster({master_type:"bonus",status:"active",effective_from:"2025-11-21",
+    wage_ceiling:"7000",eligibility_wage_ceiling:"21000",minimum_bonus_rate:"8.33",maximum_bonus_rate:"20"});
+  const gratuity=configurationMaster({master_type:"gratuity",status:"active",effective_from:"2025-11-21",
+    minimum_service_years:"5",calculation_months_divisor:"26",maximum_amount:"2000000"});
+  const valid=(value:unknown)=>payrollConfigurationMasterSchema.safeParse(value).success;
+  assert.equal(valid(bonus),true);
+  assert.equal(valid({...bonus,effective_from:null}),false);
+  assert.equal(valid({...bonus,maximum_bonus_rate:"5"}),false);
+  assert.equal(valid(gratuity),true);
+  assert.equal(valid({...gratuity,effective_from:null}),false);
+  assert.equal(valid({...gratuity,calculation_months_divisor:"0"}),false);
+});

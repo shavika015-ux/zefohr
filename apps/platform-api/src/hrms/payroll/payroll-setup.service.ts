@@ -1,5 +1,5 @@
 import {
-  ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException,
+  BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException,
 } from "@nestjs/common";
 import { PlatformDatabase } from "../../database/platform-database.js";
 import { TenantDbService } from "../../database/tenant-db.service.js";
@@ -39,6 +39,7 @@ const componentColumns={
   calculation_basis:"calculation_basis",
   pay_frequency:"pay_frequency",
   amount_per_month:"amount_per_month",
+  percentage:"percentage",
   max_amount_per_month:"max_amount_per_month",
   rounding_rule:"rounding_rule",
   effective_from:"effective_from",
@@ -122,7 +123,7 @@ export class PayrollSetupService{
       await this.ensureStarterComponents(client,user,tenantId);
       const result=await client.query(
         `SELECT c.id,c.code,c.name,c.description,c.component_type,c.calculation_basis,
-                c.name_on_payslip,c.pay_frequency,c.amount_per_month,c.rounding_rule,c.effective_from::text,
+                c.name_on_payslip,c.pay_frequency,c.amount_per_month,c.percentage,c.rounding_rule,c.effective_from::text,
                 c.taxable,c.pf_wage,c.esi_wage,c.prorate_by_paid_days,c.bonus_wage,c.gratuity_wage,c.counts_as_wages,
                 c.max_amount_per_month,c.counts_for_overtime_rate,c.tax_exemption_section,c.show_on_payslip,c.is_active,
                 c.archived_at,c.created_at,c.updated_at
@@ -222,10 +223,10 @@ export class PayrollSetupService{
           (tenant_id,code,name,name_on_payslip,description,component_type,calculation_basis,
            pay_frequency,amount_per_month,max_amount_per_month,rounding_rule,effective_from,taxable,pf_wage,esi_wage,
            prorate_by_paid_days,counts_for_overtime_rate,bonus_wage,gratuity_wage,counts_as_wages,
-           tax_exemption_section,show_on_payslip,is_active,created_by,updated_by)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$24)
+           tax_exemption_section,show_on_payslip,is_active,percentage,created_by,updated_by)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$25)
          RETURNING id,code,name,name_on_payslip,description,component_type,calculation_basis,pay_frequency,
-           amount_per_month,max_amount_per_month,rounding_rule,effective_from::text,taxable,pf_wage,esi_wage,prorate_by_paid_days,
+           amount_per_month,percentage,max_amount_per_month,rounding_rule,effective_from::text,taxable,pf_wage,esi_wage,prorate_by_paid_days,
            counts_for_overtime_rate,bonus_wage,gratuity_wage,counts_as_wages,tax_exemption_section,
            show_on_payslip,is_active,archived_at,created_at,updated_at`,
         [tenantId,input.code,input.name,input.name_on_payslip??null,input.description??null,input.component_type,
@@ -233,7 +234,7 @@ export class PayrollSetupService{
           input.rounding_rule??null,input.effective_from??null,input.taxable??null,input.pf_wage??null,input.esi_wage??null,
           input.prorate_by_paid_days??null,input.counts_for_overtime_rate??null,input.bonus_wage??null,
           input.gratuity_wage??null,input.counts_as_wages??null,input.tax_exemption_section??null,
-          input.show_on_payslip??true,input.is_active??true,user.id],
+          input.show_on_payslip??true,input.is_active??true,input.percentage??null,user.id],
       );
       await this.writePayComponentAudit(client,user,tenantId,String(result.rows[0].id),"created",null,result.rows[0]);
       return result.rows[0];
@@ -253,7 +254,18 @@ export class PayrollSetupService{
         [tenantId,id],
       );
       if(!beforeResult.rowCount)throw new NotFoundException("Active pay component not found.");
-      const entries=Object.entries(input).filter(([key])=>key in componentColumns) as Array<[keyof typeof componentColumns,unknown]>;
+      const changes:PayComponentUpdate={...input};
+      if(input.calculation_basis!==undefined||input.percentage!==undefined){
+        const basis=input.calculation_basis??beforeResult.rows[0]!.calculation_basis;
+        const percentage=input.percentage===undefined?beforeResult.rows[0]!.percentage:input.percentage;
+        if(basis==="percent_of_gross"){
+          if(!percentage)throw new BadRequestException("Enter the percentage of gross for this component.");
+        }else{
+          if(input.percentage)throw new BadRequestException("A percentage applies only when the component is calculated as a percentage of gross.");
+          changes.percentage=null;
+        }
+      }
+      const entries=Object.entries(changes).filter(([key])=>key in componentColumns) as Array<[keyof typeof componentColumns,unknown]>;
       const params:unknown[]=[tenantId,id];
       const assignments=entries.map(([key,value])=>{
         params.push(value);
@@ -266,7 +278,7 @@ export class PayrollSetupService{
            updated_by=$${updatedByIndex},updated_at=now()
          WHERE tenant_id=$1 AND id=$2 AND archived_at IS NULL
          RETURNING id,code,name,name_on_payslip,description,component_type,calculation_basis,pay_frequency,
-           amount_per_month,max_amount_per_month,rounding_rule,effective_from::text,taxable,pf_wage,esi_wage,prorate_by_paid_days,
+           amount_per_month,percentage,max_amount_per_month,rounding_rule,effective_from::text,taxable,pf_wage,esi_wage,prorate_by_paid_days,
            counts_for_overtime_rate,bonus_wage,gratuity_wage,counts_as_wages,tax_exemption_section,
            show_on_payslip,is_active,archived_at,created_at,updated_at`,
         params,
@@ -314,7 +326,7 @@ export class PayrollSetupService{
            archived_by=CASE WHEN $3 THEN $4 ELSE NULL END,updated_by=$4,updated_at=now()
          WHERE tenant_id=$1 AND id=$2
          RETURNING id,code,name,name_on_payslip,description,component_type,calculation_basis,pay_frequency,
-           amount_per_month,max_amount_per_month,rounding_rule,effective_from::text,taxable,pf_wage,esi_wage,prorate_by_paid_days,
+           amount_per_month,percentage,max_amount_per_month,rounding_rule,effective_from::text,taxable,pf_wage,esi_wage,prorate_by_paid_days,
            counts_for_overtime_rate,bonus_wage,gratuity_wage,counts_as_wages,tax_exemption_section,show_on_payslip,is_active,
            archived_at,created_at,updated_at`,
         [tenantId,id,archive,user.id],
@@ -336,12 +348,12 @@ export class PayrollSetupService{
 
   private async componentMasterDetailsReady(client:{query:(sql:string,params?:unknown[])=>Promise<{rows:Record<string,unknown>[];rowCount?:number}>}){
     const result=await client.query(
-      `SELECT count(*)=17 AS ready FROM information_schema.columns
+      `SELECT count(*)=18 AS ready FROM information_schema.columns
        WHERE table_schema='public' AND table_name='core_pay_components'
          AND column_name=ANY(ARRAY[
            'taxable','pf_wage','esi_wage','name_on_payslip','pay_frequency','amount_per_month',
            'rounding_rule','effective_from','prorate_by_paid_days','bonus_wage','gratuity_wage','counts_as_wages',
-           'max_amount_per_month','counts_for_overtime_rate','tax_exemption_section','show_on_payslip','is_active'
+           'max_amount_per_month','counts_for_overtime_rate','tax_exemption_section','show_on_payslip','is_active','percentage'
          ]::text[])`,
     );
     return result.rows[0]?.ready===true;
