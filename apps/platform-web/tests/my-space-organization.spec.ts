@@ -134,19 +134,18 @@ test("employee role cannot open Organization or request the organization dashboa
   expect(requested).not.toContain("/hrms/core/dashboard");
 });
 
-test("manager without an assigned access profile cannot open My Space and sees Team active at root", async ({ page }) => {
+test("manager without an assigned access profile cannot open My Space and sees one home tab at root", async ({ page }) => {
   const requested: string[] = [];
   await configure(page, managerUser, requested);
   await page.goto("/platform/my-space");
 
   await expect(page.getByRole("heading", { name: "This page isn’t available for your role." })).toBeVisible();
-  await expect(page.locator(".topbar-space-tabs").getByRole("link", { name: "My Space" })).toHaveCount(0);
   expect(requested).not.toContain("/hrms/core/employees/me");
 
   await page.goto("/platform/");
-  const teamTab = page.locator(".topbar-space-tabs").getByRole("link", { name: "Team" });
-  await expect(teamTab).toHaveAttribute("href", "/platform/");
-  await expect(teamTab).toHaveAttribute("aria-current", "page");
+  const homeTab = page.locator(".topbar-space-tabs").getByRole("link", { name: "My Space" });
+  await expect(homeTab).toHaveAttribute("href", "/platform/");
+  await expect(homeTab).toHaveAttribute("aria-current", "page");
 });
 
 test("HR role navigation opens Organization and reads its existing dashboard", async ({ page }, testInfo) => {
@@ -154,13 +153,12 @@ test("HR role navigation opens Organization and reads its existing dashboard", a
   await configure(page, hrUser, requested);
   await page.goto("/platform/");
 
-  await expect(page.getByRole("link", { name: "Organization" })).toHaveAttribute("href", "/platform/organization");
-  await page.getByRole("link", { name: "Organization" }).click();
+  await expect(page.locator(".topbar-space-tab")).toHaveText(["My Space"]);
+  await page.goto("/platform/organization");
   await expect(page).toHaveURL(/\/platform\/organization$/);
   await expect(page.getByText("Active workforce")).toBeVisible();
   await expect(page.locator(".hrd-dashboard")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Approvals queue" })).toBeVisible();
   await expect.poll(() => requested.includes("/hrms/core/dashboard")).toBe(true);
-  await expect(page.getByRole("link", { name: "My Space" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("organization.png"), fullPage: true });
 });

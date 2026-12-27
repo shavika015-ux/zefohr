@@ -419,9 +419,10 @@
   background: #fbfdff;
 }
 
+/* Location setup fills the workspace: no gap beside the menu or under the top bar. */
+.workspace .content-wrap:has(.setup-location-page) { max-width: none; padding: 0; }
 .setup-location-page {
   min-height: calc(100dvh - 68px);
-  margin: -16px;
   padding: 20px clamp(18px, 3vw, 34px) 42px;
   background: #f2f5fa;
   color: #173b5e;
@@ -671,10 +672,8 @@
 }
 
 @media (max-width: 760px) {
-  .setup-location-page {
-    margin: -12px;
-    padding: 16px 13px 32px;
-  }
+  .setup-location-page { padding: 16px 13px 32px; }
+  .setup-location-page > .locations-subnav { margin: -16px -13px 14px; }
   .setup-location-layout { grid-template-columns: minmax(0, 1fr); }
   .setup-location-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup-location-help { order: 2; }

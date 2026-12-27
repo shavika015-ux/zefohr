@@ -6,6 +6,7 @@ import { EmptyState, LoadingState } from "../components/ui";
 type Role = "owner" | "admin" | "hr_admin" | "payroll_admin" | "manager" | "employee";
 type AssignableRole = Exclude<Role, "owner" | "admin">;
 type RoleCode = string;
+type RecordScope = "own" | "team" | "all";
 type Permission = { code: string; moduleCode: string; label: string; group: string };
 type ManagedRole = {
   code: RoleCode;
@@ -16,6 +17,17 @@ type ManagedRole = {
   base_role: AssignableRole;
   permissions: string[];
   maximum_permission_codes: string[];
+  /** Missing until the server supports the setting. */
+  record_scope?: RecordScope;
+};
+type RoleDraft = {
+  /** Null while adding a new role. */
+  code: string | null;
+  name: string;
+  description: string;
+  base_role: AssignableRole;
+  permission_codes: string[];
+  record_scope: RecordScope;
 };
 type RoleCatalog = {
   roles: ManagedRole[];
@@ -52,11 +64,14 @@ type AuditPage = {
   }>;
   total:number;page:number;page_size:number;
 };
+type LocationOption = { id: string; name: string; archived_at?: string | null };
 type InviteForm = {
   full_name: string;
   email: string;
   role_codes: string[];
   permission_codes: string[];
+  /** Null means all locations. */
+  location_ids: string[] | null;
 };
 
 const moduleLabels: Record<string, string> = {
@@ -128,6 +143,56 @@ const builtInRoles: Array<{ value: RoleCode; label: string }> = [
   { value: "manager", label: "Manager" },
   { value: "employee", label: "Employee" },
 ];
+const scopeOf = (role: Pick<ManagedRole, "base_role" | "record_scope">): RecordScope =>
+  role.record_scope ?? (role.base_role === "employee" ? "own" : role.base_role === "manager" ? "team" : "all");
+const draftFor = (role: ManagedRole): RoleDraft => ({
+  code: role.code,
+  name: role.name,
+  description: role.description,
+  base_role: role.base_role,
+  permission_codes: role.permissions,
+  record_scope: scopeOf(role),
+});
+
+type PermissionAction = "view" | "create" | "edit" | "approve" | "export";
+const permissionActions: PermissionAction[] = ["view", "create", "edit", "approve", "export"];
+const permissionAreas: Array<{ label: string; sub: string; codes: Partial<Record<PermissionAction, string[]>> }> = [
+  { label: "Employees", sub: "Records, add, deactivate", codes: {
+    view: ["hrms.employees.view"], create: ["hrms.employees.create"], edit: ["hrms.employees.edit", "hrms.employees.deactivate"] } },
+  { label: "Employee details", sub: "Personal and job details", codes: {
+    view: ["hrms.employee_details.view"], edit: ["hrms.employee_details.edit"] } },
+  { label: "Documents", sub: "View, upload, delete", codes: {
+    view: ["hrms.documents.view"], create: ["hrms.documents.upload"], edit: ["hrms.documents.delete"] } },
+  { label: "Onboarding", sub: "New joiners", codes: { view: ["hrms.onboarding.view"], edit: ["hrms.onboarding.manage"] } },
+  { label: "Offboarding", sub: "People leaving", codes: { view: ["hrms.offboarding.view"], edit: ["hrms.offboarding.manage"] } },
+  { label: "Attendance", sub: "Create: own punch and corrections. Edit: other people’s records", codes: {
+    view: ["hrms.attendance.view"], create: ["hrms.attendance.punch", "hrms.attendance.correct"],
+    edit: ["hrms.attendance.record", "hrms.attendance.edit"], approve: ["hrms.attendance.approve"] } },
+  { label: "Attendance setup", sub: "Shifts, holidays, processing", codes: { edit: ["hrms.attendance.manage"] } },
+  { label: "Leave", sub: "Create: own requests. Edit: types and balances", codes: {
+    view: ["hrms.leave.view"], create: ["hrms.leave.request"], edit: ["hrms.leave.manage"], approve: ["hrms.leave.approve"] } },
+  { label: "Payroll: run", sub: "Prepare and submit", codes: {
+    view: ["hrms.payroll.view"], create: ["hrms.payroll.create"],
+    edit: ["hrms.payroll.edit", "hrms.payroll.submit"] } },
+  { label: "Payroll setup", sub: "Salary structures, pay rules", codes: { edit: ["hrms.payroll.setup"] } },
+  { label: "Payroll: approve & lock", sub: "Review and lock a run", codes: {
+    approve: ["hrms.payroll.approve", "hrms.payroll.lock"] } },
+  { label: "Own payslips", sub: "The person’s own pay", codes: { view: ["hrms.payroll.self_view"] } },
+  { label: "Recruitment", sub: "Candidates", codes: {
+    view: ["hrms.recruitment.view"], create: ["hrms.recruitment.create"], edit: ["hrms.recruitment.edit"] } },
+  { label: "Company setup", sub: "Locations, departments, structure", codes: {
+    view: ["hrms.masters.view"], create: ["hrms.masters.create", "hrms.masters.import"],
+    edit: ["hrms.masters.edit", "hrms.masters.deactivate"], export: ["hrms.masters.export"] } },
+  { label: "Users and roles", sub: "Super Admin only", codes: {} },
+];
+const salaryPermission = "hrms.payroll.salary_details";
+const isCompanyPayroll = (code: string) => code.startsWith("hrms.payroll.") && code !== "hrms.payroll.self_view";
+/** These act on everyone's attendance or leave, so the role must see everyone too. */
+const everyoneRecordCodes = ["hrms.attendance.record", "hrms.attendance.edit", "hrms.attendance.manage", "hrms.leave.manage"];
+const coversEveryone = (codes: string[]) => codes.some((code) => everyoneRecordCodes.includes(code));
+const needsEveryLocation = (role: ManagedRole | undefined, code: string) =>
+  (role?.base_role ?? code) === "payroll_admin" || Boolean(role?.permissions.some(isCompanyPayroll));
+
 const statusLabels: Record<MemberStatus, string> = {
   pending: "Invitation pending",
   active: "Active",
@@ -166,7 +231,6 @@ type TeamUsersTab = "roles" | "permissions" | "audit";
 export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsersTab } = {}) {
   const [page, setPage] = useState<Page | null>(null);
   const [roleCatalog, setRoleCatalog] = useState<RoleCatalog | null>(null);
-  const [savedRolePermissions, setSavedRolePermissions] = useState<Record<RoleCode, string[]>>({} as Record<RoleCode, string[]>);
   const [activeTab, setActiveTab] = useState<TeamUsersTab>(initialTab);
   const roleUserCounts = page ? Object.fromEntries(
     (roleCatalog?.roles ?? []).map(role => [role.code, page.items.filter(m => roleCodesForMember(m).includes(role.code)).length])
@@ -179,7 +243,10 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     email: "",
     role_codes: ["employee"],
     permission_codes: [],
+    location_ids: null,
   });
+  const [locations, setLocations] = useState<LocationOption[] | null>(null);
+  const [locationsFailed, setLocationsFailed] = useState(false);
   const [draftRoles, setDraftRoles] = useState<Record<string, RoleCode[]>>({});
   const [showInvite, setShowInvite] = useState(false);
   const [editingAccessId, setEditingAccessId] = useState<string | null>(null);
@@ -193,13 +260,7 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [editingCustomRole, setEditingCustomRole] = useState<string | null>(null);
-  const [customRoleForm, setCustomRoleForm] = useState<{
-    name: string;
-    description: string;
-    base_role: AssignableRole;
-    permission_codes: string[];
-  }>({ name: "", description: "", base_role: "employee", permission_codes: [] });
+  const [roleDraft, setRoleDraft] = useState<RoleDraft | null>(null);
   const [auditPage,setAuditPage]=useState<AuditPage|null>(null);
   const [auditPageNumber,setAuditPageNumber]=useState(1);
   const [auditSearch,setAuditSearch]=useState("");
@@ -236,11 +297,31 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     try {
       const result = await api<RoleCatalog>("/hrms/users/roles");
       setRoleCatalog(result);
-      setSavedRolePermissions(Object.fromEntries(result.roles.map((role) => [role.code, role.permissions])) as Record<RoleCode, string[]>);
+      return result;
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not load role permissions.");
+      return null;
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadLocations = async () => {
+    setLocationsFailed(false);
+    try {
+      const found: LocationOption[] = [];
+      let cursor: string | null = null;
+      do {
+        const params = new URLSearchParams({ limit: "100" });
+        if (cursor) params.set("cursor", cursor);
+        const result: { items: LocationOption[]; next_cursor: string | null } =
+          await api(`/hrms/core/locations?${params}`);
+        found.push(...result.items);
+        cursor = result.next_cursor;
+      } while (cursor);
+      setLocations(found.filter((item) => !item.archived_at).sort((a, b) => a.name.localeCompare(b.name)));
+    } catch {
+      setLocationsFailed(true);
     }
   };
 
@@ -258,6 +339,7 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
   useEffect(() => {
     void load();
     void loadRoles();
+    void loadLocations();
   }, []);
 
   useEffect(() => {
@@ -270,58 +352,48 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     }
   }, [showInvite, roleCatalog, form.role_codes]);
 
-  const saveRolePermissions = async (role: ManagedRole) => {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await api(`/hrms/users/roles/${role.code}/permissions`, {
-        method: "PUT",
-        body: JSON.stringify({ permission_codes: role.permissions }),
-      });
-      setNotice(`${role.name} permissions were updated.`);
-      await loadRoles();
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "Could not save role permissions.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const permissionsAllowedForBase = (baseRole: AssignableRole) =>
     roleCatalog?.roles.find((role) => role.code === baseRole)?.maximum_permission_codes ?? [];
 
-  const saveCustomRole = async (event: FormEvent) => {
-    event.preventDefault();
+  const startNewRole = () => {
+    setNotice("");
+    setError("");
+    setRoleDraft({ code: null, name: "", description: "", base_role: "manager",
+      permission_codes: permissionsAllowedForBase("manager"), record_scope: "team" });
+    setActiveTab("permissions");
+    if (!roleCatalog) void loadRoles();
+  };
+
+  const saveRole = async () => {
+    if (!activeDraft) return;
+    const { code, name, description, base_role, permission_codes, record_scope } = activeDraft;
+    if (name.trim().length < 2) {
+      setError("Enter a role name of at least 2 characters.");
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await api(editingCustomRole
-        ? `/hrms/users/roles/${editingCustomRole}`
-        : "/hrms/users/roles", {
-        method: editingCustomRole ? "PUT" : "POST",
-        body: JSON.stringify(customRoleForm),
-      });
-      setNotice(editingCustomRole ? "Custom role updated." : "Custom role created.");
-      setEditingCustomRole(null);
-      setCustomRoleForm({ name: "", description: "", base_role: "employee", permission_codes: [] });
-      await loadRoles();
+      const saved = roleCatalog?.roles.find((role) => role.code === code);
+      // Sent only when it differs, so saving permissions still works before the server supports it.
+      const before = saved?.base_role === base_role ? scopeOf(saved) : "team";
+      const scope = base_role === "manager" && record_scope !== before ? { record_scope } : {};
+      const custom = { name: name.trim(), description: description.trim(), base_role, permission_codes, ...scope };
+      const result = saved && !saved.is_custom
+        ? await api<{ code: string }>(`/hrms/users/roles/${saved.code}/permissions`, {
+          method: "PUT", body: JSON.stringify({ permission_codes, ...scope }) })
+        : await api<{ code: string }>(code ? `/hrms/users/roles/${code}` : "/hrms/users/roles", {
+          method: code ? "PUT" : "POST", body: JSON.stringify(custom) });
+      const catalog = await loadRoles();
+      const updated = catalog?.roles.find((role) => role.code === result.code);
+      setRoleDraft(updated ? draftFor(updated) : null);
+      setNotice(`${name.trim()} was ${code ? "saved" : "created"}.`);
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "Could not save the custom role.");
+      setError(problem instanceof Error ? problem.message : "Could not save the role.");
     } finally {
       setBusy(false);
     }
-  };
-
-  const editCustomRole = (role: ManagedRole) => {
-    setEditingCustomRole(role.code);
-    setCustomRoleForm({
-      name: role.name,
-      description: role.description,
-      base_role: role.base_role,
-      permission_codes: role.permissions,
-    });
   };
 
   const deleteCustomRole = async (role: ManagedRole) => {
@@ -331,8 +403,9 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     setNotice("");
     try {
       await api(`/hrms/users/roles/${role.code}`, { method: "DELETE" });
-      setNotice(`${role.name} was deleted.`);
+      setRoleDraft(null);
       await loadRoles();
+      setNotice(`${role.name} was deleted.`);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not delete the custom role.");
     } finally {
@@ -340,22 +413,17 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     }
   };
 
-  const updateRoleDraft = (roleCode: RoleCode, permissionCode: string, checked: boolean) => {
-    setRoleCatalog((current) => current ? ({
-      ...current,
-      roles: current.roles.map((role) => role.code !== roleCode ? role : {
-        ...role,
-        permissions: checked
-          ? [...new Set([...role.permissions, permissionCode])]
-          : role.permissions.filter((item) => item !== permissionCode),
-      }),
-    }) : current);
-  };
+  const inviteRole = roleCatalog?.roles.find((role) => role.code === form.role_codes[0]);
+  const needsAllLocations = needsEveryLocation(inviteRole, form.role_codes[0]);
 
   const invite = async (event: FormEvent) => {
     event.preventDefault();
     if (!form.role_codes.length) {
       setError("Assign at least one role before inviting this member.");
+      return;
+    }
+    if (form.location_ids?.length === 0) {
+      setError("Choose at least one location, or select All locations.");
       return;
     }
     setBusy(true);
@@ -370,6 +438,7 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
           role: roleCatalog?.roles.find((role) => role.code === form.role_codes[0])?.base_role ?? form.role_codes[0],
           role_codes: form.role_codes,
           permission_codes: form.permission_codes,
+          ...(form.location_ids ? { location_ids: form.location_ids } : {}),
         }),
       });
       setForm({
@@ -377,6 +446,7 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
         email: "",
         role_codes: ["employee"],
         permission_codes: permissionsForRoles(roleCatalog, ["employee"]),
+        location_ids: null,
       });
       setShowInvite(false);
       setNotice(created.invitation_email_sent
@@ -411,7 +481,6 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
       ]);
       if (!roleCatalog) {
         setRoleCatalog(catalog);
-        setSavedRolePermissions(Object.fromEntries(catalog.roles.map((role) => [role.code, role.permissions])) as Record<RoleCode, string[]>);
       }
       setEditingAccessId(member.id);
       setAccessDraft(access.permission_codes);
@@ -450,7 +519,6 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
       try {
         const catalog = await api<RoleCatalog>("/hrms/users/roles");
         setRoleCatalog(catalog);
-        setSavedRolePermissions(Object.fromEntries(catalog.roles.map((role) => [role.code, role.permissions])) as Record<RoleCode, string[]>);
       } catch {
         // Permission labels fall back to their safe, allowlisted codes below.
       }
@@ -574,36 +642,36 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
     return <span className="team-protected">Contact support to unlock</span>;
   };
 
-  const permissionGroups = roleCatalog?.permissions.reduce<Record<string, Permission[]>>((groups, permission) => {
-    (groups[permission.group] ??= []).push(permission);
-    return groups;
-  }, {}) ?? {};
-
-  const [selectedPermRole, setSelectedPermRole] = useState<ManagedRole | null>(null);
-
-  const permissionAreas: Array<{ label: string; sub: string; modules: string[]; actions: string[] }> = [
-    { label: "Employees", sub: "Profiles, add, import", modules: ["hrms_core"], actions: ["view", "create", "edit", "export"] },
-    { label: "Attendance", sub: "Muster, regularization, lock", modules: ["attendance"], actions: ["view", "edit", "approve", "export"] },
-    { label: "Leave", sub: "Balances, requests, policy", modules: ["leave"], actions: ["view", "create", "edit", "approve"] },
-    { label: "Payroll: run", sub: "Inputs, review, payslips", modules: ["payroll"], actions: ["view", "create", "edit", "export"] },
-    { label: "Payroll: approve & pay", sub: "Release salary, bank file", modules: ["payroll"], actions: ["approve"] },
-    { label: "Statutory filings", sub: "PF, ESI, PT, TDS", modules: ["payroll"], actions: ["view", "export"] },
-    { label: "Reports", sub: "All standard reports", modules: ["hrms_core", "payroll"], actions: ["view", "export"] },
-    { label: "Company setup", sub: "Tax, locations, structure", modules: ["hrms_core"], actions: [] },
-    { label: "Users and roles", sub: "Invite, add roles", modules: ["hrms_core"], actions: [] },
-  ];
-
-  const roleHasAction = (role: ManagedRole, area: typeof permissionAreas[0], action: string) => {
-    return role.permissions.some(code => {
-      const perm = roleCatalog?.permissions.find(p => p.code === code);
-      if (!perm) return false;
-      const matchModule = area.modules.includes(perm.moduleCode);
-      const matchAction = perm.code.toLowerCase().includes(action) || perm.label.toLowerCase().includes(action);
-      return matchModule && matchAction;
-    });
+  const firstEditableRole = roleCatalog?.roles.find((role) => role.assignable);
+  const activeDraft = roleDraft ?? (firstEditableRole ? draftFor(firstEditableRole) : null);
+  const editedRole = roleCatalog?.roles.find((role) => role.code === activeDraft?.code);
+  const builtInRole = Boolean(editedRole && !editedRole.is_custom);
+  // Built-in roles keep their limits; your own roles can use any permission except user administration.
+  const allowedCodes = new Set(!activeDraft ? []
+    : builtInRole ? editedRole?.maximum_permission_codes
+    : roleCatalog?.assignable_user_permissions.map((permission) => permission.code));
+  const changeDraft = (changes: Partial<RoleDraft>) => {
+    if (activeDraft) setRoleDraft({ ...activeDraft, ...changes });
   };
+  const togglePermissions = (codes: string[], checked: boolean) => {
+    if (!activeDraft) return;
+    const next = new Set(activeDraft.permission_codes);
+    codes.forEach((code) => checked ? next.add(code) : next.delete(code));
+    const permission_codes = [...next];
+    if (builtInRole) return changeDraft({ permission_codes });
+    // Employee and payroll types only work with their own permissions, so a wider role changes type.
+    const fits = permission_codes.every((code) => permissionsAllowedForBase(activeDraft.base_role).includes(code));
+    const base_role = fits ? activeDraft.base_role
+      : activeDraft.base_role === "employee" ? "manager"
+      : activeDraft.base_role === "payroll_admin" ? "hr_admin" : activeDraft.base_role;
+    const record_scope = base_role !== "manager" ? scopeOf({ base_role })
+      : coversEveryone(permission_codes) ? "all"
+      : activeDraft.base_role === "manager" ? activeDraft.record_scope : "team";
+    changeDraft({ permission_codes, base_role, record_scope });
+  };
+  const permissionLabel = (code: string) => roleCatalog?.permissions.find((item) => item.code === code)?.label ?? code;
 
-  return <>
+    return <>
     {notice && <p className="success-banner" role="status">{notice}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
 
@@ -625,7 +693,7 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
               <span className="uar-subtitle">Who can see and do what</span>
             </div>
             <div className="uar-sub-actions">
-              <button type="button" className="uar-btn-outline" onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>+ Add role</button>
+              <button type="button" className="uar-btn-outline" onClick={startNewRole}>+ Add role</button>
               <button type="button" className="uar-btn-filled" onClick={openInvite}>+ Invite user</button>
             </div>
           </div>
@@ -637,13 +705,20 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
                 <td><strong>{role.name}</strong><small>{role.description}</small></td>
                 <td>{roleUserCounts[role.code] ?? <span className="uar-dash">—</span>}</td>
                 <td className="uar-check">{roleHasModule(role, "hrms_core") ? "✓" : <span className="uar-dash">—</span>}</td>
-                <td className="uar-check">{roleHasModule(role, "attendance") ? (role.code === "manager" ? "Team" : "✓") : <span className="uar-dash">—</span>}</td>
-                <td className="uar-check">{roleHasModule(role, "payroll") ? (role.code === "employee" ? "Self" : "✓") : <span className="uar-dash">—</span>}</td>
+                <td className="uar-check">{!roleHasModule(role, "attendance") ? <span className="uar-dash">—</span>
+                  : scopeOf(role) === "own" ? <span title="Only their own attendance and leave">Own only</span>
+                  : scopeOf(role) === "team" ? <span title="Only people who report to them, directly or through other managers">Own team</span> : "✓"}</td>
+                <td className="uar-check">{roleHasModule(role, "payroll") ? (role.base_role === "employee" ? <span title="Only their own payslips">Own only</span> : "✓") : <span className="uar-dash">—</span>}</td>
                 <td className="uar-check">{role.permissions.some(c => c.includes("approve")) ? "✓" : <span className="uar-dash">—</span>}</td>
               </tr>)}</tbody>
             </table>
           </div>}
 
+          <p className="uar-tip"><strong>Own team</strong> means the people who report to that manager. <strong>Own only</strong> means the person’s own records. For manager roles you can change this in <button type="button" className="text-button" onClick={() => {
+            const manager = roleCatalog?.roles.find((role) => role.code === "manager");
+            if (manager) setRoleDraft(draftFor(manager));
+            setActiveTab("permissions");
+          }}>Permissions</button>.</p>
           <p className="uar-tip"><strong>Tip:</strong> keep the person who prepares payroll different from the person who approves it. Payroll cannot be released without the second person.</p>
         </div>
 
@@ -657,18 +732,47 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
               <div className="uar-role-select-row">
                 <select value={form.role_codes[0] ?? "employee"} disabled={busy} onChange={(event) => {
                   const role_codes = [event.target.value];
-                  setForm(current => ({ ...current, role_codes, permission_codes: permissionsForRoles(roleCatalog, role_codes) }));
+                  const chosen = roleCatalog?.roles.find((role) => role.code === event.target.value);
+                  setForm(current => ({
+                    ...current,
+                    role_codes,
+                    permission_codes: permissionsForRoles(roleCatalog, role_codes),
+                    location_ids: needsEveryLocation(chosen, role_codes[0]) ? null : current.location_ids,
+                  }));
                 }}>
                   {assignableRoles.map(role => <option key={role.value} value={role.value}>{role.label}</option>)}
                 </select>
-                <button type="button" className="text-button" onClick={() => { setActiveTab("permissions"); if (!roleCatalog) void loadRoles(); }}>+ Add role</button>
+                <button type="button" className="text-button" onClick={startNewRole}>+ Add role</button>
               </div>
             </label>
             <label>Can access
-              <select defaultValue="all">
+              <select value={form.location_ids ? "selected" : "all"} disabled={busy || needsAllLocations}
+                onChange={(event) => setForm({ ...form, location_ids: event.target.value === "all" ? null : [] })}>
                 <option value="all">All locations</option>
+                <option value="selected">Selected locations</option>
               </select>
+              {needsAllLocations && <small className="uar-field-note">Payroll covers the whole company, so this role needs all locations.</small>}
             </label>
+            {form.location_ids && <fieldset className="uar-location-list" disabled={busy}>
+              <legend>Choose locations <span>{form.location_ids.length} selected</span></legend>
+              {locationsFailed
+                ? <p>Could not load locations. <button type="button" className="text-button" onClick={() => void loadLocations()}>Try again</button></p>
+                : !locations ? <p>Loading locations…</p>
+                : !locations.length ? <p>No locations yet. Add them in Company setup.</p>
+                : locations.map((location) => <label key={location.id}>
+                  <input type="checkbox" checked={form.location_ids?.includes(location.id) ?? false}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setForm((current) => ({
+                        ...current,
+                        location_ids: checked
+                          ? [...(current.location_ids ?? []), location.id]
+                          : (current.location_ids ?? []).filter((id) => id !== location.id),
+                      }));
+                    }} />
+                  <span>{location.name}</span>
+                </label>)}
+            </fieldset>}
             <div className="uar-toggle-row">
               <div className="uar-toggle-row-text">
                 <span>Require 2-step sign in</span>
@@ -680,7 +784,7 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
               </label>
             </div>
             <div className="uar-invite-actions">
-              <button type="button" className="uar-btn-cancel" onClick={() => { setForm({ full_name: "", email: "", role_codes: ["employee"], permission_codes: permissionsForRoles(roleCatalog, ["employee"]) }); }}>Cancel</button>
+              <button type="button" className="uar-btn-cancel" onClick={() => { setForm({ full_name: "", email: "", role_codes: ["employee"], permission_codes: permissionsForRoles(roleCatalog, ["employee"]), location_ids: null }); }}>Cancel</button>
               <button type="submit" className="uar-btn-send" disabled={busy || !roleCatalog}>Send invite</button>
             </div>
           </form>
@@ -697,100 +801,113 @@ export function TeamUsersPage({ initialTab = "roles" }: { initialTab?: TeamUsers
             <div className="uar-sub-header">
               <div className="uar-sub-header-text">
                 <h2>Permissions</h2>
-                <span className="uar-subtitle">Tick what this role can do in each area</span>
+                <span className="uar-subtitle">{activeDraft?.code ? `What ${editedRole?.name ?? "this role"} can do in each area` : "What the new role can do in each area"}</span>
               </div>
               <div className="uar-sub-actions">
-                <button type="button" className="uar-btn-outline" disabled={busy} onClick={() => {
-                  setEditingCustomRole(null);
-                  setCustomRoleForm({ name: "", description: "", base_role: "employee", permission_codes: [] });
-                }}>Cancel</button>
-                <button type="button" className="uar-btn-filled" disabled={busy} onClick={() => {
-                  if (selectedPermRole) void saveRolePermissions(selectedPermRole);
-                }}>Save role</button>
+                {!builtInRole && <button type="button" className="text-button" disabled={busy || !activeDraft} onClick={() => {
+                  const all = [...allowedCodes];
+                  togglePermissions(all, !all.every((code) => activeDraft?.permission_codes.includes(code)));
+                }}>{[...allowedCodes].every((code) => activeDraft?.permission_codes.includes(code)) ? "Clear all" : "Select all"}</button>}
+                <button type="button" className="uar-btn-outline" disabled={busy || !roleDraft}
+                  onClick={() => { setError(""); setRoleDraft(editedRole ? draftFor(editedRole) : null); }}>Cancel</button>
+                <button type="button" className="uar-btn-filled" disabled={busy || !activeDraft} onClick={() => void saveRole()}>Save role</button>
               </div>
             </div>
 
             <div className="uar-perm-table-wrap">
               <table className="uar-perm-table">
                 <thead><tr><th>Area</th><th>View</th><th>Create</th><th>Edit</th><th>Approve</th><th>Export</th></tr></thead>
-                <tbody>{permissionAreas.map(area => {
-                  const role = selectedPermRole ?? roleCatalog.roles[0];
-                  if (!role) return null;
-                  return <tr key={area.label}>
-                    <td><strong>{area.label}</strong><small>{area.sub}</small></td>
-                    {["view", "create", "edit", "approve", "export"].map(action => (
-                      <td key={action} className="uar-check">
-                        {area.actions.includes(action)
-                          ? <label className="uar-checkbox"><input type="checkbox" checked={roleHasAction(role, area, action)} readOnly /><span /></label>
-                          : <label className="uar-checkbox uar-checkbox-disabled"><input type="checkbox" disabled /><span /></label>}
-                      </td>
-                    ))}
-                  </tr>;
-                })}</tbody>
+                <tbody>{permissionAreas.map((area) => <tr key={area.label}>
+                  <td><strong>{area.label}</strong><small>{area.sub}</small></td>
+                  {permissionActions.map((action) => {
+                    const codes = (area.codes[action] ?? []).filter((code) => allowedCodes.has(code));
+                    if (!codes.length) return <td key={action} className="uar-check">
+                      <label className="uar-checkbox uar-checkbox-disabled" title={builtInRole ? "Not available for this built-in role" : "Not available"}>
+                        <input type="checkbox" disabled aria-label={`${area.label}: ${action}`} /><span />
+                      </label>
+                    </td>;
+                    const chosen = codes.filter((code) => activeDraft?.permission_codes.includes(code)).length;
+                    return <td key={action} className="uar-check">
+                      <label className="uar-checkbox" title={codes.map(permissionLabel).join(", ")}>
+                        <input type="checkbox" aria-label={`${area.label}: ${action}`} disabled={busy}
+                          checked={chosen === codes.length}
+                          ref={(input) => { if (input) input.indeterminate = chosen > 0 && chosen < codes.length; }}
+                          onChange={(event) => togglePermissions(codes, event.target.checked)} />
+                        <span />
+                      </label>
+                    </td>;
+                  })}
+                </tr>)}</tbody>
               </table>
             </div>
 
-            <p className="uar-tip"><strong>Maker and checker:</strong> a role cannot have both Payroll: run and Payroll: approve &amp; pay. Approve &amp; pay is locked here for that reason.</p>
+            {builtInRole
+              ? <p className="uar-tip"><strong>Greyed boxes</strong> aren’t available for this built-in role. Add a new role to choose any permission.</p>
+              : <p className="uar-tip"><strong>Maker and checker:</strong> a role can prepare and approve payroll, but nobody can approve a run they submitted themselves. Greyed boxes have no such action, or are for the Super Admin only.</p>}
+            <p className="uar-tip"><strong>Already invited?</strong> Removing a permission affects them right away. Newly added permissions apply only to people you invite afterwards.</p>
           </div>
 
           <aside className="uar-sidebar">
-            <h2>Role details</h2>
-            <form className="uar-invite-form" onSubmit={(event) => void saveCustomRole(event)}>
-              <label><span>Role name <span className="uar-required">*</span></span><input required type="text" maxLength={80} value={customRoleForm.name}
-                onChange={(event) => setCustomRoleForm((current) => ({ ...current, name: event.target.value }))} /></label>
-              <label>Description<textarea maxLength={500} rows={2} value={customRoleForm.description}
-                onChange={(event) => setCustomRoleForm((current) => ({ ...current, description: event.target.value }))} /></label>
-              <label>Start from
-                <div className="uar-role-select-row">
-                  <select value={customRoleForm.base_role} disabled={busy} onChange={(event) => {
-                    const base_role = event.target.value as AssignableRole;
-                    setCustomRoleForm((current) => ({ ...current, base_role, permission_codes: permissionsAllowedForBase(base_role) }));
-                  }}>
-                    {builtInRoles.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
-                  </select>
-                  <button type="button" className="text-button">Copy</button>
-                </div>
+            <h2>{activeDraft?.code ? "Role details" : "New role"}</h2>
+            <div className="uar-role-picker uar-role-picker-top" role="group" aria-label="Choose a role">
+              {roleCatalog.roles.filter((role) => role.assignable).map((role) => (
+                <button key={role.code} type="button" disabled={busy} aria-pressed={activeDraft?.code === role.code}
+                  className={`uar-role-pill ${activeDraft?.code === role.code ? "active" : ""}`}
+                  onClick={() => { setError(""); setNotice(""); setRoleDraft(draftFor(role)); }}>{role.name}</button>
+              ))}
+              <button type="button" disabled={busy} aria-pressed={activeDraft?.code === null}
+                className={`uar-role-pill ${activeDraft?.code === null ? "active" : ""}`} onClick={startNewRole}>+ New role</button>
+            </div>
+            {activeDraft && <form className="uar-invite-form" onSubmit={(event) => { event.preventDefault(); void saveRole(); }}>
+              <label><span>Role name <span className="uar-required">*</span></span><input required type="text" maxLength={80} value={activeDraft.name}
+                disabled={busy || builtInRole} onChange={(event) => changeDraft({ name: event.target.value })} /></label>
+              <label>Description<textarea maxLength={500} rows={2} value={activeDraft.description}
+                disabled={busy || builtInRole} onChange={(event) => changeDraft({ description: event.target.value })} /></label>
+              <label>{builtInRole ? "Type of role" : "Start from"}
+                <select value={activeDraft.base_role} disabled={busy || builtInRole} onChange={(event) => {
+                  const base_role = event.target.value as AssignableRole;
+                  changeDraft({ base_role, permission_codes: permissionsAllowedForBase(base_role), record_scope: scopeOf({ base_role }) });
+                }}>
+                  {builtInRoles.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+                </select>
+                <small className="uar-field-note">{builtInRole
+                  ? "Built-in role: the name and type are fixed. Add a new role to use your own."
+                  : "Fills in the ticks, which you can then change. This may switch to Manager or HR administrator to fit what you tick."}</small>
               </label>
 
               <div className="uar-data-access">
                 <h3>Data access</h3>
-                <p>Which employees this role can see</p>
-                <label>Locations<select defaultValue="all"><option value="all">All locations</option></select></label>
-                <label>Departments<select defaultValue="all"><option value="all">All departments</option></select></label>
+                <label>Whose attendance and leave can they see?
+                  <select value={activeDraft.record_scope} disabled={busy || activeDraft.base_role !== "manager" || coversEveryone(activeDraft.permission_codes)}
+                    onChange={(event) => changeDraft({ record_scope: event.target.value as RecordScope })}>
+                    <option value="own">Own only</option>
+                    <option value="team">Own team</option>
+                    <option value="all">Everyone at their allowed locations</option>
+                  </select>
+                </label>
+                <p>{activeDraft.base_role === "employee" ? "Employee roles always see only their own records."
+                  : activeDraft.base_role !== "manager" ? "HR and payroll roles always see everyone at their allowed locations."
+                  : coversEveryone(activeDraft.permission_codes) ? "Editing attendance, attendance setup or leave covers everyone, so this is fixed."
+                  : activeDraft.record_scope === "own" ? "They see only their own records and can’t approve requests."
+                  : activeDraft.record_scope === "team" ? "They see people who report to them, directly or through other managers."
+                  : "They see everyone at the locations chosen in their invitation. If they can approve, they can approve for all of them."}</p>
               </div>
 
               <div className="uar-toggle-row">
                 <div className="uar-toggle-row-text">
                   <span>See salary details</span>
-                  <small>Pay, bank and PAN</small>
+                  <small>{allowedCodes.has(salaryPermission) ? "Sensitive pay information" : "Not available for this built-in role"}</small>
                 </div>
                 <label className="uar-toggle-switch">
-                  <input type="checkbox" />
+                  <input type="checkbox" aria-label="See salary details" disabled={busy || !allowedCodes.has(salaryPermission)}
+                    checked={activeDraft.permission_codes.includes(salaryPermission)}
+                    onChange={(event) => togglePermissions([salaryPermission], event.target.checked)} />
                   <span className="uar-toggle-track" />
                 </label>
               </div>
-              <div className="uar-toggle-row">
-                <div className="uar-toggle-row-text">
-                  <span>Require 2-step sign in</span>
-                  <small>Mandatory for payroll roles</small>
-                </div>
-                <label className="uar-toggle-switch">
-                  <input type="checkbox" />
-                  <span className="uar-toggle-track" />
-                </label>
-              </div>
-            </form>
-
-            <div className="uar-role-picker">
-              {roleCatalog.roles.filter(r => r.assignable).map(role => (
-                <button key={role.code} type="button"
-                  className={`uar-role-pill ${selectedPermRole?.code === role.code ? "active" : ""}`}
-                  onClick={() => {
-                    setSelectedPermRole(role);
-                    setCustomRoleForm({ name: role.name, description: role.description, base_role: role.base_role, permission_codes: role.permissions });
-                  }}>{role.name}</button>
-              ))}
-            </div>
+              {editedRole?.is_custom && <button type="button" className="text-button uar-delete-role" disabled={busy}
+                onClick={() => void deleteCustomRole(editedRole)}>Delete this role</button>}
+            </form>}
           </aside>
         </div>)}
 

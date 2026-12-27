@@ -36,17 +36,24 @@ test("Super Admin dashboard matches the supplied layout with saved records only"
     return json({ items: [], total: 0 });
   });
   if (testInfo.project.name === "desktop") await page.setViewportSize({ width: 1024, height: 634 });
-  await page.goto("/platform/");
+  await page.goto("/platform/?data=real");
 
   await expect(page.getByRole("heading", { name: "Admin dashboard" })).toBeVisible();
   await expect(page.locator(".adm-metric")).toHaveCount(5);
-  await expect(page.locator(".adm-attention tbody tr")).toHaveCount(6);
+  await expect(page.locator(".is-attention tbody tr")).toHaveCount(6);
   await expect(page.locator(".adm-card")).toHaveCount(4);
   await expect(page.locator(".adm-metric").filter({ hasText: "Compliance gaps" }).locator("strong")).toHaveText("2");
   await expect(page.getByRole("tablist")).toHaveCount(0);
   const tabs = page.getByRole("navigation", { name: "Workspace spaces" });
-  await expect(tabs.getByRole("link", { name: "Admin" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("button", { name: "Search workspace screens" })).toBeHidden();
+  await expect(tabs.getByRole("link")).toHaveCount(1);
+  await expect(tabs.getByRole("link", { name: "My Space" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: "Search workspace screens" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   await page.screenshot({ path: testInfo.outputPath("admin-dashboard.png") });
+
+  // Local development fills the dashboard with the figures of the approved design.
+  await page.goto("/platform/");
+  await expect(page.locator(".adm-card.is-attention tbody tr")).toHaveCount(9);
+  await expect(page.getByRole("heading", { name: "Pending approvals, 31" })).toBeVisible();
+  await expect(page.locator(".adm-row .adm-card")).toHaveCount(11);
 });

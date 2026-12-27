@@ -13,7 +13,7 @@ export type EmployeeDetailSectionKey =
 export type EmployeeDetailEditorEmployee = Omit<Partial<EmployeeMasterFormData>,
   "company_id"|"work_email"|"phone"|"hire_date"|"job_title"|"department_id"|"designation_id"|"location_id"|"manager_id"> & {
   id:string;company_id?:string|null;employee_code:string;full_name:string;
-  employee_category_name?:string|null;
+  employee_category_name?:string|null;skill_name?:string|null;
   work_email?:string|null;phone?:string|null;hire_date?:string|null;job_title?:string|null;
   department_id?:string|null;designation_id?:string|null;location_id?:string|null;manager_id?:string|null;
   government_ids_saved?:boolean;tax_location_id?:string|null;pay_group_id?:string|null;
@@ -33,6 +33,8 @@ type LeaveBalanceResponse={items:LeaveItem[]};
 type Props={
   section:EmployeeDetailSectionKey;employee:EmployeeDetailEditorEmployee;departments:Option[];designations:Option[];
   locations:Option[];managers:ManagerOption[];onClose:()=>void;onSaved:()=>Promise<void>;
+  /** Renders in place, without the dialog. */
+  inline?:boolean;
 };
 
 const labels:Record<EmployeeDetailSectionKey,string>={
@@ -44,7 +46,7 @@ const labels:Record<EmployeeDetailSectionKey,string>={
 };
 const profileFields:Partial<Record<EmployeeDetailSectionKey,string[]>>={
   address:["current_address","current_city","current_state","current_postal_code","current_country_code","permanent_address","permanent_city","permanent_state","permanent_postal_code","permanent_country_code","permanent_same_as_current"],
-  assignments:["job_title","department_id","designation_id","employee_category_id","location_id"],
+  assignments:["job_title","department_id","designation_id","employee_category_id","skill_option_id","location_id"],
   joining:["hire_date","confirmation_date","employment_type","status"],
   personal_info:["title","middle_name","last_name","date_of_birth","gender","marital_status","religion","marriage_date","nationality","country_of_birth","state_of_birth","city_of_birth","blood_group","identification_mark","extra_activity","personal_email","company_email"],
   reporting_manager:["manager_id"],
@@ -67,13 +69,14 @@ function Field({label,children,className=""}:{label:string;children:ReactNode;cl
   return <label className={`employee-detail-field ${className}`}><span>{label}</span>{children}</label>;
 }
 
-export function EmployeeDetailSectionEditor({section,employee,departments,designations,locations,managers,onClose,onSaved}:Props){
+export function EmployeeDetailSectionEditor({section,employee,departments,designations,locations,managers,onClose,onSaved,inline=false}:Props){
   const [form,setForm]=useState<Row>(()=>emptyFor(section,employee));
   const [payGroups,setPayGroups]=useState<Option[]>([]);
   const [salaryStructures,setSalaryStructures]=useState<SalaryStructureOption[]>([]);
   const [annualCtcReady,setAnnualCtcReady]=useState(false);
   const [leaveTypes,setLeaveTypes]=useState<LeaveType[]>([]);
   const [employeeCategories,setEmployeeCategories]=useState<Option[]>([]);
+  const [skills,setSkills]=useState<Option[]>([]);
   const [lookupSuggestions,setLookupSuggestions]=useState<Record<string,string[]>>({});
   const [leaveRows,setLeaveRows]=useState<Row[]>([]);
   const [busy,setBusy]=useState(true);
@@ -102,8 +105,9 @@ export function EmployeeDetailSectionEditor({section,employee,departments,design
             });
           }
         }else if(section==="assignments"){
-          const options=await api<{items:Option[]}>(`/hrms/core/department-options?kind=employee-categories&limit=100`).catch(()=>({items:[]}));
-          if(!cancelled){setEmployeeCategories(options.items);setForm(emptyFor(section,employee));}
+          const [options,skillOptions]=await Promise.all(["employee-categories","skills"].map(kind=>
+            api<{items:Option[]}>(`/hrms/core/department-options?kind=${kind}&limit=100`).catch(()=>({items:[] as Option[]}))));
+          if(!cancelled){setEmployeeCategories(options!.items);setSkills(skillOptions!.items);setForm(emptyFor(section,employee));}
         }else if(section==="leave_structure"){
           const result=await api<{items:LeaveType[]}>("/hrms/leave/types");
           const active=result.items.filter(item=>!item.archived_at);
@@ -185,6 +189,11 @@ export function EmployeeDetailSectionEditor({section,employee,departments,design
           ...(employee.employee_category_id&&!employeeCategories.some(item=>item.id===employee.employee_category_id)
             ?[{value:employee.employee_category_id,label:employee.employee_category_name??"Current category (inactive)"}]:[]),
           ...employeeCategories.map(item=>({value:item.id,label:item.name})),
+        ])}
+        {select("Skill category","skill_option_id",[
+          ...(employee.skill_option_id&&!skills.some(item=>item.id===employee.skill_option_id)
+            ?[{value:employee.skill_option_id,label:employee.skill_name??"Current skill (inactive)"}]:[]),
+          ...skills.map(item=>({value:item.id,label:item.name})),
         ])}
         {select("Work location","location_id",currentOptions.map(item=>({value:item.id,label:`${item.name}${item.city?` · ${item.city}`:""}`})))}
       </div>;
@@ -311,14 +320,16 @@ export function EmployeeDetailSectionEditor({section,employee,departments,design
     finally{setSaving(false);}
   };
 
-  return <div className="employee-detail-editor-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!saving)onClose();}}>
-    <section className="employee-detail-editor" role="dialog" aria-modal="true" aria-labelledby="employee-detail-editor-title">
-      <header className="employee-detail-editor-heading"><div><span>Employee details</span><h2 id="employee-detail-editor-title">{labels[section]}</h2><p>{employee.full_name} · {employee.employee_code}</p></div><button type="button" className="icon-button" aria-label="Close section editor" onClick={onClose} disabled={saving}><X size={17}/></button></header>
-      {busy?<div className="employee-detail-editor-loading"><LoaderCircle size={18}/>Loading section…</div>:<form onSubmit={submit}>
+  const editor=busy?<div className="employee-detail-editor-loading"><LoaderCircle size={18}/>Loading section…</div>:<form onSubmit={submit}>
         <div className="employee-detail-editor-body">{content()}</div>
         {error&&<p className="error-banner" role="alert">{error}</p>}{notice&&<p className="success-banner" role="status">{notice}</p>}
         <footer className="employee-detail-editor-footer"><button type="button" className="secondary-button" onClick={onClose} disabled={saving}>Cancel</button><button type="submit" className="primary-button" disabled={saving}><Save size={14}/>{saving?"Saving…":"Save changes"}</button></footer>
-      </form>}
+      </form>;
+  if(inline)return <div className="employee-detail-inline">{editor}</div>;
+  return <div className="employee-detail-editor-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!saving)onClose();}}>
+    <section className="employee-detail-editor" role="dialog" aria-modal="true" aria-labelledby="employee-detail-editor-title">
+      <header className="employee-detail-editor-heading"><div><span>Employee details</span><h2 id="employee-detail-editor-title">{labels[section]}</h2><p>{employee.full_name} · {employee.employee_code}</p></div><button type="button" className="icon-button" aria-label="Close section editor" onClick={onClose} disabled={saving}><X size={17}/></button></header>
+      {editor}
     </section>
   </div>;
 }

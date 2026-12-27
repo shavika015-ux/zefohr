@@ -1,175 +1,438 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { CheckCircle2, CircleAlert, Play, Plus, X } from "lucide-react";
-import { api } from "../../../lib/api";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Check, Pencil, Play } from "lucide-react";
+import { Link } from "wouter";
 import { LoadingState } from "../../../components/ui";
+import { api } from "../../../lib/api";
+import { useSession } from "../../../lib/session";
+import "../components/admin-dashboard.css";
+import "./approval-workflows.css";
 
-type ModuleCode="leave"|"attendance"|"on_duty"|"reimbursement"|"loan"|"resignation"|"transfer"|"payroll";
-type Step={
-  step:number;approver_type:"reporting_manager"|"skip_level"|"hr_business_partner"|"department_head"|"role"|"user";
-  approver_reference:string;condition_field:"always"|"days"|"amount"|"grade";
-  condition_operator:"gt"|"gte"|"eq"|"lte"|"lt";condition_value:string;
+type ModuleCode = "leave" | "attendance" | "on_duty" | "reimbursement" | "loan" | "resignation" | "transfer" | "payroll";
+type Approver = "reporting_manager" | "skip_level" | "hr_business_partner" | "department_head" | "role" | "user";
+type ConditionField = "always" | "days" | "amount" | "grade";
+type Operator = "gt" | "gte" | "eq" | "lte" | "lt";
+type Step = {
+  step: number;
+  approver_type: Approver;
+  approver_reference: string;
+  condition_field: ConditionField;
+  condition_operator: Operator;
+  condition_value: string;
+  remind_daily: boolean;
+  auto_approve_no_reply: boolean;
 };
-type Workflow={
-  id:string;code:string;name:string;module_code:ModuleCode;description:string|null;steps:Step[];
-  escalation_after_days:number|null;allow_delegation:boolean;auto_approve_when_no_match:boolean;status:"draft"|"active"|"inactive";
-  updated_at:string;
+type Draft = {
+  code: string;
+  name: string;
+  module_code: ModuleCode;
+  description: string;
+  steps: Step[];
+  escalation_after_days: number | null;
+  allow_delegation: boolean;
+  auto_approve_when_no_match: boolean;
+  status: "draft" | "active" | "inactive";
 };
-type Draft=Omit<Workflow,"id"|"updated_at">;
-const blankStep=(step:number):Step=>({step,approver_type:"reporting_manager",approver_reference:"",condition_field:"always",condition_operator:"gte",condition_value:""});
-const blankDraft=():Draft=>({code:"",name:"",module_code:"leave",description:"",steps:[blankStep(1)],escalation_after_days:2,allow_delegation:false,auto_approve_when_no_match:false,status:"draft"});
-const moduleLabels:Record<ModuleCode,string>={leave:"Leave requests",attendance:"Missed punches",on_duty:"On-duty requests",reimbursement:"Claims",loan:"Loan requests",resignation:"HR process",transfer:"Transfer requests",payroll:"Payroll run"};
-const approverLabels:Record<string,string>={reporting_manager:"Reporting manager",skip_level:"Skip-level manager",hr_business_partner:"HR business partner",department_head:"Department head",role:"Role",user:"Specific user"};
-const escalationOptions=["1 day","2 days","3 days","5 days","7 days","14 days"];
-const asDraft=(item:Workflow):Draft=>({
-  code:item.code,name:item.name,module_code:item.module_code,description:item.description??"",
-  steps:Array.isArray(item.steps)?item.steps.map(step=>({...step,approver_reference:step.approver_reference??"",condition_operator:step.condition_operator??"gte",condition_value:step.condition_value??""})):[],
-  escalation_after_days:item.escalation_after_days,allow_delegation:item.allow_delegation,
-  auto_approve_when_no_match:item.auto_approve_when_no_match,status:item.status,
+type Workflow = Omit<Draft, "description" | "steps"> & {
+  id: string;
+  description: string | null;
+  steps: Array<Partial<Omit<Step, "approver_reference" | "condition_operator" | "condition_value">> & {
+    step: number;
+    approver_type: Approver;
+    approver_reference?: string | null;
+    condition_operator?: Operator | null;
+    condition_value?: string | null;
+  }> | null;
+};
+type Panel = "workflow" | "test" | number;
+
+const modules: Record<ModuleCode, { label: string; runs: string; trigger: string; request: string; done: string }> = {
+  leave: { label: "Leave requests", runs: "Runs when an employee applies for leave", trigger: "Employee applies for leave", request: "leave", done: "Update balance, calendar and muster. Notify employee." },
+  attendance: { label: "Missed punches", runs: "Runs when an employee asks to correct a missed punch", trigger: "Employee requests a correction", request: "the correction", done: "Update attendance and muster. Notify employee." },
+  on_duty: { label: "On-duty requests", runs: "Runs when an employee applies for on-duty", trigger: "Employee applies for on-duty", request: "on-duty", done: "Update attendance and muster. Notify employee." },
+  reimbursement: { label: "Claims", runs: "Runs when an employee submits a claim", trigger: "Employee submits a claim", request: "the claim", done: "Send the claim for payment. Notify employee." },
+  loan: { label: "Loan requests", runs: "Runs when an employee applies for a loan", trigger: "Employee applies for a loan", request: "the loan", done: "Set up the loan. Notify employee." },
+  resignation: { label: "HR process", runs: "Runs when an employee resigns", trigger: "Employee submits a resignation", request: "the request", done: "Start offboarding. Notify employee." },
+  transfer: { label: "Transfer requests", runs: "Runs when a transfer is requested", trigger: "Transfer is requested", request: "the request", done: "Update the employee record. Notify employee." },
+  payroll: { label: "Payroll run", runs: "Runs when a payroll run is sent for approval", trigger: "Payroll run is sent for approval", request: "the run", done: "Approve the payroll run. Notify the payroll team." },
+};
+const moduleOrder: ModuleCode[] = ["leave", "attendance", "on_duty", "reimbursement", "loan", "resignation", "transfer", "payroll"];
+const approvers: Record<Approver, string> = {
+  reporting_manager: "Reporting manager", skip_level: "Skip-level manager", hr_business_partner: "HR business partner",
+  department_head: "Department head", role: "Role", user: "Specific user",
+};
+const roles: Record<string, string> = { hr_admin: "HR admin", payroll_admin: "Payroll admin", admin: "Admin", owner: "Owner", manager: "Manager" };
+const appliesTo: Record<ConditionField, string> = { always: "All employees", days: "By number of days", amount: "By amount", grade: "By employee grade" };
+const operators: Record<Operator, string> = { gt: "more than", gte: "at least", eq: "exactly", lte: "at most", lt: "less than" };
+const statuses = { draft: "Draft", active: "Active", inactive: "Inactive" } as const;
+const escalationDays = [1, 2, 3, 5, 7, 14];
+const MAX_STEPS = 8;
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const newStep = (step: number, patch: Partial<Step> = {}): Step => ({
+  step, approver_type: "reporting_manager", approver_reference: "", condition_field: "always",
+  condition_operator: "gt", condition_value: "", remind_daily: false, auto_approve_no_reply: false, ...patch,
 });
+const newDraft = (patch: Partial<Draft> = {}): Draft => ({
+  code: "", name: "", module_code: "leave", description: "", steps: [newStep(1)], escalation_after_days: 2,
+  allow_delegation: false, auto_approve_when_no_match: false, status: "draft", ...patch,
+});
+const toDraft = (item: Workflow): Draft => ({
+  code: item.code, name: item.name, module_code: item.module_code, description: item.description ?? "",
+  steps: (item.steps ?? []).map((step, index) => ({
+    step: index + 1, approver_type: step.approver_type, approver_reference: step.approver_reference ?? "",
+    condition_field: step.condition_field ?? "always", condition_operator: step.condition_operator ?? "gt",
+    condition_value: step.condition_value ?? "", remind_daily: step.remind_daily ?? false,
+    auto_approve_no_reply: step.auto_approve_no_reply ?? false,
+  })),
+  escalation_after_days: item.escalation_after_days, allow_delegation: item.allow_delegation,
+  auto_approve_when_no_match: item.auto_approve_when_no_match, status: item.status,
+});
+const toBody = (draft: Draft) => ({
+  ...draft, name: draft.name.trim(), description: draft.description.trim() || null,
+  steps: draft.steps.map((step) => {
+    const always = step.condition_field === "always";
+    return {
+      ...step,
+      approver_reference: ["role", "user"].includes(step.approver_type) ? step.approver_reference.trim() : null,
+      condition_operator: always ? null : step.condition_operator,
+      condition_value: always ? null : step.condition_value.trim(),
+      auto_approve_no_reply: step.auto_approve_no_reply && draft.escalation_after_days !== null,
+    };
+  }),
+});
+const starters: Draft[] = [
+  newDraft({ code: "LEAVE_APPROVAL", name: "Leave approval", allow_delegation: true, steps: [
+    newStep(1, { remind_daily: true }),
+    newStep(2, { approver_type: "role", approver_reference: "hr_admin", condition_field: "days", condition_value: "3" }),
+  ] }),
+  newDraft({ code: "ATTENDANCE_REGULARIZATION", name: "Attendance regularization", module_code: "attendance" }),
+  newDraft({ code: "EXPENSE_CLAIMS", name: "Expense claims", module_code: "reimbursement", steps: [
+    newStep(1), newStep(2, { approver_type: "department_head" }),
+    newStep(3, { approver_type: "role", approver_reference: "payroll_admin" }),
+  ] }),
+  newDraft({ code: "PAYROLL_APPROVAL", name: "Payroll approval", module_code: "payroll", steps: [
+    newStep(1, { approver_type: "role", approver_reference: "hr_admin" }),
+    newStep(2, { approver_type: "role", approver_reference: "owner" }),
+  ] }),
+];
 
-export function ApprovalWorkflowsPage({embedded=false}:{embedded?:boolean}){
-  const [items,setItems]=useState<Workflow[]>([]);
-  const [selected,setSelected]=useState<string|null>(null);
-  const [draft,setDraft]=useState<Draft>(blankDraft());
-  const [editing,setEditing]=useState<string|null>(null);
-  const [activeStep,setActiveStep]=useState<number>(0);
-  const [loading,setLoading]=useState(true);
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
-  const [formMode,setFormMode]=useState<"view"|"new"|"edit">("view");
+/** Codes are not shown on this screen, so a unique one is made from the name. */
+const codeFor = (draft: Draft, items: Workflow[]) => {
+  const slug = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const base = (slug(draft.name).length >= 2 ? slug(draft.name) : `${draft.module_code.toUpperCase()}_WORKFLOW`).slice(0, 36);
+  const used = new Set(items.map((item) => item.code));
+  let code = base;
+  for (let next = 2; used.has(code); next++) code = `${base}_${next}`;
+  return code;
+};
+const approverName = (step: Step) => step.approver_type === "role"
+  ? roles[step.approver_reference] ?? (step.approver_reference || "Role")
+  : step.approver_type === "user" ? step.approver_reference || "Specific user" : approvers[step.approver_type];
+const stepNote = (draft: Draft, index: number) => {
+  const step = draft.steps[index]!;
+  const wait = draft.escalation_after_days;
+  const notes = step.approver_type === "role" ? [`Any one of the ${approverName(step)} group`] : [];
+  if (wait && step.auto_approve_no_reply) notes.push(`If no reply in ${plural(wait, "day")}, approve automatically`);
+  else if (wait && index < draft.steps.length - 1) notes.push(`If no reply in ${plural(wait, "day")}, send to the next level`);
+  return notes.join(" · ") || (index === draft.steps.length - 1 ? "Final approval" : "Then goes to the next level");
+};
+const conditionNote = (draft: Draft, step: Step) => {
+  const value = step.condition_value.trim() || "…";
+  const rule = step.condition_field === "grade" ? `employee grade is ${step.condition_operator === "eq" ? "" : `${operators[step.condition_operator]} `}${value}`
+    : step.condition_field === "amount" ? `amount is ${operators[step.condition_operator]} ₹${Number(value) ? Number(value).toLocaleString("en-IN") : value}`
+    : `${modules[draft.module_code].request} is ${operators[step.condition_operator]} ${value} ${value === "1" ? "day" : "days"}`;
+  return `If ${rule}, add step ${step.step}`;
+};
+const applies = (step: Step, answers: Record<string, string>) => {
+  if (step.condition_field === "always") return true;
+  const given = (answers[step.condition_field] ?? "").trim();
+  const wanted = step.condition_value.trim();
+  if (step.condition_operator === "eq" && step.condition_field === "grade") return given.toLowerCase() === wanted.toLowerCase();
+  const left = Number(given), right = Number(wanted);
+  if (!given || !wanted || Number.isNaN(left) || Number.isNaN(right)) return false;
+  return { gt: left > right, gte: left >= right, eq: left === right, lte: left <= right, lt: left < right }[step.condition_operator];
+};
+/** The first thing to fix before saving, and the panel where it is fixed. */
+const problemIn = (draft: Draft): { panel: Panel; message: string } | null => {
+  if (!draft.name.trim()) return { panel: "workflow", message: "Enter a workflow name." };
+  if (!draft.steps.length) return { panel: "workflow", message: "Add at least one approval step." };
+  for (const [index, step] of draft.steps.entries()) {
+    if (["role", "user"].includes(step.approver_type) && !step.approver_reference.trim())
+      return { panel: index, message: `Step ${index + 1}: choose who approves.` };
+    if (step.condition_field === "always") continue;
+    const value = step.condition_value.trim();
+    if (!value) return { panel: index, message: `Step ${index + 1}: enter the value for the condition.` };
+    if (step.condition_field !== "grade" && !(Number(value) >= 0))
+      return { panel: index, message: `Step ${index + 1}: the condition value must be a number.` };
+  }
+  return null;
+};
+const messageOf = (problem: unknown, fallback: string) => problem instanceof Error ? problem.message : fallback;
 
-  const load=useCallback(async()=>{
-    setLoading(true);setError("");
-    try{const result=await api<{items:Workflow[]}>("/hrms/approval-workflows");setItems(result.items);if(!selected&&result.items.length)setSelected(result.items[0]!.id);}
-    catch(problem){setError(problem instanceof Error?problem.message:"Could not load approval workflows.");}
-    finally{setLoading(false);}
-  },[]);
-  useEffect(()=>{void load();},[load]);
+function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled: boolean; onChange: (value: boolean) => void }) {
+  return <label className="wf-toggle">
+    <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+    <i aria-hidden="true" /><span>{label}</span>
+  </label>;
+}
 
-  const patchStep=(index:number,patch:Partial<Step>)=>setDraft(current=>({...current,steps:current.steps.map((step,i)=>i===index?{...step,...patch}:step)}));
+export function ApprovalWorkflowsPage({ embedded = false }: { embedded?: boolean }) {
+  const { user } = useSession();
+  const canCreate = Boolean(user?.permissionCodes?.includes("hrms.masters.create"));
+  const canEdit = Boolean(user?.permissionCodes?.includes("hrms.masters.edit"));
+  const [items, setItems] = useState<Workflow[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [panel, setPanel] = useState<Panel>(0);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
-  const startNew=()=>{setEditing(null);setFormMode("new");setDraft(blankDraft());setActiveStep(0);setError("");setNotice("");};
-  const startEdit=(item:Workflow)=>{setEditing(item.id);setFormMode("edit");setDraft(asDraft(item));setActiveStep(0);setError("");setNotice("");};
-  const selectWorkflow=(item:Workflow)=>{setSelected(item.id);setFormMode("view");setActiveStep(0);setError("");setNotice("");};
+  const sorted = useMemo(() => [...items].sort((a, b) =>
+    moduleOrder.indexOf(a.module_code) - moduleOrder.indexOf(b.module_code) || a.name.localeCompare(b.name)), [items]);
+  const isNew = draft !== null && openId === null;
+  const locked = busy || !(isNew ? canCreate : canEdit);
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
 
-  const save=async(event:FormEvent)=>{
-    event.preventDefault();setBusy(true);setError("");setNotice("");
-    try{
-      const result=await api<Workflow>(editing?`/hrms/approval-workflows/${editing}`:"/hrms/approval-workflows",{
-        method:editing?"PATCH":"POST",body:JSON.stringify({...draft,description:draft.description||null,escalation_after_days:draft.escalation_after_days||null,
-          steps:draft.steps.map(step=>({...step,approver_reference:step.approver_reference||null,condition_operator:step.condition_field==="always"?null:step.condition_operator,
-            condition_value:step.condition_field==="always"?null:step.condition_value}))}),
+  const show = (id: string | null, next: Draft | null, nextPanel: Panel) => {
+    setOpenId(id); setDraft(next); setSaved(next); setPanel(nextPanel); setAnswers({}); setError("");
+  };
+  const load = useCallback(async () => {
+    setLoading(true); setLoadError("");
+    try {
+      const list = (await api<{ items: Workflow[] }>("/hrms/approval-workflows")).items;
+      setItems(list);
+      const first = [...list].sort((a, b) =>
+        moduleOrder.indexOf(a.module_code) - moduleOrder.indexOf(b.module_code) || a.name.localeCompare(b.name))[0];
+      show(first?.id ?? null, first ? toDraft(first) : null, 0);
+    } catch (problem) { setLoadError(messageOf(problem, "Could not load workflows.")); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const mayLeave = () => !dirty || window.confirm("Discard unsaved changes to this workflow?");
+  const open = (item: Workflow) => {
+    if (item.id === openId || !mayLeave()) return;
+    setNotice(""); show(item.id, toDraft(item), 0);
+  };
+  const startNew = () => {
+    if (!mayLeave()) return;
+    setNotice(""); show(null, newDraft(), "workflow");
+  };
+  const cancelNew = () => {
+    if (!mayLeave()) return;
+    const first = sorted[0];
+    show(first?.id ?? null, first ? toDraft(first) : null, 0);
+  };
+  const patch = (change: Partial<Draft>) => { setError(""); setNotice(""); setDraft((current) => current && { ...current, ...change }); };
+  const patchStep = (index: number, change: Partial<Step>) => {
+    setNotice(""); setError("");
+    setDraft((current) => current && { ...current, steps: current.steps.map((step, at) => at === index ? { ...step, ...change } : step) });
+  };
+  const addStep = () => {
+    if (!draft) return;
+    patch({ steps: [...draft.steps, newStep(draft.steps.length + 1)] });
+    setPanel(draft.steps.length);
+  };
+  const removeStep = (index: number) => {
+    if (!draft) return;
+    patch({ steps: draft.steps.filter((_, at) => at !== index).map((step, at) => ({ ...step, step: at + 1 })) });
+    setPanel(Math.max(0, index - 1));
+  };
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft || locked) return;
+    setNotice(""); setError("");
+    const problem = problemIn(draft);
+    if (problem) { setError(problem.message); setPanel(problem.panel); return; }
+    setBusy(true); setError("");
+    try {
+      const body = toBody(isNew ? { ...draft, code: codeFor(draft, items) } : draft);
+      const result = await api<Workflow>(openId ? `/hrms/approval-workflows/${openId}` : "/hrms/approval-workflows", {
+        method: openId ? "PATCH" : "POST", body: JSON.stringify(body),
       });
-      setNotice(`${result.name} saved.`);setSelected(result.id);setFormMode("view");await load();
-    }catch(problem){setError(problem instanceof Error?problem.message:"Could not save this workflow.");}
-    finally{setBusy(false);}
+      setItems((current) => openId ? current.map((item) => item.id === result.id ? result : item) : [...current, result]);
+      show(result.id, toDraft(result), typeof panel === "number" ? panel : 0);
+      setNotice(`${result.name} saved.`);
+    } catch (problem) { setError(messageOf(problem, "Could not save this workflow.")); }
+    finally { setBusy(false); }
+  };
+  const addStarters = async () => {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      for (const starter of starters) await api<Workflow>("/hrms/approval-workflows", { method: "POST", body: JSON.stringify(toBody(starter)) });
+      await load();
+      setNotice("Starter workflows added as drafts. Check each one, then set it to Active.");
+    } catch (problem) {
+      await load();
+      setError(messageOf(problem, "Could not add the starter workflows."));
+    } finally { setBusy(false); }
   };
 
-  const current=items.find(item=>item.id===selected);
-  const display=formMode==="view"?current?asDraft(current):null:draft;
-  const displayName=formMode==="view"?(current?.name??""):(draft.name||"New workflow");
-  const displayDesc=formMode==="view"?(current?`Runs when an employee applies for ${moduleLabels[current.module_code]?.toLowerCase()??"request"}`:(draft.description||"")):(draft.description||`Runs when an employee applies for ${moduleLabels[draft.module_code]?.toLowerCase()??"request"}`);
-  const displayStatus=formMode==="view"?(current?.status??"draft"):draft.status;
-  const displaySteps=display?.steps??[];
-  const stepData=displaySteps[activeStep];
+  const testing = panel === "test";
+  const step = typeof panel === "number" ? draft?.steps[panel] : undefined;
+  const testFields = (["days", "amount", "grade"] as const).filter((field) => draft?.steps.some((item) => item.condition_field === field));
+  const answered = testFields.every((field) => (answers[field] ?? "").trim());
+  const route = testing && draft && answered ? draft.steps.filter((item) => applies(item, answers)) : null;
+  const skipped = (item: Step) => route !== null && !route.includes(item) ? " is-skipped" : "";
 
-  const conditionText=(step:Step)=>{
-    if(step.condition_field==="always")return null;
-    const field=step.condition_field==="days"?"more than":"is";
-    return `If ${step.condition_field} ${field} ${step.condition_value} ${step.condition_field==="days"?"days":""}`;
-  };
-
-  return <div className="wf-root">
-    {/* Left sidebar: workflow list */}
-    <aside className="wf-sidebar">
-      <div className="wf-sidebar-head">
-        <h2>Workflows</h2>
-        <button className="wf-btn-new" onClick={startNew}><Plus size={13}/>New workflow</button>
+  const settings = draft && <aside className="wf-settings" aria-label="Settings">
+    {testing ? <>
+      <h2>Test workflow</h2>
+      <p className="wf-hint">See who would be asked to approve. Nothing is saved or sent.</p>
+      {testFields.map((field) => <label key={field} className="wf-field"><span>{{ days: "Number of days", amount: "Amount (₹)", grade: "Employee grade" }[field]}</span>
+        <input type={field === "grade" ? "text" : "number"} min={0} step="any" value={answers[field] ?? ""}
+          onChange={(event) => setAnswers((current) => ({ ...current, [field]: event.target.value }))} />
+      </label>)}
+      <div className="wf-result" role="status">
+        {route === null ? <p>Enter the request details to see the route.</p>
+          : route.length ? <ol>{route.map((item) => <li key={item.step}>{approverName(item)}</li>)}</ol>
+          : <p>{draft.auto_approve_when_no_match ? "No step applies. The request is approved automatically." : "No step applies, so nobody would be asked to approve. Add a step for all employees."}</p>}
       </div>
-      {loading&&!items.length?<LoadingState label="Loading…"/>:items.map(item=><button key={item.id} className={`wf-sidebar-item${selected===item.id?" is-active":""}`} onClick={()=>selectWorkflow(item)}>
-        <strong>{item.name}</strong>
-        <small>{moduleLabels[item.module_code]??item.module_code} · {item.steps.length} step{item.steps.length!==1?"s":""} · {item.status.charAt(0).toUpperCase()+item.status.slice(1)}</small>
-      </button>)}
-    </aside>
-
-    {/* Center: flow diagram */}
-    <main className="wf-main">
-      {error&&<p className="wf-error">{error}</p>}
-      {notice&&<p className="wf-notice">{notice}</p>}
-      {display?<form onSubmit={event=>void save(event)}>
-        <header className="wf-flow-head">
-          <div>
-            {formMode!=="view"?<input className="wf-name-input" required maxLength={160} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))} placeholder="Workflow name"/>:<h2>{displayName}</h2>}
-            <p>{displayDesc}</p>
-          </div>
-          <span className={`wf-status is-${displayStatus}`}>{displayStatus.charAt(0).toUpperCase()+displayStatus.slice(1)}</span>
-        </header>
-
-        {formMode!=="view"&&<div className="wf-form-row">
-          <label><span>Code</span><input required maxLength={40} value={draft.code} onChange={e=>setDraft(d=>({...d,code:e.target.value.toUpperCase()}))}/></label>
-          <label><span>Request type</span><select value={draft.module_code} onChange={e=>setDraft(d=>({...d,module_code:e.target.value as ModuleCode}))}>{Object.entries(moduleLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-          <label><span>Status</span><select value={draft.status} onChange={e=>setDraft(d=>({...d,status:e.target.value as Draft["status"]}))}><option value="draft">Draft</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
-        </div>}
-
-        <div className="wf-flow">
-          {/* Trigger */}
-          <div className="wf-node is-trigger"><span className="wf-node-icon is-blue"><Play size={14}/></span><div><strong>Trigger</strong><small>Employee applies for {moduleLabels[display.module_code]?.toLowerCase()??"request"} · all locations and departments</small></div></div>
-          <div className="wf-connector"/>
-
-          {/* Steps */}
-          {displaySteps.map((step,index)=><div key={index}>
-            {step.condition_field!=="always"&&<><div className="wf-node is-condition"><span className="wf-node-icon is-amber"><CircleAlert size={14}/></span><div><strong>Condition</strong><small>{conditionText(step)||"Custom condition"}{index<displaySteps.length-1?`, add step ${index+2}`:""}</small></div></div><div className="wf-connector"/></>}
-            <button type="button" className={`wf-node is-step${activeStep===index?" is-selected":""}`} onClick={()=>setActiveStep(index)}>
-              <span className="wf-node-icon is-navy">{step.step}</span>
-              <div><strong>{approverLabels[step.approver_type]??step.approver_type} approves</strong><small>{step.approver_reference?`${approverLabels[step.approver_type]} · ${step.approver_reference}`:`Any one of the ${approverLabels[step.approver_type]?.toLowerCase()??"approver"} group`}</small></div>
-            </button>
-            <div className="wf-connector"/>
-          </div>)}
-
-          {/* Done */}
-          <div className="wf-node is-done"><span className="wf-node-icon is-green"><CheckCircle2 size={14}/></span><div><strong>Done</strong><small>Update balance, calendar and muster. Notify employee.</small></div></div>
-
-          {/* Add step */}
-          {formMode!=="view"&&<><div className="wf-connector"/><button type="button" className="wf-add-step" disabled={displaySteps.length>=8} onClick={()=>setDraft(d=>({...d,steps:[...d.steps,blankStep(d.steps.length+1)]}))}><Plus size={13}/>Add step</button></>}
-        </div>
-
-        {/* Footer note + actions */}
-        {formMode!=="view"&&<div className="wf-flow-foot">
-          <p className="wf-requester-note">Requester can never approve their own request.</p>
-          <div className="wf-flow-actions">
-            <button type="button" className="wf-btn-outline" onClick={()=>{setFormMode("view");setDraft(blankDraft());}}>Cancel</button>
-            <button type="submit" className="wf-btn-filled" disabled={busy}>{busy?"Saving…":"Save workflow"}</button>
-          </div>
-        </div>}
-        {formMode==="view"&&<div className="wf-flow-foot">
-          <p className="wf-requester-note">Requester can never approve their own request.</p>
-          <div className="wf-flow-actions">
-            <button type="button" className="wf-btn-outline" onClick={()=>current&&startEdit(current)}>Edit</button>
-          </div>
-        </div>}
-      </form>:!loading&&<div className="wf-empty"><p>Select a workflow or create a new one.</p></div>}
-    </main>
-
-    {/* Right sidebar: step settings */}
-    {display&&stepData&&<aside className="wf-settings">
-      <h3>Step {activeStep+1} settings</h3>
-      <label><span>Approver type</span><select value={stepData.approver_type} disabled={formMode==="view"} onChange={e=>patchStep(activeStep,{approver_type:e.target.value as Step["approver_type"]})}>
-        {Object.entries(approverLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}
+    </> : step && typeof panel === "number" ? <>
+      <h2>Step {panel + 1} settings</h2>
+      <label className="wf-field"><span>Approver type</span><select disabled={locked} value={step.approver_type}
+        onChange={(event) => patchStep(panel, { approver_type: event.target.value as Approver, approver_reference: event.target.value === "role" ? "hr_admin" : "" })}>
+        {Object.entries(approvers).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      {["role","user"].includes(stepData.approver_type)&&<label><span>{stepData.approver_type==="role"?"Role reference":"User reference"}</span><input maxLength={160} disabled={formMode==="view"} value={stepData.approver_reference} onChange={e=>patchStep(activeStep,{approver_reference:e.target.value})}/></label>}
-      <label><span>Applies to</span><select disabled={formMode==="view"} value={stepData.condition_field} onChange={e=>patchStep(activeStep,{condition_field:e.target.value as Step["condition_field"]})}>
-        <option value="always">All employees</option><option value="days">By request days</option><option value="amount">By amount</option><option value="grade">By employee grade</option>
+      {step.approver_type === "role" && <label className="wf-field"><span>Role</span><select disabled={locked} value={step.approver_reference}
+        onChange={(event) => patchStep(panel, { approver_reference: event.target.value })}>
+        {!roles[step.approver_reference] && <option value={step.approver_reference}>{step.approver_reference || "Choose a role"}</option>}
+        {Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>}
+      {step.approver_type === "user" && <label className="wf-field"><span>User name or email</span><input maxLength={160} disabled={locked}
+        value={step.approver_reference} onChange={(event) => patchStep(panel, { approver_reference: event.target.value })} /></label>}
+      <label className="wf-field"><span>Applies to</span><select disabled={locked} value={step.condition_field}
+        onChange={(event) => patchStep(panel, { condition_field: event.target.value as ConditionField, condition_operator: event.target.value === "grade" ? "eq" : "gt", condition_value: "" })}>
+        {Object.entries(appliesTo).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      <label><span>Escalate after</span><select disabled={formMode==="view"} value={display.escalation_after_days?`${display.escalation_after_days} day${display.escalation_after_days!==1?"s":""}`:""} onChange={e=>{const v=parseInt(e.target.value);setDraft(d=>({...d,escalation_after_days:isNaN(v)?null:v}));}}>
-        <option value="">No escalation</option>{escalationOptions.map(opt=><option key={opt} value={opt}>{opt}</option>)}
+      {step.condition_field !== "always" && <div className="wf-pair">
+        <label className="wf-field"><span>Condition</span><select disabled={locked} value={step.condition_operator}
+          onChange={(event) => patchStep(panel, { condition_operator: event.target.value as Operator })}>
+          {(Object.keys(operators) as Operator[]).filter((value) => step.condition_field !== "grade" || value === "eq" || value === step.condition_operator)
+            .map((value) => <option key={value} value={value}>{operators[value]}</option>)}
+        </select></label>
+        <label className="wf-field"><span>{{ days: "Days", amount: "Amount (₹)", grade: "Grade" }[step.condition_field]}</span>
+          <input maxLength={80} inputMode={step.condition_field === "grade" ? "text" : "decimal"} disabled={locked} value={step.condition_value}
+            onChange={(event) => patchStep(panel, { condition_value: event.target.value })} /></label>
+      </div>}
+      <label className="wf-field"><span>Escalate after</span><select disabled={locked} value={draft.escalation_after_days ?? ""}
+        onChange={(event) => patch({ escalation_after_days: event.target.value ? Number(event.target.value) : null })}>
+        <option value="">Never</option>
+        {[...new Set([...escalationDays, ...(draft.escalation_after_days ? [draft.escalation_after_days] : [])])].sort((a, b) => a - b)
+          .map((days) => <option key={days} value={days}>{plural(days, "day")}</option>)}
       </select></label>
       <div className="wf-toggles">
-        <label className="wf-toggle-row"><span>Remind approver every day</span><span className={`wf-toggle${display.escalation_after_days?" is-on":""}`}><input type="checkbox" disabled={formMode==="view"} checked={Boolean(display.escalation_after_days)} onChange={e=>setDraft(d=>({...d,escalation_after_days:e.target.checked?2:null}))}/><i/></span></label>
-        <label className="wf-toggle-row"><span>Auto-approve if no reply</span><span className={`wf-toggle${display.auto_approve_when_no_match?" is-on":""}`}><input type="checkbox" disabled={formMode==="view"} checked={display.auto_approve_when_no_match} onChange={e=>setDraft(d=>({...d,auto_approve_when_no_match:e.target.checked}))}/><i/></span></label>
-        <label className="wf-toggle-row"><span>Approver on leave: use delegate</span><span className={`wf-toggle${display.allow_delegation?" is-on":""}`}><input type="checkbox" disabled={formMode==="view"} checked={display.allow_delegation} onChange={e=>setDraft(d=>({...d,allow_delegation:e.target.checked}))}/><i/></span></label>
+        <Toggle label="Remind approver every day" checked={step.remind_daily} disabled={locked} onChange={(value) => patchStep(panel, { remind_daily: value })} />
+        <Toggle label="Auto-approve if no reply" checked={step.auto_approve_no_reply && draft.escalation_after_days !== null}
+          disabled={locked || draft.escalation_after_days === null} onChange={(value) => patchStep(panel, { auto_approve_no_reply: value })} />
+        <Toggle label="Approver on leave: use delegate" checked={draft.allow_delegation} disabled={locked} onChange={(value) => patch({ allow_delegation: value })} />
       </div>
-      {formMode!=="view"&&displaySteps.length>1&&<button type="button" className="wf-remove-step" onClick={()=>{setDraft(d=>({...d,steps:d.steps.filter((_,i)=>i!==activeStep).map((s,i)=>({...s,step:i+1}))}));setActiveStep(Math.max(0,activeStep-1));}}><X size={12}/>Remove this step</button>}
-    </aside>}
+      {draft.steps.length > 1 && <p className="wf-hint">Escalation and delegate apply to every step.</p>}
+      {!locked && draft.steps.length > 1 && <button type="button" className="wf-remove" onClick={() => removeStep(panel)}>Remove this step</button>}
+    </> : <>
+      <h2>Workflow settings</h2>
+      <label className="wf-field"><span>Name</span><input maxLength={160} disabled={locked} autoFocus={isNew} value={draft.name} placeholder="For example, Leave approval"
+        onChange={(event) => patch({ name: event.target.value })} /></label>
+      <label className="wf-field"><span>Request type</span><select disabled={locked} value={draft.module_code}
+        onChange={(event) => patch({ module_code: event.target.value as ModuleCode })}>
+        {moduleOrder.map((value) => <option key={value} value={value}>{modules[value].label}</option>)}
+      </select></label>
+      <label className="wf-field"><span>Status</span><select disabled={locked} value={draft.status}
+        onChange={(event) => patch({ status: event.target.value as Draft["status"] })}>
+        {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      <div className="wf-toggles">
+        <Toggle label="Approve automatically when no step applies" checked={draft.auto_approve_when_no_match} disabled={locked}
+          onChange={(value) => patch({ auto_approve_when_no_match: value })} />
+      </div>
+    </>}
+    <div className="wf-foot">
+      {error && <p className="wf-message is-error" role="alert">{error}</p>}
+      {notice && <p className="wf-message is-saved" role="status">{notice}</p>}
+      <p className="wf-message is-note">Requester can never approve their own request.</p>
+      <div className="wf-actions">
+        <button type="button" className="wf-button" onClick={() => setPanel(testing ? 0 : "test")}>{testing ? "Close test" : "Test"}</button>
+        {(isNew ? canCreate : canEdit) && <button type="submit" className="wf-button is-primary" disabled={busy}>{busy ? "Saving…" : "Save workflow"}</button>}
+      </div>
+      {isNew && <button type="button" className="wf-remove" onClick={cancelNew}>Cancel new workflow</button>}
+    </div>
+  </aside>;
+
+  const body = <div className="wf-root">
+    <section className="wf-list" aria-label="Workflow list">
+      <header><h1>Workflows</h1>{canCreate && <button type="button" className="wf-button is-primary" disabled={busy || loading || isNew} onClick={startNew}>New workflow</button>}</header>
+      {isNew && <div className="wf-item is-active"><strong>{draft.name.trim() || "New workflow"}</strong><small>{modules[draft.module_code].label} · Not saved</small></div>}
+      {sorted.map((item) => <button type="button" key={item.id} className={`wf-item${item.id === openId ? " is-active" : ""}`}
+        aria-current={item.id === openId ? "true" : undefined} disabled={busy} onClick={() => open(item)}>
+        <strong>{item.name}</strong>
+        <small>{[modules[item.module_code]?.label ?? item.module_code, plural(item.steps?.length ?? 0, "step"), statuses[item.status]].join(" · ")}</small>
+      </button>)}
+    </section>
+
+    {draft ? <form className="wf-card" noValidate onSubmit={(event) => void save(event)}>
+      <section className="wf-flow" aria-label="Approval flow">
+        <header>
+          <div><h2>{draft.name.trim() || "New workflow"}
+            {!locked && <button type="button" className="wf-edit" aria-label="Edit name, request type and status" title="Edit name, request type and status" onClick={() => setPanel("workflow")}><Pencil size={13} /></button>}</h2>
+            <p>{modules[draft.module_code].runs}</p></div>
+          <span className={`wf-status is-${draft.status}`}>{statuses[draft.status]}</span>
+        </header>
+        <ol>
+          <li><button type="button" className={`wf-node is-soft${panel === "workflow" ? " is-selected" : ""}`} onClick={() => setPanel("workflow")}>
+            <i className="is-blue" aria-hidden="true"><Play size={11} fill="currentColor" /></i>
+            <span><strong>Trigger</strong><small>{modules[draft.module_code].trigger} · all locations and departments</small></span>
+          </button></li>
+          {draft.steps.map((item, index) => [
+            item.condition_field !== "always" && <li key={`condition-${index}`}><button type="button" className={`wf-node is-condition${skipped(item)}`} onClick={() => setPanel(index)}>
+              <i className="is-amber" aria-hidden="true">?</i>
+              <span><strong>Condition</strong><small>{conditionNote(draft, item)}</small></span>
+            </button></li>,
+            <li key={`step-${index}`}><button type="button" className={`wf-node${panel === index ? " is-selected" : ""}${skipped(item)}`} aria-pressed={panel === index} onClick={() => setPanel(index)}>
+              <i className="is-navy" aria-hidden="true">{index + 1}</i>
+              <span><strong>{approverName(item)} approves</strong><small>{skipped(item) ? "Skipped for this test" : stepNote(draft, index)}</small></span>
+            </button></li>,
+          ])}
+          <li><div className="wf-node is-soft">
+            <i className="is-green" aria-hidden="true"><Check size={13} strokeWidth={3} /></i>
+            <span><strong>Done</strong><small>{modules[draft.module_code].done}</small></span>
+          </div></li>
+        </ol>
+        {!locked && <button type="button" className="wf-add" disabled={draft.steps.length >= MAX_STEPS} onClick={addStep}>
+          {draft.steps.length >= MAX_STEPS ? `Up to ${MAX_STEPS} steps` : "Add step"}</button>}
+      </section>
+      {settings}
+    </form> : <section className="wf-card is-empty">
+      {loading ? <LoadingState label="Loading workflows…" /> : loadError ? <>
+        <p className="wf-message is-error" role="alert">{loadError}</p>
+        <button type="button" className="wf-button" onClick={() => void load()}>Try again</button>
+      </> : <>
+        <h2>No workflows yet</h2>
+        <p>{canCreate ? "Create your own, or start with drafts for leave, attendance, expense claims and payroll." : "An administrator has not set up any workflows."}</p>
+        {error && <p className="wf-message is-error" role="alert">{error}</p>}
+        {canCreate && <div className="wf-actions">
+          <button type="button" className="wf-button" disabled={busy} onClick={startNew}>New workflow</button>
+          <button type="button" className="wf-button is-primary" disabled={busy} onClick={() => void addStarters()}>{busy ? "Adding…" : "Add starter workflows"}</button>
+        </div>}
+      </>}
+    </section>}
   </div>;
+
+  if (embedded) return body;
+  return <section className="adm wf-page" aria-label="Workflows">
+    <nav className="adm-subnav" aria-label="Admin pages">
+      <Link href="/">Admin dashboard</Link>
+      <Link href="/team">Users and roles</Link>
+      <Link href="/company-setup">Company setup</Link>
+      <Link href="/locations?setupReturn=locations&create=1">Locations</Link>
+      <Link href="/masters/approval-workflows" aria-current="page">Workflows</Link>
+      <Link href="/settings/more">Settings</Link>
+    </nav>
+    <div className="adm-body">{body}</div>
+  </section>;
 }

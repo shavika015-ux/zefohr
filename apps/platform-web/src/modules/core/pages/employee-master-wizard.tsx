@@ -1,3 +1,4 @@
+import { dayOf } from "../../../lib/dates";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -33,6 +34,7 @@ export type EmployeeMasterFormData = {
   department_id: string;
   designation_id: string;
   employee_category_id: string;
+  skill_option_id: string;
   location_id: string;
   manager_id: string;
   date_of_birth: string;
@@ -73,7 +75,7 @@ type ManagerOption = { id: string; employee_code: string; full_name: string; com
 type CompanyOption = { id: string; code: string; legal_name: string | null; status: string; effective_from: string | null; effective_to: string | null };
 type EmployeeCategoryOption={id:string;name:string};
 export type GeographyOption={id:string;code:string;name:string;status:"active"|"inactive"};
-type EmployeeRecordForWizard = Omit<Partial<EmployeeMasterFormData>,"company_id"> & {company_id?:string|null};
+type EmployeeRecordForWizard = Omit<Partial<EmployeeMasterFormData>,"company_id"> & {company_id?:string|null;skill_name?:string|null};
 
 type EmployeeMasterWizardProps = {
   employee: EmployeeRecordForWizard | null;
@@ -86,6 +88,10 @@ type EmployeeMasterWizardProps = {
   companies: CompanyOption[];
   employeeCategories:EmployeeCategoryOption[];
   initialStep?: number;
+  /** Shows these sections together, without the page header and stepper, for editing inside a profile tab. */
+  inlineSections?: number[];
+  /** Called when saving is blocked by a section that is not currently shown. */
+  onHiddenError?(): void;
   onCancel(): void;
   onSubmit(data: EmployeeMasterFormData): Promise<void>;
 };
@@ -111,6 +117,7 @@ const emptyForm: EmployeeMasterFormData = {
   department_id: "",
   designation_id: "",
   employee_category_id: "",
+  skill_option_id: "",
   location_id: "",
   manager_id: "",
   date_of_birth: "",
@@ -176,7 +183,7 @@ const addressPairs: Partial<Record<FormField, FormField>> = {
 
 function fromEmployee(employee: EmployeeRecordForWizard | null): EmployeeMasterFormData {
   if (!employee) return { ...emptyForm };
-  const dateInput=(value:string|undefined)=>value?.slice(0,10)??"";
+  const dateInput=(value:string|undefined)=>value?dayOf(value):"";
   return {
     company_id: employee.company_id ?? "",
     employee_code: employee.employee_code ?? "",
@@ -195,6 +202,7 @@ function fromEmployee(employee: EmployeeRecordForWizard | null): EmployeeMasterF
     department_id: employee.department_id ?? "",
     designation_id: employee.designation_id ?? "",
     employee_category_id: employee.employee_category_id ?? "",
+    skill_option_id: employee.skill_option_id ?? "",
     location_id: employee.location_id ?? "",
     manager_id: employee.manager_id ?? "",
     date_of_birth: dateInput(employee.date_of_birth),
@@ -317,6 +325,8 @@ export function EmployeeMasterWizard({
   companies,
   employeeCategories,
   initialStep = 0,
+  inlineSections,
+  onHiddenError,
   onCancel,
   onSubmit,
 }: EmployeeMasterWizardProps) {
@@ -327,6 +337,7 @@ export function EmployeeMasterWizard({
   const [removeAadhaar, setRemoveAadhaar] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [visitedSteps,setVisitedSteps]=useState<number[]>([]);
+  const [skills,setSkills]=useState<EmployeeCategoryOption[]>([]);
   const [countries,setCountries]=useState<GeographyOption[]>([]);
   const [currentStates,setCurrentStates]=useState<GeographyOption[]>([]);
   const [currentCities,setCurrentCities]=useState<GeographyOption[]>([]);
@@ -335,6 +346,12 @@ export function EmployeeMasterWizard({
   const [geographyLoading,setGeographyLoading]=useState(false);
   const [geographyError,setGeographyError]=useState("");
 
+  useEffect(() => {
+    let active = true;
+    void api<{items:EmployeeCategoryOption[]}>("/hrms/core/department-options?kind=skills")
+      .then((result) => { if (active) setSkills(result.items); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     setForm(fromEmployee(employee));
     setActiveStep(initialStep);
@@ -463,6 +480,7 @@ export function EmployeeMasterWizard({
     const firstInvalidStep = steps.findIndex((_step, index) => Object.keys(validate(index)).length > 0);
     if (firstInvalidStep !== -1) {
       setActiveStep(firstInvalidStep);
+      if (inlineSections && steps.some((_step, index) => !inlineSections.includes(index) && Object.keys(validate(index)).length > 0)) onHiddenError?.();
       return;
     }
 
@@ -487,10 +505,16 @@ export function EmployeeMasterWizard({
   const errorFor = (key: FormField) => errors[key];
   const selectHint = "Choose an option, or leave unassigned.";
   const isEditing = employee !== null;
+  const renderSection = (index: number, content: ReactNode) => {
+    if (!inlineSections) return activeStep === index ? content : null;
+    return inlineSections.includes(index)
+      ? <section className="ew-inline-section" aria-label={steps[index].title}><h3>{steps[index].title}</h3>{content}</section>
+      : null;
+  };
 
   return (
-    <section className="ew-wizard" aria-label="Employee Master form">
-      <nav className="ew-breadcrumb" aria-label="Breadcrumb">
+    <section className={`ew-wizard${inlineSections ? " ew-inline" : ""}`} aria-label="Employee Master form">
+      {!inlineSections && <><nav className="ew-breadcrumb" aria-label="Breadcrumb">
         <span>HRMS</span><ChevronRight size={13} aria-hidden="true" />
         <span>Employee Master</span><ChevronRight size={13} aria-hidden="true" />
         <strong>{isEditing ? "Edit employee" : "New employee"}</strong>
@@ -523,25 +547,25 @@ export function EmployeeMasterWizard({
             </button>
           );
         })}
-      </nav>
+      </nav></>}
 
       <form className="ew-form-card" onSubmit={(event) => void handleSubmit(event)} noValidate>
-        <div className="ew-section-head">
+        {!inlineSections && <div className="ew-section-head">
           <span className="ew-section-index" aria-hidden="true"><StepIcon size={17} /></span>
           <div>
             <h2>{current.title}</h2>
             <p>{current.description}</p>
           </div>
-        </div>
+        </div>}
 
         {Object.values(errors).some(Boolean) && (
           <div className="ew-error-summary" role="alert">
-            Please review the highlighted information in this section before continuing.
+            {inlineSections ? "Please review the highlighted fields before saving." : "Please review the highlighted information in this section before continuing."}
           </div>
         )}
 
         <div className="ew-section-body">
-          {activeStep === 0 && (
+          {renderSection(0, (
             <div className="ew-fields">
               <Field id="ew-employee-code" label="Employee ID" required error={errorFor("employee_code")}>
                 <input id="ew-employee-code" autoComplete="off" maxLength={40} value={form.employee_code} onChange={(event) => setField("employee_code", event.target.value)} aria-required="true" aria-invalid={!!errorFor("employee_code")} aria-describedby={describedBy("ew-employee-code", undefined, errorFor("employee_code"))} />
@@ -566,9 +590,9 @@ export function EmployeeMasterWizard({
                 <input id="ew-phone" type="tel" autoComplete="work tel" maxLength={40} value={form.phone} onChange={(event) => setField("phone", event.target.value)} />
               </Field>
             </div>
-          )}
+          ))}
 
-          {activeStep === 1 && (
+          {renderSection(1, (
             <div className="ew-fields">
                <Field id="ew-dob" label="Date of birth" error={errorFor("date_of_birth")}>
                  <input id="ew-dob" type="date" max={new Date().toISOString().slice(0,10)} autoComplete="bday" value={form.date_of_birth} onChange={(event) => setField("date_of_birth", event.target.value)} aria-invalid={!!errorFor("date_of_birth")} aria-describedby={describedBy("ew-dob",undefined,errorFor("date_of_birth"))}/>
@@ -614,9 +638,9 @@ export function EmployeeMasterWizard({
                 <input id="ew-personal-email" type="email" autoComplete="email" maxLength={254} value={form.personal_email} onChange={(event) => setField("personal_email", event.target.value)} aria-invalid={!!errorFor("personal_email")} aria-describedby={describedBy("ew-personal-email", "Optional; kept separate from work email.", errorFor("personal_email"))} />
               </Field>
             </div>
-          )}
+          ))}
 
-          {activeStep === 2 && (
+          {renderSection(2, (
             <div className="ew-fields">
               {geographyLoading&&<p className="ew-hint ew-span-2" role="status">Loading country, state, and city masters…</p>}
               {geographyError&&<p className="ew-error ew-span-2" role="alert">{geographyError} Check the Reference masters setup.</p>}
@@ -711,9 +735,9 @@ export function EmployeeMasterWizard({
                 <input id="ew-emergency-relationship" maxLength={80} value={form.emergency_contact_relationship} onChange={(event) => setField("emergency_contact_relationship", event.target.value)} />
               </Field>
             </div>
-          )}
+          ))}
 
-          {activeStep === 3 && (
+          {renderSection(3, (
             <div className="ew-fields">
               <Field id="ew-company" label="Company" hint="Company assignment scopes employee references and additional reporting links.">
                 <select id="ew-company" value={form.company_id} disabled={Boolean(employee?.company_id)} onChange={(event) => changeCompany(event.target.value)}>
@@ -763,6 +787,14 @@ export function EmployeeMasterWizard({
                     <option value={form.employee_category_id}>Current category assignment</option>}
                 </select>
               </Field>
+              <Field id="ew-skill" label="Skill category" hint="Decides the minimum wage rate">
+                <select id="ew-skill" value={form.skill_option_id} onChange={(event)=>setField("skill_option_id",event.target.value)}>
+                  <option value="">Not assigned</option>
+                  {skills.map(skill=><option key={skill.id} value={skill.id}>{skill.name}</option>)}
+                  {form.skill_option_id&&!skills.some(skill=>skill.id===form.skill_option_id)&&
+                    <option value={form.skill_option_id}>{employee?.skill_name??"Current skill"}</option>}
+                </select>
+              </Field>
               <Field id="ew-location" label="Location" hint={selectHint}>
                 <select id="ew-location" value={form.location_id} onChange={(event) => setField("location_id", event.target.value)}>
                   <option value="">Not assigned</option>
@@ -776,9 +808,9 @@ export function EmployeeMasterWizard({
                 </select>
               </Field>
             </div>
-          )}
+          ))}
 
-          {activeStep === 4 && (
+          {renderSection(4, (
             <>
               <div className="ew-inline-note">
                 <ShieldCheck size={16} aria-hidden="true" />
@@ -845,9 +877,9 @@ export function EmployeeMasterWizard({
                 </Field>
               </div>
             </>
-          )}
+          ))}
 
-          {activeStep === 5 && (
+          {renderSection(5, (
             <div className="ew-fields">
                <Field id="ew-confirmation-date" label="Confirmation date" hint="Optional. Record the date when employment was confirmed." error={errorFor("confirmation_date")}>
                  <input id="ew-confirmation-date" type="date" value={form.confirmation_date} onChange={(event) => setField("confirmation_date", event.target.value)} aria-invalid={!!errorFor("confirmation_date")} aria-describedby={describedBy("ew-confirmation-date","Optional",errorFor("confirmation_date"))}/>
@@ -860,15 +892,15 @@ export function EmployeeMasterWizard({
                 </div>
               </div>
             </div>
-          )}
+          ))}
         </div>
 
         {submitError && <p className="ew-submit-error" role="alert">{submitError}</p>}
         <footer className="ew-footer">
-          <span className="ew-footer-note"><span className="ew-required" aria-hidden="true">*</span> Required fields · Section {activeStep + 1} of {steps.length}</span>
+          <span className="ew-footer-note"><span className="ew-required" aria-hidden="true">*</span> Required fields{inlineSections ? "" : ` · Section ${activeStep + 1} of ${steps.length}`}</span>
           <div className="ew-actions">
             <button className="ew-button ew-button-quiet" type="button" onClick={onCancel} disabled={submitting}>Cancel</button>
-            {activeStep > 0 && (
+            {!inlineSections && activeStep > 0 && (
               <button className="ew-button" type="button" onClick={() => changeStep(activeStep - 1)} disabled={submitting}>
                 <ArrowLeft size={14} aria-hidden="true" /> Previous
               </button>

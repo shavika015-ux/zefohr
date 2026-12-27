@@ -1,3 +1,4 @@
+import { requestsOff } from "../../../lib/types";
 import { useEffect, useState, type FormEvent } from "react";
 import { Check, ClipboardList, Send, X } from "lucide-react";
 import { ApiError, api } from "../../../lib/api";
@@ -118,7 +119,7 @@ export function AttendanceRequestsPage() {
     <PageHeading title="Attendance requests" description="Submit and review on-duty, work-from-home, comp-off, and overtime requests." />
     {notice && <p className="success-banner" role="status">{notice}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
-    {canSelf && <section className="panel hr-form-panel">
+    {canSelf && !requestsOff(session.user) && <section className="panel hr-form-panel">
       <div className="section-heading"><div><h2>New request</h2><p>Requests are applied only after approval.</p></div><Send size={18} /></div>
       <form className="hr-form-grid" onSubmit={(event) => void submit(event)}>
         <label>Request type<select value={form.request_type} onChange={(event) => setForm({

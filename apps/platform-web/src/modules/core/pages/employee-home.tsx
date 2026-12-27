@@ -1,3 +1,5 @@
+import { REQUESTS_OFF, requestsOff } from "../../../lib/types";
+import { useSession } from "../../../lib/session";
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   ArrowDownToLine, ArrowRight, CalendarDays, Check,
@@ -67,7 +69,7 @@ type LeaveRequest = {
 type MyLeaveResponse = { timezone?: string; items: LeaveRequest[] };
 type LeaveTypesResponse = { items: Array<{ code: string; name: string }> };
 type TasksResponse = { items: Array<{ id: string; title: string; due_date: string | null; status: "not_started" | "in_progress" | "completed" }> };
-type PayrollResponse = { items: Array<{ run_id: string; period_start: string; period_end: string; locked_at: string }> };
+type PayrollResponse = { items: Array<{ run_id: string; period_start: string; period_end: string; locked_at: string }>; hidden?: boolean };
 type DocumentsResponse = { items: Array<{ id: string; document_type_name: string; file_name: string; media_type: string; byte_size: number; created_at: string }> };
 type TabKey = "today" | "leave" | "documents" | "profile";
 type Form = { leave_type: string; starts_on: string; ends_on: string; reason: string };
@@ -109,6 +111,7 @@ const shortDateRange = (start: string, end: string, timezone = "UTC") =>
   `${dateLabel(start, timezone, { day: "numeric", month: "short" })}${start.slice(0, 10) === end.slice(0, 10) ? "" : ` – ${dateLabel(end, timezone, { day: "numeric", month: "short" })}`}`;
 
 export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
+  const off = requestsOff(useSession().user);
   const [profile, setProfile] = useState<Loadable<ProfileResponse>>({});
   const [attendance, setAttendance] = useState<Loadable<AttendanceResponse>>({});
   const [holidays, setHolidays] = useState<Loadable<HolidayResponse>>({});
@@ -331,7 +334,7 @@ export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
               <small>{todayFullDate}</small>
             </div>
             <div className="employee-punch-status" aria-live="polite">
-              {!canPunch ? <>Attendance access is view-only.</>
+              {off ? <>{REQUESTS_OFF}</> : !canPunch ? <>Attendance access is view-only.</>
                 : attendance.error ? <>Attendance is currently unavailable.</>
                 : externallyRecordedAttendance ? <>Attendance was entered by your HR team.</>
                 : isWorkingNow ? <>Punched in at <strong>{timeLabel(openSessionStart, timezone)}</strong></>
@@ -356,7 +359,7 @@ export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
                 {punching ? "Updating…" : externallyRecordedAttendance ? "Recorded by HR" : isApprovedLocked ? "Approved" : isWorkingNow ? "Punch out" : "Punch in"}
               </button>}
             </div>
-            {needsRegularization && !canPunch && <Link className="employee-regularize-link" href="/my-attendance">Request regularization <ArrowRight size={12} /></Link>}
+            {needsRegularization && !canPunch && !off && <Link className="employee-regularize-link" href="/my-attendance">Request regularization <ArrowRight size={12} /></Link>}
           </section>
 
           <section className="employee-kpis" aria-label="Your key information">
@@ -426,7 +429,7 @@ export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
               </article>
               <article className="employee-panel-card">
                 <div className="employee-panel-heading"><div><span className="employee-eyebrow">MAKE A REQUEST</span><h2>Request leave</h2></div></div>
-                {leaveTypes.error ? <p className="employee-muted">{leaveTypes.error}</p> : leaveTypes.value?.items.length ? <form className="employee-leave-form" onSubmit={(event) => void submitLeave(event)}>
+                {off ? <p className="employee-muted">{REQUESTS_OFF}</p> : leaveTypes.error ? <p className="employee-muted">{leaveTypes.error}</p> : leaveTypes.value?.items.length ? <form className="employee-leave-form" onSubmit={(event) => void submitLeave(event)}>
                   <label>Leave type<select required value={form.leave_type} onChange={(event) => setForm({ ...form, leave_type: event.target.value })}><option value="">Choose a type</option>{leaveTypes.value.items.map((type) => <option key={type.code} value={type.code}>{type.name}</option>)}</select></label>
                   <div className="employee-date-fields"><label>From<input type="date" required value={form.starts_on} onChange={(event) => setForm({ ...form, starts_on: event.target.value, ends_on: form.ends_on && form.ends_on < event.target.value ? "" : form.ends_on })} /></label><label>Through<input type="date" required min={form.starts_on || undefined} value={form.ends_on} onChange={(event) => setForm({ ...form, ends_on: event.target.value })} /></label></div>
                   <label>Reason<textarea required maxLength={1000} rows={3} value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} /></label>
@@ -461,7 +464,7 @@ export function EmployeeHomePage({ canPunch = false }: { canPunch?: boolean }) {
                       </button>
                     </div>;
                   })}
-                </div> : <div className="employee-empty"><p>No locked payslips are available yet.</p></div>}
+                </div> : <div className="employee-empty"><p>{payroll.value?.hidden ? "Your company does not show payslips here. Contact payroll for a copy." : "No locked payslips are available yet."}</p></div>}
                 <div className="employee-private-note"><LockKeyhole size={11} />Visible only to your linked employee account</div>
               </article>
               <article className="employee-panel-card">

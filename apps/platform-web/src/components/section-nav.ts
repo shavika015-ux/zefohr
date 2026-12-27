@@ -28,6 +28,7 @@ export const pageTitles: Record<string, string> = {
   "/getting-started": "Getting started",
   "/company-setup": "Company setup",
   "/go-live-check": "Go-live check",
+  "/masters/approval-workflows": "Workflows",
   "/recruitment": "Recruitment",
   "/reports": "Reports",
   "/notifications": "Notifications",

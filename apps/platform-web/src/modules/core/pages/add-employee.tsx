@@ -16,12 +16,12 @@ type DocumentType = MasterRecord & { name: string; allowed_formats: string; max_
 type Refs = {
   grades: Option[]; shifts: Option[]; weeklyOffs: Option[]; calendars: Option[];
   companies: MasterRecord[]; departments: Option[]; designations: Option[]; locations: Option[]; managers: Manager[];
-  categories: Option[]; documentTypes: DocumentType[]; leaveTypes: Option[]; structures: Structure[];
+  categories: Option[]; skills: Option[]; documentTypes: DocumentType[]; leaveTypes: Option[]; structures: Structure[];
 };
 type Row = Record<string, string>;
 type Problem = { section: number; key: string; message: string };
 
-const noRefs: Refs = { grades: [], shifts: [], weeklyOffs: [], calendars: [], companies: [], departments: [], designations: [], locations: [], managers: [], categories: [], documentTypes: [], leaveTypes: [], structures: [] };
+const noRefs: Refs = { grades: [], shifts: [], weeklyOffs: [], calendars: [], companies: [], departments: [], designations: [], locations: [], managers: [], categories: [], skills: [], documentTypes: [], leaveTypes: [], structures: [] };
 const SECTIONS = [
   "Basic & personal", "Work info & history", "Contact & address", "Statutory", "KYC & documents", "Pay structure",
   "Attendance & leave", "Family & nominees", "Assets issued", "Experience & education", "Foreign national",
@@ -55,7 +55,7 @@ const SECRET_KEYS = ["photo", "aadhaar", "pan", "account_number", "passport_numb
 const initial: Record<string, string> = {
   employee_code: "", title: "Mr.", first_name: "", middle_name: "", last_name: "", guardian_name: "", guardian_relation: "Father",
   gender: "", date_of_birth: "", hire_date: "", employment_type: "full_time", marital_status: "", blood_group: "", nationality: "Indian",
-  company_id: "", department_id: "", designation_id: "", location_id: "", employee_category_id: "", manager_id: "", status: "active", probation: "",
+  company_id: "", department_id: "", designation_id: "", location_id: "", employee_category_id: "", skill_option_id: "", manager_id: "", status: "active", probation: "",
   phone: "", personal_email: "", work_email: "", emergency_contact_name: "", emergency_contact_relationship: "", emergency_contact_phone: "",
   current_line1: "", current_line2: "", current_city: "", current_state: "", current_country_code: "IN", current_postal_code: "",
   permanent_line1: "", permanent_line2: "", permanent_city: "", permanent_state: "", permanent_country_code: "IN", permanent_postal_code: "",
@@ -102,13 +102,14 @@ async function loadRefs(payroll: boolean, leave: boolean, attendance: boolean) {
     ? safe("work schedule", api<{ shifts?: Named[]; weekly_off_policies?: Named[]; calendars?: Named[] }>("/hrms/work-schedule"), {})
     : Promise.resolve({});
   const grades = safe("grades", api<{ items: Option[] }>("/hrms/masters/grades?page=1&page_size=100&status=active&sort=code&direction=asc").then((result) => result.items), [] as Option[]);
-  const [companies, departments, designations, locations, managers, categories, documentTypes, leaveTypes, structures] = await Promise.all([
+  const [companies, departments, designations, locations, managers, categories, skills, documentTypes, leaveTypes, structures] = await Promise.all([
     master("companies", "companies", "all"),
     items<Option>("departments", "/hrms/core/departments?limit=100"),
     items<Option>("designations", "/hrms/core/designations?limit=100"),
     items<Option>("locations", "/hrms/core/locations?limit=100"),
     safe("managers", fetchActiveManagers() as Promise<Manager[]>, [] as Manager[]),
     master("employee categories", "employee-categories", "active"),
+    items<Option>("skill categories", "/hrms/core/department-options?kind=skills"),
     master("document types", "document-types", "active"),
     leave ? items<Option & { archived_at?: string | null }>("leave policies", "/hrms/leave/types").then((list) => list.filter((item) => !item.archived_at)) : Promise.resolve([] as Option[]),
     payroll ? items<Structure>("pay structures", "/hrms/payroll/setup/salary-structures") : Promise.resolve([] as Structure[]),
@@ -119,7 +120,7 @@ async function loadRefs(payroll: boolean, leave: boolean, attendance: boolean) {
     companies: companies.filter((item) => item.status === "active" && (!item.effective_from || item.effective_from.slice(0, 10) <= today()) && (!item.effective_to || item.effective_to.slice(0, 10) >= today())),
     departments, designations, locations, managers,
     categories: categories.flatMap((item) => item.id && item.name ? [{ id: item.id, name: item.name }] : []),
-    documentTypes: documentTypes as DocumentType[], leaveTypes, structures,
+    skills, documentTypes: documentTypes as DocumentType[], leaveTypes, structures,
   };
   return { refs, failed };
 }
@@ -255,7 +256,7 @@ function AddEmployeeForm({ banner, onAgain }: { banner: string; onAgain: (messag
     return {
       employee_code: form.employee_code!.trim(), full_name: fullName, employment_type: form.employment_type, status: form.status,
       ...Object.fromEntries(["company_id", "title", "middle_name", "last_name", "gender", "date_of_birth", "hire_date", "marital_status", "blood_group", "nationality",
-        "department_id", "designation_id", "location_id", "employee_category_id", "manager_id", "phone", "personal_email", "work_email",
+        "department_id", "designation_id", "location_id", "employee_category_id", "skill_option_id", "manager_id", "phone", "personal_email", "work_email",
         "emergency_contact_name", "emergency_contact_relationship", "emergency_contact_phone"].map((key) => [key, text(key)])),
       confirmation_date: confirmation || null, ...address("current"), ...address("permanent"), permanent_same_as_current: same,
       pan: form.pan!.trim().toUpperCase(), aadhaar: form.aadhaar!.replace(/\s/g, ""),
@@ -493,7 +494,7 @@ function AddEmployeeForm({ banner, onAgain }: { banner: string; onAgain: (messag
   /** A step is ticked once its required fields are valid, or an optional step has something in it. */
   const started = [
     true,
-    any("company_id", "department_id", "designation_id", "location_id", "employee_category_id", "manager_id", "grade", "source_of_hire"),
+    any("company_id", "department_id", "designation_id", "location_id", "employee_category_id", "skill_option_id", "manager_id", "grade", "source_of_hire"),
     true, any("uan", "pf_number", "esi_number", "pf_joining_date", "previous_pf_member", "eps_eligible", "vpf_percent", "esi_dispensary", "pt_state", "pt_joining_date", "lwf_state", "lwf_joining_date", "gratuity_applicable", "tax_regime"),
     true, any("salary_structure_id", "monthly_gross"),
     any("shift", "weekly_off", "device_id", "attendance_capture", "attendance_rule", "overtime_eligible", "holiday_calendar") || Object.values(leaveRows).some((row) => row.start && row.balance),
@@ -599,6 +600,7 @@ function AddEmployeeForm({ banner, onAgain }: { banner: string; onAgain: (messag
           {subDepartments.length ? select("Sub-department", "sub_department", subDepartments.map((item) => [item.name, item.name] as const)) : input("Sub-department", "sub_department", { maxLength: 160 })}
           {select("Work location", "location_id", named(locations))}
           {select("Employee category", "employee_category_id", named(refs.categories))}
+          {choose("Skill category", "skill_option_id", refs.skills, "Decides the minimum wage rate")}
           {select("Reporting manager", "manager_id", managers.map((item) => [item.id, `${item.full_name} · ${item.employee_code}`] as const))}
           {choose("Functional manager", "functional_manager", managers.map((item) => ({ id: item.id, name: `${item.full_name} · ${item.employee_code}` })))}
           {select("Employee status", "status", [["active", "Active"], ["on_leave", "On leave"], ["terminated", "Terminated"]], null)}

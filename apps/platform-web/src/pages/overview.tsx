@@ -15,7 +15,7 @@ export function Overview({ subscription: s, latest, user }: {
   const hasDashboard = s.modules.includes("hrms_core") && user.permissionCodes?.includes("hrms.employees.view");
   // The workspace owner acting as Super Admin gets the company-health dashboard only.
   const isSuperAdmin = user.role === "owner" && ["owner", "super_admin", undefined].includes(user.activeRoleCode ?? undefined);
-  if (hasDashboard && isSuperAdmin) return <AdminDashboard user={user} subscription={s} />;
+  if (hasDashboard && isSuperAdmin) return <AdminDashboard user={user} subscription={s} latest={latest} />;
   const hero = <section className="workspace-hero">
     <div className="hero-circles" aria-hidden="true" />
     <div className="hero-body">

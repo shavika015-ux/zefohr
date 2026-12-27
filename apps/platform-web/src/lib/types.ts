@@ -10,6 +10,23 @@ export interface User {
   activeRoleCode?: string | null;
   availableRoles?: Array<{ code: string; name: string }>;
   enabledModules?: string[];
+  /** Company setup step 11. Sent only for employee and manager logins. */
+  portal?: { closed: boolean; leave_attendance: boolean };
+}
+
+/** True when the company takes no check-in, leave or correction from employees here. */
+export const requestsOff = (user: User | null | undefined) => user?.portal?.leave_attendance === false;
+export const REQUESTS_OFF = "Your company does not take check-in, leave or correction requests here. Contact HR.";
+
+/**
+ * The role that decides a person's home and navigation. Custom roles, and managers limited to
+ * their own records, follow their type unless an employee type was also given the directory.
+ */
+export function effectiveRole(user: User | null | undefined) {
+  if (user?.role === "manager") return "manager";
+  if (user?.role === "employee" &&
+    (user.activeRoleCode === "employee" || !user.permissionCodes?.includes("hrms.employees.view"))) return "employee";
+  return user?.activeRoleCode ?? user?.role;
 }
 
 export interface Subscription {

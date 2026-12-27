@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { dayOf } from "../../../lib/dates";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { api } from "../../../lib/api";
 import { EmptyState, LoadingState } from "../../../components/ui";
 import type { EmployeeDetailSectionKey } from "./employee-detail-section-editor";
 
 export type EmployeeProfileTab =
+  | "activities"
   | "profile"
   | "career_history"
   | "department"
@@ -31,6 +33,7 @@ type EmployeeForTab = {
   department_id: string | null;
   department_name: string | null;
   designation_name?: string | null;
+  skill_name?: string | null;
   location_name?: string | null;
   manager_name: string | null;
 };
@@ -68,7 +71,7 @@ type RelatedSectionData = { data?: Record<string, unknown>; saved?: boolean; err
 
 const dateLabel = (value: string | null | undefined) => {
   if (!value) return "Not recorded";
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  const date = new Date(`${dayOf(value)}T00:00:00`);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
 const localDate = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
@@ -94,10 +97,16 @@ const relatedValue = (value: unknown): string => {
   return String(value);
 };
 
-function FieldGrid({ fields }: { fields: Array<[string, string]> }) {
-  return <dl className="employee-tab-field-grid">
-    {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+/** Compact label and value pairs. Missing values show as a muted dash. */
+export function EmployeeFields({ fields }: { fields: Array<{ label: string; value: ReactNode }> }) {
+  return <dl className="employee-fields">
+    {fields.map(({ label, value }) => <div key={label}><dt>{label}</dt>
+      {value === "Not recorded" ? <dd className="is-empty" aria-label="Not recorded">—</dd> : <dd>{value}</dd>}</div>)}
   </dl>;
+}
+
+function FieldGrid({ fields }: { fields: Array<[string, string]> }) {
+  return <EmployeeFields fields={fields.map(([label, value]) => ({ label, value }))} />;
 }
 
 function ContentError({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -111,7 +120,11 @@ export function EmployeeProfileTabContent({
   employeeCategoryName,
   relatedSections,
   canEditRelatedData,
+  editDisabled = false,
   onEditSection,
+  editingSection = null,
+  editor,
+  refreshKey = 0,
 }: {
   tab: EmployeeProfileTab;
   employee: EmployeeForTab;
@@ -119,7 +132,13 @@ export function EmployeeProfileTabContent({
   employeeCategoryName: string;
   relatedSections: RelatedSection[];
   canEditRelatedData: boolean;
+  editDisabled?: boolean;
   onEditSection: (section: EmployeeDetailSectionKey) => void;
+  /** The related section being edited, and its form. */
+  editingSection?: EmployeeDetailSectionKey | null;
+  editor?: ReactNode;
+  /** Change this to reload saved data. */
+  refreshKey?: number;
 }) {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [leave, setLeave] = useState<LeaveRecord[]>([]);
@@ -185,11 +204,11 @@ export function EmployeeProfileTabContent({
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [tab, employee.id, employee.department_id, reload, relatedSections]);
+  }, [tab, employee.id, employee.department_id, reload, refreshKey, relatedSections]);
 
   if (tab === "department") {
     return <section className="employee-tab-content">
-      <div className="employee-tab-heading"><div><span>Organisation</span><h2>Department</h2><p>Current team and reporting placement for this employee.</p></div></div>
+      <div className="employee-tab-heading"><h2>Department</h2></div>
       <FieldGrid fields={[
         ["Department", display(employee.department_name)],
         ["Designation", display(employee.designation_name)],
@@ -197,13 +216,14 @@ export function EmployeeProfileTabContent({
         ["Location", display(employee.location_name)],
         ["Reporting manager", display(employee.manager_name)],
         ["Employee category", employeeCategoryName],
+        ["Skill category", display(employee.skill_name)],
       ]} />
     </section>;
   }
 
   if (tab === "jobs") {
     return <section className="employee-tab-content">
-      <div className="employee-tab-heading"><div><span>Current assignment</span><h2>Jobs</h2><p>Role information currently recorded on the employee profile.</p></div></div>
+      <div className="employee-tab-heading"><h2>Jobs</h2></div>
       <FieldGrid fields={[
         ["Job title", display(employee.job_title)],
         ["Designation", display(employee.designation_name)],
@@ -219,7 +239,7 @@ export function EmployeeProfileTabContent({
 
   if (tab === "timesheets") {
     return <section className="employee-tab-content">
-      <div className="employee-tab-heading"><div><span>Work records</span><h2>Timesheets</h2><p>Timesheet submission records are not collected in this workspace yet.</p></div></div>
+      <div className="employee-tab-heading"><h2>Timesheets</h2></div>
       <EmptyState title="No timesheets are available">Recorded check-in and check-out times are available in the Time Logs tab.</EmptyState>
     </section>;
   }
@@ -229,19 +249,19 @@ export function EmployeeProfileTabContent({
 
   if (tab === "peers") {
     return <section className="employee-tab-content">
-      <div className="employee-tab-heading"><div><span>Same department</span><h2>Peers</h2><p>Active employees in this employee’s department.</p></div><strong>{peers.length} peers</strong></div>
+      <div className="employee-tab-heading"><h2>Peers</h2><strong>{peers.length} peers</strong></div>
       {!employee.department_id ? <EmptyState title="No department assigned">Peers are grouped by the employee’s current department.</EmptyState> :
         peers.length ? <div className="employee-peer-list">{peers.map((peer) => <Link key={peer.id} href={`/employees/${encodeURIComponent(peer.id)}`} className="employee-peer">
           <span className="employee-peer-avatar" aria-hidden="true">{peer.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
           <span className="employee-peer-copy"><strong>{peer.full_name}</strong><small>{peer.employee_code} · {display(peer.designation_name ?? peer.job_title)}</small></span>
-          <span className="employee-peer-location">{display(peer.location_name)}</span>
+          {peer.location_name && <span className="employee-peer-location">{peer.location_name}</span>}
         </Link>)}</div> : <EmptyState title="No peers found">No other active employees are assigned to this department.</EmptyState>}
     </section>;
   }
 
   if (tab === "leave") {
     return <section className="employee-tab-content">
-      <div className="employee-tab-heading"><div><span>Employee requests</span><h2>Leave</h2><p>Leave requests recorded for this employee.</p></div><strong>{leave.length} requests</strong></div>
+      <div className="employee-tab-heading"><h2>Leave</h2><strong>{leave.length} requests</strong></div>
       {leave.length ? <div className="employee-record-list">{leave.map((item) => <article key={item.id}>
         <span className={`employee-record-status ${item.status}`}>{titleCase(item.status)}</span>
         <strong>{titleCase(item.leave_type)}</strong>
@@ -254,14 +274,14 @@ export function EmployeeProfileTabContent({
   if (tab === "related_data") {
     const sections = relatedSections.filter(({ key }) => ["bank_details", "family_details", "nominee_details", "pf_tax_location", "previous_details", "qualification_details"].includes(key));
     return <section className="employee-tab-content">
-      <div className="employee-tab-heading"><div><span>Employee records</span><h2>Related Data</h2><p>Saved information from the employee’s related record sections.</p></div></div>
+      <div className="employee-tab-heading"><h2>Related Data</h2></div>
       <div className="employee-related-data-grid">{sections.map(({ key, label }) => {
         const section = relatedData[key];
         const values = Object.entries(section?.data ?? {}).filter(([field, value]) => !privateKey(field) && value !== null && value !== undefined && value !== "" && (!Array.isArray(value) || value.length > 0));
         const message = typeof section?.error === "string" ? section.error : section?.saved === false || !values.length ? "No saved details." : "";
         return <article className="employee-related-data-card" key={key}>
-          <header><h3>{label}</h3>{canEditRelatedData&&<button type="button" className="secondary-button compact-button" onClick={() => onEditSection(key)}>Edit</button>}</header>
-          {message ? <p className={section?.error ? "employee-tab-inline-error" : "muted-copy"}>{message}</p> : <dl>{values.map(([field, value]) => <div key={field}><dt>{humanizeKey(field)}</dt><dd>{relatedValue(value)}</dd></div>)}</dl>}
+          <header><h3>{label}</h3>{canEditRelatedData&&editingSection!==key&&<button type="button" className="secondary-button compact-button" disabled={editDisabled} onClick={() => onEditSection(key)}>Edit</button>}</header>
+          {editingSection === key ? editor : message ? <p className={section?.error ? "employee-tab-inline-error" : "muted-copy"}>{message}</p> : <EmployeeFields fields={values.map(([field, value]) => ({ label: humanizeKey(field), value: relatedValue(value) }))} />}
         </article>;
       })}</div>
     </section>;
@@ -271,7 +291,7 @@ export function EmployeeProfileTabContent({
     const isTimeLog = tab === "time_logs";
     const visibleRecords = isTimeLog ? attendance.filter((item) => item.check_in_at || item.check_out_at) : attendance;
     return <section className="employee-tab-content">
-      <div className="employee-tab-heading"><div><span>Last 180 days</span><h2>{isTimeLog ? "Time Logs" : "Attendance"}</h2><p>{isTimeLog ? "Recorded check-in and check-out times." : "Daily attendance records for this employee."}</p></div><strong>{visibleRecords.length} records</strong></div>
+      <div className="employee-tab-heading"><h2>{isTimeLog ? "Time Logs" : "Attendance"}</h2><strong>{visibleRecords.length} records in the last 180 days</strong></div>
       {hasMoreAttendance && <p className="employee-tab-note">Showing the latest 1,000 records in the selected date range.</p>}
       {visibleRecords.length ? <div className="employee-record-list">{visibleRecords.map((item) => <article key={item.id}>
         <strong>{dateLabel(item.work_date)}</strong>

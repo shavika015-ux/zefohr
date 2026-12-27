@@ -9,13 +9,14 @@ import { WorkspaceLayout, PageHeading } from "./components/workspace-layout";
 import { ErrorState, LoadingState, SetupState } from "./components/ui";
 import { api } from "./lib/api";
 import { SessionProvider, useSession } from "./lib/session";
-import { canViewBilling, titleCase, type PaymentPage, type Subscription } from "./lib/types";
+import { canViewBilling, effectiveRole, titleCase, type PaymentPage, type Subscription } from "./lib/types";
 import { LoginPage, SetPasswordPage } from "./pages/login";
 import { Overview } from "./pages/overview";
 import { PaymentsPage } from "./pages/payments";
 import { SubscriptionPage } from "./pages/subscription";
 import { EmployeesPage } from "./modules/core/pages/employees";
 import { AddEmployeePage } from "./modules/core/pages/add-employee";
+import { EmployeeSkillsPage } from "./modules/core/pages/employee-skills";
 import { CompanySetupImportPage } from "./modules/core/pages/company-setup-import";
 import { DepartmentsPage } from "./modules/core/pages/departments";
 import { AttendancePage } from "./modules/attendance/pages/attendance";
@@ -97,7 +98,7 @@ function PortalContent() {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const billing = canViewBilling(session.user);
-  const activeRole = session.user?.activeRoleCode ?? session.user?.role;
+  const activeRole = effectiveRole(session.user);
   const isHrAdmin = activeRole === "hr_admin";
   const can = (...codes: string[]) => codes.some((code) => session.user?.permissionCodes?.includes(code));
   const enabled = (moduleCode: string) => session.user?.enabledModules?.includes(moduleCode) ?? false;
@@ -164,6 +165,8 @@ function PortalContent() {
     if (OwnerPage) return <OwnerAdminShell user={session.user}><OwnerPage /></OwnerAdminShell>;
   }
   if (location.startsWith("/owner-admin")) return <RestrictedPage />;
+  if (session.user.portal?.closed) return <section className="state-panel"><h2>The employee portal is turned off</h2><p>Your company has turned off the employee portal. Contact HR for payslips, leave or changes to your details.</p>
+    <button type="button" className="secondary-button" onClick={() => void session.logout()}>Sign out</button></section>;
   if (location === "/profile") return <ProfilePage />;
   if (location === "/my-space") return canViewMySpace
     ? <EmployeeHomePage canPunch={can("hrms.attendance.punch")} />
@@ -196,6 +199,8 @@ function PortalContent() {
     <Route path="/masters/companies"><Redirect to="/settings/account" /></Route>
     <Route path="/organisations/features">{session.user.role === "platform_admin" ? <OrganisationFeaturesPage /> : <RestrictedPage />}</Route>
     <Route path="/employees/new">{can("hrms.employees.create") ? <AddEmployeePage /> : <RestrictedPage />}</Route>
+    <Route path="/employees/skills">{can("hrms.employees.view") ? <EmployeeSkillsPage /> : <RestrictedPage />}</Route>
+    <Route path="/employees/:employeeId/edit">{can("hrms.employees.view") && can("hrms.employees.edit") ? <EmployeesPage /> : <RestrictedPage />}</Route>
     <Route path="/employees/:employeeId">{can("hrms.employees.view") ? <EmployeesPage /> : <RestrictedPage />}</Route>
     <Route path="/employees">{can("hrms.employees.view") ? <EmployeesPage /> : <RestrictedPage />}</Route>
     <Route path="/company-setup-import">{can("hrms.masters.view")&&can("hrms.masters.import")&&can("hrms.masters.create") ? <CompanySetupImportPage /> : <RestrictedPage />}</Route>
@@ -269,10 +274,10 @@ function PortalContent() {
     <Route path="/subscription">{billing && data ? <SubscriptionPage subscription={data.subscription} /> : <RestrictedPage />}</Route>
     <Route path="/">
       {activeRole === "employee" ? <Redirect to="/my-space" />
-        : activeRole === "manager" ? <ManagerDashboard user={session.user} />
+        : activeRole === "manager" && can("hrms.attendance.view", "hrms.leave.view") ? <ManagerDashboard user={session.user} />
           : isHrAdmin ? <Redirect to="/organization" />
             : billing && data ? <Overview subscription={data.subscription} latest={data.payments.items[0]} user={session.user} />
-              : <><PageHeading title="Your HR workspace" description="Manage your team and people operations." /><section className="panel"><h2>Workspace overview</h2><p>Choose a workspace area from the navigation to continue.</p><Link className="primary-button" href="/employees">Open employee directory</Link></section></>}
+              : <><PageHeading title="Your HR workspace" description="Manage your team and people operations." /><section className="panel"><h2>Workspace overview</h2><p>Choose a workspace area from the navigation to continue.</p>{can("hrms.employees.view") && <Link className="primary-button" href="/employees">Open employee directory</Link>}</section></>}
     </Route>
     <Route path="/login">{isHrAdmin ? <HrAdminDashboard user={session.user} subscription={data?.subscription ?? null} /> : billing && data ? <Overview subscription={data.subscription} latest={data.payments.items[0]} user={session.user} /> : <RestrictedPage />}</Route>
     <Route><section className="state-panel"><h2>Page not found</h2><Link className="primary-button" href="/">Return to overview</Link></section></Route>

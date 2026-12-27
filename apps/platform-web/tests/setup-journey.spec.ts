@@ -285,7 +285,7 @@ test("Super Admin can open the dashboard before setup is complete", async ({ pag
   await expect(page.locator(".sj-dashboard")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("super-admin-dashboard.png"), fullPage: true });
 
-  await page.getByRole("navigation", { name: "Workspace spaces" }).getByRole("link", { name: "HR" }).click();
+  await page.goto("/platform/organization");
   await expect(page).toHaveURL(/\/platform\/organization$/);
 
   await page.goto("/platform/getting-started");

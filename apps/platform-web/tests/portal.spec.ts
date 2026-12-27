@@ -356,7 +356,7 @@ test("signed-out visitors can sign in and sign out without storing tokens in web
   await page.goto("/platform/login");
   await expect(page.getByRole("heading", { name: "One place for every part of your people operations" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign up now" })).toHaveAttribute("href", "/register?mode=trial");
-  await expect(page.getByRole("button", { name: "Google" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Google|Microsoft|Apple/ })).toHaveCount(0);
   await page.getByLabel("Email address or employee ID", { exact: true }).fill("reviewer@example.test");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Password", { exact: true }).fill("FixturePassword123");

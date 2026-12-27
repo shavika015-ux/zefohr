@@ -7,7 +7,8 @@ interface SessionContextValue {
   state: State;
   user: User | null;
   error: string;
-  reload: () => Promise<void>;
+  /** Pass `quiet` to refresh the user while the current screen stays open. */
+  reload: (quiet?: boolean) => Promise<void>;
   login: (identifier: string, password: string) => Promise<{ mfaRequired: boolean; challengeToken?: string }>;
   completeMfa: (challengeToken: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -20,9 +21,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const generation = useRef(0);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (quiet = false) => {
     const current = ++generation.current;
-    setState("loading");
+    if (!quiet) setState("loading");
     setError("");
     try {
       const response = await fetch("/platform/api/v1/readyz", {

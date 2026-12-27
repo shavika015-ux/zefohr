@@ -158,14 +158,6 @@ export function LoginPage() {
             </form>
           )}
 
-          <div className="platform-login-divider"><span>Or sign in using</span></div>
-          <div className="platform-login-providers" aria-label="Other sign-in providers">
-            {["Google", "Microsoft", "Apple"].map((provider) => (
-              <button key={provider} type="button" disabled title={`${provider} sign-in is not connected yet`}>
-                {provider}
-              </button>
-            ))}
-          </div>
           <p className="platform-login-signup">
             Don’t have an account? <a href="/register?mode=trial">Sign up now</a>
           </p>

@@ -1,3 +1,5 @@
+import { REQUESTS_OFF, requestsOff } from "../../../lib/types";
+import { useSession } from "../../../lib/session";
 import { useEffect, useState, type FormEvent } from "react";
 import { CalendarCheck2, Clock3, ClipboardCheck, Send } from "lucide-react";
 import { Link } from "wouter";
@@ -38,6 +40,7 @@ function CorrectionStatus({ status }: { status: string }) {
 }
 
 export function MyAttendancePage() {
+  const off = requestsOff(useSession().user);
   const [data, setData] = useState<SelfAttendance | null>(null);
   const [timezone, setTimezone] = useState("Asia/Kolkata");
   const [form, setForm] = useState<CorrectionForm>(emptyForm);
@@ -101,7 +104,7 @@ export function MyAttendancePage() {
       </section>}
       <section className="panel self-attendance-panel">
         <div className="section-heading"><div><h2>Request an attendance correction</h2><p>Your manager or HR reviews each request before any attendance record changes.</p></div><Send size={19} /></div>
-        <form className="hr-form-grid" onSubmit={(event) => void submitCorrection(event)}>
+        {off ? <p className="hr-form-hint">{REQUESTS_OFF}</p> : <form className="hr-form-grid" onSubmit={(event) => void submitCorrection(event)}>
           <label>Work date<input aria-label="Correction work date" required type="date" max={today} value={form.work_date} onChange={(event) => setForm({ ...form, work_date: event.target.value })} /></label>
           <label>Requested status<select value={form.status} onChange={(event) => setForm({
             ...form, status: event.target.value as AttendanceStatus,
@@ -111,7 +114,7 @@ export function MyAttendancePage() {
           <label>Check-out time<input type="datetime-local" value={form.check_out_at} onChange={(event) => setForm({ ...form, check_out_at: event.target.value })} /></label>
           <label className="hr-full-field">Reason for this correction<textarea required maxLength={1000} rows={3} value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} /></label>
           <div className="hr-form-actions"><button className="primary-button" disabled={busy}><Send size={14} />Submit request</button></div>
-        </form>
+        </form>}
       </section>
       <section className="panel self-attendance-panel">
         <div className="section-heading"><div><h2>Your attendance history</h2><p>Most recent work dates first.</p></div><Clock3 size={19} /></div>

@@ -1,3 +1,5 @@
+import { REQUESTS_OFF, requestsOff } from "../../../lib/types";
+import { useSession } from "../../../lib/session";
 import { useEffect, useState, type FormEvent } from "react";
 import { CirclePlus, XCircle } from "lucide-react";
 import { ApiError, api } from "../../../lib/api";
@@ -14,6 +16,7 @@ const statusTitle=(value:LeaveRequest["status"])=>value[0].toUpperCase()+value.s
 const showDate=(value:string)=>new Intl.DateTimeFormat("en-IN",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(`${value.slice(0,10)}T00:00:00Z`));
 
 export function MyLeavePage(){
+  const off=requestsOff(useSession().user);
   const [types,setTypes]=useState<LeaveType[]>([]);
   const [data,setData]=useState<MyLeaveResponse|null>(null);
   const [form,setForm]=useState<Form>(emptyForm);
@@ -68,7 +71,7 @@ export function MyLeavePage(){
     loading&&!data?<LoadingState label="Loading your leave requests…"/>:<div className="my-leave-layout">
       <section className="panel my-leave-request">
         <div className="section-heading"><div><h2>Request leave</h2><p>{data?.employee.full_name} · {data?.employee.employee_code}</p></div><CirclePlus size={17}/></div>
-        {types.length===0?<p className="policy-help">No active leave types are available. Contact HR to configure a policy.</p>:
+        {off?<p className="policy-help">{REQUESTS_OFF}</p>:types.length===0?<p className="policy-help">No active leave types are available. Contact HR to configure a policy.</p>:
         <form className="hr-form-grid" onSubmit={submit}>
           <label>Leave type<select required value={form.leave_type} onChange={event=>setForm({...form,leave_type:event.target.value})}><option value="">Select leave type</option>{types.map(type=><option key={type.code} value={type.code}>{type.name}</option>)}</select></label>
           <div className="leave-date-fields">
@@ -86,7 +89,7 @@ export function MyLeavePage(){
           <div className="my-leave-cards">{data.items.map(request=><article className="my-leave-card" key={request.id}>
             <div className="my-leave-card-head"><div><strong>{types.find(type=>type.code===request.leave_type)?.name||request.leave_type}</strong><span>{showDate(request.starts_on)}{request.ends_on.slice(0,10)!==request.starts_on.slice(0,10)?` – ${showDate(request.ends_on)}`:""}</span></div><span className={`hr-status ${request.status}`}>{statusTitle(request.status)}</span></div>
             <p>{request.reason}</p>{request.decision_note&&<small className="leave-decision-note">Decision note: {request.decision_note}</small>}
-            <div className="leave-request-footer"><LeaveHistory requestId={request.id}/>{request.status==="pending"&&<button className="secondary-button danger-button" disabled={busy} onClick={()=>void cancel(request)}><XCircle size={13}/>Cancel request</button>}</div>
+            <div className="leave-request-footer"><LeaveHistory requestId={request.id}/>{request.status==="pending"&&!off&&<button className="secondary-button danger-button" disabled={busy} onClick={()=>void cancel(request)}><XCircle size={13}/>Cancel request</button>}</div>
           </article>)}</div>:<EmptyState title="No leave requests yet">Requests you submit will appear here.</EmptyState>}
       </section>
     </div>}

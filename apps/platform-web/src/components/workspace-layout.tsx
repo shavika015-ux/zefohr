@@ -10,7 +10,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { useSession } from "../lib/session";
 import { apiResponse, setActiveRolePreference } from "../lib/api";
 import { imageDataUrl } from "../lib/image-data-url";
-import { canViewBilling, titleCase } from "../lib/types";
+import { canViewBilling, effectiveRole, titleCase } from "../lib/types";
 import { api } from "../lib/api";
 import { RightUtilityRail } from "./right-utility-rail";
 import { pageTitles, sectionFor } from "./section-nav";
@@ -141,7 +141,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const billing = canViewBilling(session.user);
   const hasPermission = (...codes: string[]) =>
     codes.some((code) => session.user?.permissionCodes?.includes(code));
-  const activeRoleCode = session.user?.activeRoleCode ?? session.user?.role;
+  const activeRoleCode = effectiveRole(session.user);
   const canManageHrms = hasPermission("hrms.employees.view", "hrms.employee_details.view", "hrms.masters.view");
   const permissionByPath: Record<string, string[]> = {
     "/company-setup-import": ["hrms.masters.import"],
@@ -363,38 +363,11 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
     };
   }, [quickAddOpen, searchOpen, settingsOpen]);
 
-  const mySpacePaths = ["/my-space", "/getting-started", "/company-setup", "/go-live-check", "/profile", "/my-attendance", "/my-leave", "/my-onboarding", "/my-payslips", "/my-tax-declarations", "/my-letters", "/notifications"];
-  const teamSpacePaths = ["/team-attendance", "/team-leave", "/manager-approvals", "/team", "/team/access", "/reporting-structure", "/attendance-corrections", "/attendance-requests"];
-  const orgSpacePaths = ["/organization", "/employees", "/employee-details", "/employees/new", "/departments", "/designations", "/locations", "/onboarding", "/offboarding", "/attendance", "/leave", "/payroll", "/recruitment", "/reports", "/upload", "/subscription", "/payments", "/organisations/features"];
-  const firstTeamPath = teamSpacePaths.find((path) => links.some((item) => item.path === path));
-  const firstOrgPath = orgSpacePaths.find((path) => links.some((item) => item.path === path)) ??
-    masterNavigation.find((item) => canViewPath(item.path))?.path;
   const isSuperAdmin = session.user?.role === "owner" && ["owner", "super_admin", undefined].includes(activeRoleCode ?? undefined) &&
     hasPermission("hrms.employees.view") && Boolean(session.user.enabledModules?.includes("hrms_core"));
   const isAdminHome = isSuperAdmin && location === "/";
-  const activeSpace = location === "/" && activeRoleCode === "manager"
-    ? "team"
-    : isAdminHome
-      ? "admin"
-    : isSuperAdmin && location === "/organization"
-      ? "hr"
-    : mySpacePaths.includes(location) || (location === "/" && activeRoleCode === "employee")
-      ? "my-space"
-    : teamSpacePaths.includes(location)
-      ? "team"
-      : "organization";
-  const spaceTabs = [
-    ...(session.user && (activeRoleCode === "employee" || session.user.accessProfileAssigned)
-      ? [{ id: "my-space", label: "My Space", path: "/my-space" }]
-      : []),
-    ...(firstTeamPath || activeRoleCode === "manager"
-      ? [{ id: "team", label: "Team", path: activeRoleCode === "manager" && location === "/" ? "/" : firstTeamPath ?? "/" }]
-      : []),
-    ...(firstOrgPath && activeRoleCode !== "employee" && hasPermission("hrms.employees.view") && session.user?.enabledModules?.includes("hrms_core")
-      ? [{ id: "organization", label: "Organization", path: isSuperAdmin ? "/employees" : "/organization" }]
-      : []),
-    ...(isSuperAdmin ? [{ id: "admin", label: "Admin", path: "/" }, { id: "hr", label: "HR", path: "/organization" }] : []),
-  ];
+  // Home screens carry one tab. People without a personal space stay on their own home page.
+  const mySpacePath = session.user && (activeRoleCode === "employee" || session.user.accessProfileAssigned) ? "/my-space" : "/";
   const quickActions = [
     { path: "/getting-started", label: "Continue setup", icon: ClipboardList },
     { path: "/employees/new", label: "Add employee", icon: UserPlus },
@@ -457,7 +430,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
     navigate(firstPage.path);
   };
   const railShortcuts = [
-    { label: "Home", paths: ["/", "/getting-started", "/company-setup", "/go-live-check"], icon: LayoutDashboard },
+    { label: "Home", paths: ["/", "/getting-started", "/company-setup", "/go-live-check", "/masters/approval-workflows"], icon: LayoutDashboard },
     { label: "Employees", paths: ["/employees"], icon: UsersRound },
     { label: "Recruitment", paths: ["/recruitment"], icon: BriefcaseBusiness },
     { label: "Onboarding", paths: ["/onboarding", "/my-onboarding"], icon: ClipboardList },
@@ -505,15 +478,18 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const tabs: Array<readonly [string, string]> = masterTabs.length
     ? masterTabs.map((item) => [item.path, item.label] as const)
     : section?.tabs.filter(([path]) => canViewPath(path)) ?? [];
-  const employeeProfileRoute = /^\/employees\/[^/]+$/.test(navPath) && navPath !== "/employees/new";
+  // Employee screens (list, add, view, edit) have no tab bar and keep Employees selected in the left menu.
+  const isEmployeeScreen = navPath === "/employees" || navPath.startsWith("/employees/");
   // The salary masters stand on their own, without the Payroll tab bar.
   const isSalaryMaster = /^\/payroll\/salary-(?:components|structures)$/.test(navPath);
-  const modulePageTabs = !isLocationSetupReturn && !isSalaryMaster && tabs.length > 1 ? <nav className="module-page-tabs" aria-label={`${masterTabs.length ? "Master Data" : section!.title} pages`}>
+  // Workflows brings its own admin tab bar, the same one as the admin dashboard.
+  const isWorkflows = navPath === "/masters/approval-workflows";
+  const modulePageTabs = !isLocationSetupReturn && !isWorkflows && !isSalaryMaster && !isEmployeeScreen && tabs.length > 1 ? <nav className="module-page-tabs" aria-label={`${masterTabs.length ? "Master Data" : section!.title} pages`}>
     {tabs.map(([path, tabLabel]) => <Link
       key={path}
       href={path}
-      className={`module-page-tab ${navPath === path || (employeeProfileRoute && path === "/employees") ? "is-active" : ""}`}
-      aria-current={navPath === path || (employeeProfileRoute && path === "/employees") ? "page" : undefined}
+      className={`module-page-tab ${navPath === path ? "is-active" : ""}`}
+      aria-current={navPath === path ? "page" : undefined}
       onClick={() => { setMobileOpen(false); setMoreOpen(false); }}
     >{tabLabel}</Link>)}
   </nav> : null;
@@ -537,13 +513,16 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
         </Link>
       </div>
       <nav className="rail-shortcuts" aria-label="Workspace shortcuts">
-        {railShortcuts.map(({ label: shortcutLabel, paths, item, icon: Icon }) => <Link
+        {railShortcuts.map(({ label: shortcutLabel, paths, item, icon: Icon }) => {
+          const selected = paths.includes(location) || (isEmployeeScreen && paths.includes("/employees"));
+          return <Link
           key={`${shortcutLabel}-${item.path}`} href={item.path}
-          className={`rail-shortcut ${paths.includes(location) ? "selected" : ""}`}
+          className={`rail-shortcut ${selected ? "selected" : ""}`}
           title={shortcutLabel} aria-label={shortcutLabel}
-          aria-current={paths.includes(location) ? "page" : undefined}
+          aria-current={selected ? "page" : undefined}
           onClick={() => { setMoreOpen(false); setMobileOpen(false); }}
-        ><span className="rail-shortcut-icon"><Icon size={19} strokeWidth={1.8} /></span><span>{shortcutLabel}</span></Link>)}
+        ><span className="rail-shortcut-icon"><Icon size={19} strokeWidth={1.8} /></span><span>{shortcutLabel}</span></Link>;
+        })}
         <button type="button" className={`rail-shortcut rail-more-button ${moreOpen || location.startsWith("/settings/") ? "selected" : ""}`}
           aria-expanded={moreOpen} aria-controls="workspace-more-panel" onClick={() => {
             setMoreOpen((open) => !open);
@@ -616,16 +595,11 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
               <span className="topbar-page-title">{pageTitle}</span>
             ) : (
               <nav className="topbar-space-tabs" aria-label="Workspace spaces">
-                {spaceTabs.map((space) => (
-                  <Link
-                    key={space.id}
-                    href={space.path}
-                    className={`topbar-space-tab ${activeSpace === space.id ? "is-active" : ""}`}
-                    aria-current={activeSpace === space.id ? "page" : undefined}
-                  >
-                    {space.label}
-                  </Link>
-                ))}
+                {session.user && <Link
+                  href={mySpacePath}
+                  className="topbar-space-tab is-active"
+                  aria-current="page"
+                >My Space</Link>}
               </nav>
             )}
           </div>
