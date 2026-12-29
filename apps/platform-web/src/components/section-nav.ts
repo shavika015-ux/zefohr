@@ -15,7 +15,7 @@ export const sections: Section[] = [
     ["/my-payslips", "Payslips"], ["/my-tax-declarations", "Tax declarations"],
     ["/payroll/tax-declarations-review", "Declaration review"], ["/payroll-settings", "Settings"],
   ] },
-  { title: "Employees", tabs: [["/employees", "All employees"], ["/employees/new", "Add employee"]] },
+  { title: "Employees", tabs: [["/employees", "Employee Detail"], ["/employees/new", "Add Employee"]] },
   { title: "Onboarding", tabs: [["/onboarding", "Onboarding"], ["/my-onboarding", "My onboarding"], ["/offboarding", "Offboarding"]] },
   { title: "Organisation setup", tabs: [
     ["/departments", "Departments"], ["/designations", "Designations"], ["/locations", "Locations"],
@@ -24,21 +24,25 @@ export const sections: Section[] = [
   { title: "Subscription", tabs: [["/subscription", "Plan"], ["/payments", "Payment history"]] },
 ];
 
+/** The Super Admin tab row, shown on the dashboard and on each of these screens. */
+export const adminTabs: Array<[path: string, label: string, href?: string]> = [
+  ["/", "Admin dashboard"], ["/team", "Users and roles"], ["/company-setup", "Company setup"],
+  ["/locations", "Locations", "/locations?setupReturn=locations&create=1"],
+  ["/masters/approval-workflows", "Workflows"], ["/settings/more", "Settings"],
+];
+
 export const pageTitles: Record<string, string> = {
   "/getting-started": "Getting started",
-  "/company-setup": "Company setup",
   "/go-live-check": "Go-live check",
-  "/masters/approval-workflows": "Workflows",
   "/recruitment": "Recruitment",
   "/reports": "Reports",
   "/notifications": "Notifications",
   "/my-letters": "My letters",
   "/upload": "Upload employees",
   "/manager-approvals": "Approvals",
-  "/settings/more": "Settings",
   "/organisations/features": "Organisation features",
 };
 
 export const sectionFor = (path: string) => sections.find((section) => section.tabs.some(([tab]) =>
-  tab === path || (tab === "/employees" && path.startsWith("/employees/") && path !== "/employees/new")
+  tab === path || (tab === "/employees" && (path === "/employee-details" || (path.startsWith("/employees/") && path !== "/employees/new")))
 ));

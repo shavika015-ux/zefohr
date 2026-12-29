@@ -16,6 +16,17 @@ import { minimumWageRateLookupSchema, minimumWageRateSchema, minimumWageRateSetS
 type Request = FastifyRequest & { user: CoreUser };
 const missingTable = (error: unknown) => (error as { code?: string })?.code === "42P01";
 
+/** Months since year 0 for a saved month choice, or null when it is not a month. */
+function monthNumber(value: unknown) {
+  const text = String(value ?? "");
+  const code = /^(?:generated-)?(\d{4})-(0[1-9]|1[0-2])$/.exec(text);
+  if (code) return Number(code[1]) * 12 + Number(code[2]) - 1;
+  const label = /^([A-Za-z]+) (\d{4})$/.exec(text);
+  const month = label ? ["january", "february", "march", "april", "may", "june", "july", "august",
+    "september", "october", "november", "december"].indexOf(label[1]!.toLowerCase()) : -1;
+  return month < 0 ? null : Number(label![2]) * 12 + month;
+}
+
 @Controller("hrms/company-setup")
 @RequireModule("hrms_core")
 @UseGuards(AuthGuard, RequireModuleGuard, RequirePermissionGuard, SubscriptionStateGuard)
@@ -194,6 +205,7 @@ export class CompanySetupController {
         await this.options.validateSelections(client, request.user.tenantId!, key, data);
         if (key === "pay-cycle") await this.validatePayCycle(client, request.user.tenantId!, data);
         if (key === "locations") await this.validateLocations(client, request.user.tenantId!, data);
+        if (key === "ytd-import") await this.validateYtdImport(client, request.user.tenantId!, data);
         if (key === "components" && data.salary_template_id)
           await this.validateSalaryTemplateWages(client, request.user.tenantId!, data);
         await client.query(
@@ -254,6 +266,34 @@ export class CompanySetupController {
     }
     if (payDate < lockDate)
       throw new BadRequestException("The pay day must be on or after the selected input lock day.");
+  }
+
+  private async validateYtdImport(client: import("pg").PoolClient, tenant: string, data: Record<string, unknown>) {
+    const stored = await client.query<{ data: Record<string, unknown> }>(
+      "SELECT data FROM core_company_setup_settings WHERE tenant_id=$1 AND step_key='details'", [tenant]);
+    const details = stored.rows[0]?.data ?? {};
+    const history = await this.options.selectedName(client, tenant, "details", "payroll_history", details.payroll_history);
+    if (history === "First payroll will be on ZefoHR") return;
+    const lastMonth = monthNumber(details.last_month_paid);
+    if (lastMonth === null)
+      throw new BadRequestException("Choose the last month paid elsewhere in Company details first.");
+    const firstMonth = monthNumber(data.covered_from);
+    if (firstMonth === null) throw new BadRequestException("Choose the first month covered.");
+    // The tax year runs from April to March.
+    const yearStart = lastMonth - ((lastMonth % 12) + 9) % 12;
+    if (firstMonth < yearStart || firstMonth > lastMonth)
+      throw new BadRequestException("The first month covered must be in the same tax year as the last month paid, and not after it.");
+    const active = await client.query<{ id: string; master_key: string }>(
+      `SELECT id,master_key FROM core_company_setup_option_masters
+       WHERE master_key LIKE 'company-setup:ytd-import:%' AND is_active=true
+         AND (tenant_id IS NULL OR tenant_id=$1)`, [tenant]);
+    const allowed = (field: string, value: unknown) => active.rows.some((row) =>
+      row.id === value && row.master_key === `company-setup:ytd-import:${field}`);
+    if (!allowed("source", data.source)) throw new BadRequestException("Choose where the year-to-date figures come from.");
+    if (!Array.isArray(data.figures) || !data.figures.length || !data.figures.every((figure) => allowed("figures", figure)))
+      throw new BadRequestException("Choose at least one year-to-date figure from the list.");
+    if (!allowed("mismatch_rule", data.mismatch_rule))
+      throw new BadRequestException("Choose what happens when the totals do not match.");
   }
 
   private async validateLocations(client: import("pg").PoolClient, tenant: string, data: Record<string, unknown>) {

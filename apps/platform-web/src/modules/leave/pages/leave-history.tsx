@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { History } from "lucide-react";
 import { api } from "../../../lib/api";
 
@@ -19,7 +19,7 @@ const labels: Record<HistoryItem["event_type"],string> = {
   cancelled:"Request cancelled",
 };
 
-export function LeaveHistory({requestId}:{requestId:string}) {
+export function LeaveHistory({requestId,children}:{requestId:string;children?:ReactNode}) {
   const [open,setOpen]=useState(false);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
@@ -31,17 +31,20 @@ export function LeaveHistory({requestId}:{requestId:string}) {
     catch(problem){setError(problem instanceof Error?problem.message:"Could not load approval history.");}
     finally{setLoading(false);}
   };
-  return <div className="leave-history">
-    <button className="secondary-button" type="button" aria-expanded={open} onClick={()=>void load()}><History size={13}/>{open?"Hide history":"History"}</button>
-    {open&&<div className="leave-history-panel" aria-live="polite">
+  return <>
+    <div className="lv-row-actions">
+      <button className="lv-button" type="button" aria-expanded={open} onClick={()=>void load()}><History size={13}/>{open?"Hide history":"History"}</button>
+      {children}
+    </div>
+    {open&&<div className="lv-history" aria-live="polite">
       {loading?<small>Loading history…</small>:error?<small className="form-error">{error}</small>:items.length===0?<small>No workflow history is available.</small>:
         <ol>{items.map((item,index)=><li key={`${item.created_at}-${index}`}>
-          <span className={`leave-history-marker ${item.event_type}`} aria-hidden="true"/>
+          <span className={`is-${item.event_type}`} aria-hidden="true"/>
           <div><strong>{labels[item.event_type]??item.event_type}</strong>
             <small>{item.actor_name||"Earlier system record"} · {new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date(item.created_at))}</small>
             {item.note&&<p>{item.note}</p>}
           </div>
         </li>)}</ol>}
     </div>}
-  </div>;
+  </>;
 }

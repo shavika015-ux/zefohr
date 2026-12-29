@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { HRMS_ROLE_TEMPLATES } from "../../platform-api/src/security/hrms-role-catalog";
 
 const user = {
   id: "test-user", tenantId: "test-tenant", fullName: "Preview Reviewer",
@@ -22,7 +23,8 @@ const second = { ...first, payment_id: "PAY-2026-000002", status: "failed", invo
 async function configured(
   page: Page,
   role = "owner",
-  permissionCodes: string[] = [],
+  // The same permissions the API gives this role, unless a test needs a narrower set.
+  permissionCodes: readonly string[] = HRMS_ROLE_TEMPLATES.find((template) => template.userRole === role)?.permissions ?? [],
   userOverrides: Record<string, unknown> = {},
 ) {
   await page.route("**/platform/api/v1/**", async (route) => {
@@ -31,7 +33,7 @@ async function configured(
     const json = (value: unknown, status = 200) => route.fulfill({ status, json: value });
     if (path === "/readyz") return json({ status: "ready" });
     if (path === "/auth/me") return json({
-      user: { ...user, role, permissionCodes, ...userOverrides }, csrf_token: "csrf-fixture",
+      user: { ...user, role, permissionCodes, enabledModules: ["hrms_core", "attendance", "leave", "payroll", "recruitment"], ...userOverrides }, csrf_token: "csrf-fixture",
     });
     if (path === "/auth/logout") return json({ success: true });
     if (path === "/portal/subscription") return json(subscription);
@@ -67,7 +69,8 @@ test("unconfigured workspace shows an honest setup state without fake billing", 
 });
 
 test("approved workspace shows API-provided plan and module entitlements", async ({ page }, testInfo) => {
-  await configured(page);
+  // Without HR permissions the owner home is the subscription overview.
+  await configured(page, "owner", []);
   await page.goto("/platform/");
   await expect(page.getByRole("heading", { name: "Welcome, Preview" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "HRMS Core", exact: true })).toBeVisible();
@@ -340,13 +343,18 @@ test("manager home shows scoped team attendance and leave actions", async ({ pag
   await page.screenshot({ path: testInfo.outputPath("manager-dashboard.png"), fullPage: true });
 });
 
-test("signed-out visitors can sign in and sign out without storing tokens in web storage", async ({ page }) => {
+test("signed-out visitors can sign in and sign out without storing tokens in web storage", async ({ page, isMobile }) => {
+  // The app loads the profile again after sign-in, so accept it from then on.
+  let signedIn = false;
   await configured(page);
-  await page.route("**/platform/api/v1/auth/me", (route) => route.fulfill({ status: 401, json: { message: "Authentication required." } }));
+  await page.route("**/platform/api/v1/auth/me", (route) => signedIn
+    ? route.fulfill({ json: { user, csrf_token: "csrf-fixture" } })
+    : route.fulfill({ status: 401, json: { message: "Authentication required." } }));
   await page.route("**/platform/api/v1/auth/csrf", (route) => route.fulfill({ status: 401, json: { message: "Session expired." } }));
   await page.route("**/platform/api/v1/auth/login", (route) => {
     const body = route.request().postDataJSON();
     expect(body.identifier).toBe("reviewer@example.test");
+    signedIn = true;
     return route.fulfill({ json: { user, csrf_token: "csrf-fixture" } });
   });
   await page.route("**/platform/api/v1/auth/logout", (route) => {
@@ -354,15 +362,20 @@ test("signed-out visitors can sign in and sign out without storing tokens in web
     return route.fulfill({ json: { success: true } });
   });
   await page.goto("/platform/login");
-  await expect(page.getByRole("heading", { name: "One place for every part of your people operations" })).toBeVisible();
+  // Phones show the sign-in card without the brand slides.
+  if (!isMobile) await expect(page.getByRole("heading", { name: "One place for every part of your people operations" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign up now" })).toHaveAttribute("href", "/register?mode=trial");
   await expect(page.getByRole("button", { name: /Google|Microsoft|Apple/ })).toHaveCount(0);
   await page.getByLabel("Email address or employee ID", { exact: true }).fill("reviewer@example.test");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Password", { exact: true }).fill("FixturePassword123");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Welcome, Preview." })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  await expect(page.getByRole("heading", { name: "Welcome, Preview" })).toBeVisible();
+  // Only display preferences may be kept in the browser.
+  const stored = await page.evaluate(() => ({ ...localStorage, ...sessionStorage }));
+  expect(Object.keys(stored).filter((key) => !key.startsWith("zefohr_ui_"))).toEqual([]);
+  expect(JSON.stringify(stored)).not.toMatch(/csrf-fixture|FixturePassword123/);
+  await page.getByRole("button", { name: /^Account menu for/ }).click();
   await page.getByRole("button", { name: /Sign out/ }).click();
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });
@@ -410,7 +423,7 @@ test("payment drawer, failure filters, pagination, invoice and CSV downloads wor
   expect((await csv).suggestedFilename()).toBe("zefohr-payment-history.csv");
 });
 
-test("employee sessions never request billing endpoints or see billing navigation", async ({ page, isMobile }) => {
+test("employee sessions never request billing endpoints or see billing navigation", async ({ page }) => {
   let billingCalls = 0;
   page.on("request", (request) => {
     if (request.url().includes("/portal/")) billingCalls++;
@@ -420,22 +433,26 @@ test("employee sessions never request billing endpoints or see billing navigatio
     json: { employee: { full_name: "Preview Reviewer" }, items: [] },
   }));
   await page.goto("/platform/my-onboarding");
-  await expect(page.getByRole("heading", { name: "My onboarding." })).toBeVisible();
-  if (isMobile) await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("heading", { name: "My onboarding", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Payment history", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "My onboarding", exact: true })).toBeVisible();
+  for (const path of ["payments", "subscription"]) {
+    await page.goto(`/platform/${path}`);
+    await expect(page.getByRole("heading", { name: "This page isn’t available for your role." })).toBeVisible();
+  }
   expect(billingCalls).toBe(0);
 });
 
-test("HR administrators can access HR pages without billing or owner controls", async ({ page, isMobile }) => {
+test("HR administrators can access HR pages without billing or owner controls", async ({ page }) => {
   await configured(page, "hr_admin");
   await page.goto("/platform/");
-  await expect(page.getByRole("heading", { name: "Your HR workspace" })).toBeVisible();
-  if (isMobile) await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("button", { name: "HRMS", exact: true })).toHaveAttribute("aria-expanded","true");
-  await expect(page.getByRole("link", { name: "Employee Master", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Preview\.$/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Payment history", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Team access", exact: true })).toHaveCount(0);
+  await page.goto("/platform/employees");
+  await expect(page.getByRole("region", { name: "Employee directory controls" })).toBeVisible();
+  for (const path of ["payments", "subscription", "team"]) {
+    await page.goto(`/platform/${path}`);
+    await expect(page.getByRole("heading", { name: "This page isn’t available for your role." })).toBeVisible();
+  }
 });
 
 test("HR can create onboarding steps and track employee progress", async ({ page }) => {
@@ -471,13 +488,13 @@ test("HR can create onboarding steps and track employee progress", async ({ page
     return json({ message: "Unexpected onboarding endpoint" }, 404);
   });
   await page.goto("/platform/onboarding");
-  await expect(page.getByRole("heading", { name: "Onboarding." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Onboarding", exact: true })).toBeVisible();
   await page.locator(".onboarding-form select").selectOption(employee.id);
   await page.getByLabel("Step title").fill("Review the employee handbook");
   await page.getByLabel("Instructions").fill("Read the guide and note any questions.");
   await page.getByLabel("Due date").fill("2026-11-25");
   await page.getByRole("button", { name: "Add step" }).click();
-  await expect(page.getByRole("status")).toHaveText("Onboarding step added.");
+  await expect(page.locator(".success-banner[role='status']")).toHaveText("Onboarding step added.");
   await expect(page.getByText("Review the employee handbook", { exact: true })).toBeVisible();
   expect(submitted).toMatchObject({
     employee_id: employee.id,
@@ -510,7 +527,7 @@ test("employees see and update only their own onboarding steps", async ({ page }
     return json({ message: "Unexpected employee onboarding endpoint" }, 404);
   });
   await page.goto("/platform/my-onboarding");
-  await expect(page.getByRole("heading", { name: "My onboarding." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My onboarding", exact: true })).toBeVisible();
   await expect(page.getByText("Review the first-week guide.")).toBeVisible();
   await page.getByLabel("Progress for Read the employee handbook").selectOption("completed");
   await expect(page.locator(".success-banner[role='status']")).toHaveText("Progress saved for “Read the employee handbook”.");
@@ -583,11 +600,11 @@ test("HR can close an offboarding case only after its date and checklist are com
   });
 
   await page.goto("/platform/offboarding");
-  await expect(page.getByRole("heading", { name: "Offboarding." })).toBeVisible();
-  await page.getByLabel("Employee").selectOption(employee.id);
+  await expect(page.getByRole("heading", { name: "Offboarding", exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: /^Employee/ }).selectOption(employee.id);
   await page.getByLabel("Last working day").fill("2026-11-18");
   await page.getByRole("button", { name: "Start case" }).click();
-  await expect(page.getByRole("status")).toContainText("Offboarding case created");
+  await expect(page.locator(".success-banner[role='status']")).toContainText("Offboarding case created");
   expect(submitted?.tasks).toHaveLength(3);
   await expect(page.getByRole("heading", { name: employee.full_name })).toBeVisible();
   await expect(page.getByRole("button", { name: "Complete offboarding" })).toBeDisabled();
@@ -597,12 +614,12 @@ test("HR can close an offboarding case only after its date and checklist are com
   }
   await expect(page.getByRole("button", { name: "Complete offboarding" })).toBeEnabled();
   await page.getByRole("button", { name: "Complete offboarding" }).click();
-  await expect(page.getByRole("status")).toContainText("now marked terminated");
+  await expect(page.locator(".success-banner[role='status']")).toContainText("now marked terminated");
   await expect(page.locator(".offboarding-case-heading .hr-status")).toHaveText("Completed");
   expect(completed).toBe(true);
 });
 
-test("workspace owners can invite and resend a member setup email", async ({ page }) => {
+test("workspace owners can invite a member by email", async ({ page }) => {
   const memberId = "20000000-0000-4000-8000-000000000011";
   let member = {
     id: memberId,
@@ -618,6 +635,10 @@ test("workspace owners can invite and resend a member setup email", async ({ pag
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/platform/api/v1", "");
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
+    if (path === "/hrms/users/roles") return json({
+      roles: HRMS_ROLE_TEMPLATES.map((role) => ({ ...role, base_role: role.userRole, is_custom: false })),
+      permissions: [], assignable_user_permissions: [],
+    });
     if (path === "/hrms/users" && route.request().method() === "GET") {
       return json({ items: [member], next_cursor: null });
     }
@@ -627,26 +648,21 @@ test("workspace owners can invite and resend a member setup email", async ({ pag
       expect(body.email).toBe("sam@example.test");
       return json({ ...member, invitation_email_sent: true });
     }
-    if (path === `/hrms/users/${memberId}/resend-invitation`) {
-      expect(route.request().method()).toBe("POST");
-      return json({ accepted: true, invitation_email_sent: true });
-    }
     return json({ message: "Unexpected team endpoint" }, 404);
   });
   await page.goto("/platform/team");
-  await expect(page.getByRole("heading", { name: "Team access." })).toBeVisible();
-  await page.getByRole("button", { name: "Invite member" }).click();
-  await page.getByLabel("Full name").fill("Sam Taylor");
-  await page.getByLabel("Email address").fill("sam@example.test");
-  await page.locator(".hr-form-grid select").selectOption("employee");
-  await page.getByRole("button", { name: "Send invitation", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Invitation sent to sam@example.test.");
-  await page.getByRole("button", { name: "Resend invitation" }).click();
-  await expect(page.getByRole("status")).toHaveText("A new setup invitation was sent to sam@example.test.");
+  await expect(page.getByRole("heading", { name: "Roles", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "+ Invite user" }).click();
+  await page.getByLabel(/^Name/).fill("Sam Taylor");
+  await page.getByLabel(/^Work email/).fill("sam@example.test");
+  await page.getByRole("combobox", { name: /^Role/ }).selectOption("employee");
+  await page.getByRole("button", { name: "Send invite", exact: true }).click();
+  await expect(page.locator(".success-banner[role='status']")).toHaveText("Invitation sent to sam@example.test.");
 });
 
 test("workspace stays within desktop, tablet and mobile widths and mobile navigation works", async ({ page }, testInfo) => {
-  await configured(page);
+  // Without HR permissions the owner home is the subscription overview.
+  await configured(page, "owner", []);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/platform/");
   await expect(page.getByRole("heading", { name: "Welcome, Preview" })).toBeVisible();
@@ -697,9 +713,9 @@ test("attendance screen records and updates a daily employee record", async ({ p
     return json({ message: "Unexpected test endpoint" }, 404);
   });
   await page.goto("/platform/attendance");
-  await expect(page.getByRole("heading", { name: "Attendance." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Attendance", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Record attendance" }).click();
-  await page.getByLabel("Employee").selectOption(employee.id);
+  await page.getByRole("combobox", { name: /^Employee/ }).selectOption(employee.id);
   await page.getByLabel("Work date").fill("2026-11-17");
   await page.getByLabel("Check-in").fill("2026-11-17T09:00");
   await page.getByLabel("Check-out").fill("2026-11-17T17:30");
@@ -749,12 +765,12 @@ test("HR can configure workdays, add a holiday and create a default shift", asyn
     return json({ message: "Unexpected test endpoint" }, 404);
   });
   await page.goto("/platform/work-schedule");
-  await expect(page.getByRole("heading", { name: "Work schedule." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Work schedule", exact: true })).toBeVisible();
   await expect(page.getByText("Using the built-in workweek defaults")).toBeVisible();
   await page.getByLabel("Time zone").fill("UTC");
   await page.getByLabel("Saturday").check();
   await page.getByRole("button", { name: "Save calendar rules" }).click();
-  await expect(page.getByText("Work calendar settings saved.")).toBeVisible();
+  await expect(page.getByText("Attendance and schedule settings saved.")).toBeVisible();
   await expect.poll(() => settings.timezone).toBe("UTC");
   await page.getByRole("button", { name: "Holidays" }).click();
   await page.getByLabel("Holiday name").fill("Founders Day");
@@ -815,7 +831,7 @@ test("HR can copy a published holiday template into an independent company calen
   expect(requestBody?.location_ids).toEqual([location.id]);
 });
 
-test("employee directory filters by employment type and loads the next page", async ({ page, isMobile }) => {
+test("employee directory filters by status and opens the next page", async ({ page, isMobile }) => {
   const contractor = {
     id: "20000000-0000-4000-8000-000000000021",
     employee_code: "C-101",
@@ -840,9 +856,9 @@ test("employee directory filters by employment type and loads the next page", as
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
     if (path === "/hrms/core/employees") {
       employeeCalls.push(url);
-      return json(url.searchParams.has("cursor")
-        ? { items: [nextContractor], next_cursor: null }
-        : { items: [contractor], next_cursor: "contractors-next" });
+      return json(url.searchParams.get("page") === "2"
+        ? { items: [nextContractor], next_cursor: null, total: 11, page: 2, total_pages: 2 }
+        : { items: [contractor], next_cursor: null, total: 11, page: 1, total_pages: 2 });
     }
     if (path === "/hrms/core/departments") return json({ items: [], next_cursor: null });
     if (path === "/hrms/core/designations" || path === "/hrms/core/locations") return json({ items: [], next_cursor: null });
@@ -850,15 +866,16 @@ test("employee directory filters by employment type and loads the next page", as
     return json({ message: "Unexpected employee endpoint" }, 404);
   });
   await page.goto("/platform/employees");
-  await expect(page.getByRole("heading", { name: "Employee Master." })).toBeVisible();
-  await page.getByLabel("Employment type").selectOption("contractor");
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("region", { name: "Employee directory controls" })).toBeVisible();
+  await page.getByRole("button", { name: /^Status filter:/ }).click();
+  await page.getByRole("option", { name: "Active", exact: true }).click();
   const employeeList = page.locator(isMobile ? ".employee-mobile-card" : ".hr-table tbody tr");
   await expect(employeeList.getByText("Jordan Lee", { exact: true })).toBeVisible();
-  expect(employeeCalls.filter((url) => url.searchParams.has("employment_type")).at(-1)?.searchParams.get("employment_type")).toBe("contractor");
-  await page.getByRole("button", { name: "Load more employees" }).click();
+  const filtered = () => employeeCalls.filter((url) => url.searchParams.has("page") && url.searchParams.has("status")).at(-1)?.searchParams;
+  await expect.poll(() => filtered()?.get("status")).toBe("active");
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(employeeList.getByText("Avery Singh", { exact: true })).toBeVisible();
-  expect(employeeCalls.filter((url) => url.searchParams.has("employment_type")).at(-1)?.searchParams.get("cursor")).toBe("contractors-next");
+  expect(filtered()?.get("page")).toBe("2");
 });
 
 test("HR can create and edit an employee with validated core work details", async ({ page, isMobile }, testInfo) => {
@@ -873,7 +890,7 @@ test("HR can create and edit an employee with validated core work details", asyn
   let record: Record<string, unknown> | null = null;
   let createBody: Record<string, unknown> | null = null;
   let updateBody: Record<string, unknown> | null = null;
-  await configured(page,"owner",["hrms.employees.view","hrms.employees.create","hrms.masters.view"]);
+  await configured(page,"owner",["hrms.employees.view","hrms.employees.create","hrms.employees.edit","hrms.masters.view"]);
   const savedSections: string[] = [];
   await page.route("**/platform/api/v1/hrms/**", async (route) => {
     const url = new URL(route.request().url());
@@ -992,17 +1009,16 @@ test("HR can create and edit an employee with validated core work details", asyn
   if (isMobile) {
     await page.getByRole("button", { name: "Edit employee" }).click();
   } else {
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.locator("summary[aria-label='Actions for Riya Kapoor']").click();
+    await page.getByRole("menuitem", { name: "Edit employee" }).click();
   }
-  await form.getByRole("button",{name:"Section 4: Assignments",exact:true}).click();
+  await page.locator(".employee-wall").getByRole("button", { name: "Edit" }).click();
   await form.getByLabel("Job title").fill("Senior People Operations Specialist");
-  await form.getByRole("button",{name:"Section 5: Statutory Information",exact:true}).click();
   await expect(form.locator("#ew-pan")).toHaveValue("");
   await expect(form.locator("#ew-aadhaar")).toHaveValue("");
   await form.getByRole("checkbox",{name:"Remove saved PAN",exact:false}).check();
-  await form.getByRole("button",{name:"Section 6: Pay Structure",exact:true}).click();
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("status")).toHaveText("Employee record updated.");
+  await expect(page.locator(".success-banner[role='status']")).toHaveText("Employee record updated.");
   expect(updateBody).toMatchObject({ job_title: "Senior People Operations Specialist",pan:null });
   expect(updateBody).not.toHaveProperty("aadhaar");
 });
@@ -1040,12 +1056,17 @@ test("employee profile shows dated history and accepts a new work change", async
     if (path === `/hrms/core/employees/${employeeId}` && route.request().method() === "GET") {
       return json({ employee, history });
     }
+    if (path === "/hrms/masters/document-types") return json({
+      items: [{ id: "type-offer", name: "Offer letter", status: "active", applicable_employee_types: "", allowed_formats: "pdf", max_size_mb: 5 }],
+      total: 1, page: 1, page_size: 100,
+    });
     if (path === `/hrms/core/employees/${employeeId}/documents` && route.request().method() === "GET") {
       return json({ items: documents });
     }
     if (path === `/hrms/core/employees/${employeeId}/documents` && route.request().method() === "POST") {
       expect(route.request().headers()["content-type"]).toBe("application/octet-stream");
       expect(route.request().headers()["x-file-name"]).toBe("offer.pdf");
+      expect(route.request().headers()["x-document-type-id"]).toBe("type-offer");
       expect(route.request().headers()["x-file-media-type"]).toBe("application/pdf");
       expect(route.request().postDataBuffer()).toEqual(documentBytes);
       documents = [{
@@ -1075,13 +1096,15 @@ test("employee profile shows dated history and accepts a new work change", async
     return json({ message: "Unexpected employee history endpoint" }, 404);
   });
   await page.goto("/platform/employees");
-  await page.getByRole("button", { name: isMobile ? "View profile" : "Profile" }).click();
-  await expect(page.getByRole("heading", { name: "Jordan Lee" })).toBeVisible();
-  await page.getByRole("button",{name:"Documents",exact:true}).click();
-  await expect(page.getByText("No employee documents have been uploaded.")).toBeVisible();
-  await page.getByLabel("Upload document").setInputFiles({
+  await page.getByRole("button", { name: isMobile ? "View profile" : /^Jordan Lee/ }).click();
+  await expect(page.getByRole("heading", { name: /Jordan Lee/ }).first()).toBeVisible();
+  await page.getByRole("tab",{name:"Files",exact:true}).click();
+  await expect(page.getByText("No employee files have been uploaded.")).toBeVisible();
+  await page.getByRole("combobox", { name: /^Document type/ }).selectOption("type-offer");
+  await page.getByLabel(/^Choose file/).setInputFiles({
     name: "offer.pdf", mimeType: "application/pdf", buffer: documentBytes,
   });
+  await page.getByRole("button", { name: "Upload document" }).click();
   await expect(page.getByText("Employee document uploaded.")).toBeVisible();
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Preview offer.pdf" })).toBeVisible();
@@ -1089,8 +1112,9 @@ test("employee profile shows dated history and accepts a new work change", async
   await page.getByRole("button", { name: "Download", exact: true }).click();
   expect((await documentDownload).suggestedFilename()).toBe("offer.pdf");
   await page.getByRole("button", { name: "Close document preview" }).click();
-  await page.getByRole("button",{name:"Employment history",exact:true}).click();
+  await page.getByRole("tab",{name:"Career History",exact:true}).click();
   await expect(page.getByText("Employee ID E-401", { exact: true })).toBeVisible();
+  await page.getByText("Add an employment change").click();
   await page.getByLabel("Change type").selectOption("promotion");
   await page.getByLabel("Effective date").fill("2026-11-01");
   await page.getByLabel("Details").fill("Promoted to Senior People Partner.");
@@ -1130,18 +1154,18 @@ test("organization designations can be created, archived and restored", async ({
     return json({ message: "Unexpected designation endpoint" }, 404);
   });
   await page.goto("/platform/designations");
-  await expect(page.getByRole("heading", { name: "Designations." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Designations", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add designation", exact: true }).click();
   await page.getByLabel("Designation name").fill("People Partner");
-  await page.getByLabel("Level or grade").fill("L3");
+  await page.getByLabel("Legacy level text").fill("L3");
   await page.getByRole("button", { name: "Create designation" }).click();
   await expect(page.getByText("People Partner", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Designation archived.");
+  await expect(page.locator(".success-banner[role='status']")).toHaveText("Designation archived.");
   await page.getByLabel("Show archived").check();
   await expect(page.getByText("Archived", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Restore", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Designation restored.");
+  await expect(page.locator(".success-banner[role='status']")).toHaveText("Designation restored.");
   expect(designation?.archived_at).toBeNull();
 });
 
@@ -1217,7 +1241,7 @@ test("work locations keep country and time zone while being archived", async ({ 
   await page.getByRole("button", { name: "Create location" }).click();
   await expect(page.getByText("Noida Office", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Work location archived.");
+  await expect(page.locator(".success-banner[role='status']")).toHaveText("Work location archived.");
   expect(submitted).toMatchObject({ country_code: "IN", timezone: "Asia/Kolkata", city: "Noida" });
 });
 
@@ -1249,14 +1273,14 @@ test("departments with employees can be archived and restored without deleting a
     return json({ message: "Unexpected department endpoint" }, 404);
   });
   await page.goto("/platform/departments");
-  await expect(page.getByRole("heading", { name: "Departments." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Departments", exact: true })).toBeVisible();
   await expect(page.getByText(/2 employees/)).toBeVisible();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Department archived.");
+  await expect(page.locator(".success-banner[role='status']")).toHaveText("Department archived.");
   await page.getByLabel("Show archived").check();
   await expect(page.getByText("Archived", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Restore", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Department restored.");
+  await expect(page.locator(".success-banner[role='status']")).toHaveText("Department restored.");
   expect(department.employee_count).toBe(2);
   expect(department.archived_at).toBeNull();
 });
@@ -1298,7 +1322,7 @@ test("reporting structure includes every page of the tenant and filters through 
     });
   });
   await page.goto("/platform/reporting-structure");
-  await expect(page.getByRole("heading", { name: "Reporting structure." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reporting structure", exact: true })).toBeVisible();
   await expect(page.locator(".reporting-stat").first()).toContainText("4");
   await expect(page.getByText("Maya Shah", { exact: true })).toBeVisible();
   expect(cursors).toContain("org-chart-next");
@@ -1345,9 +1369,9 @@ test("leave requests can be added and approved by an administrator", async ({ pa
     return json({ message: "Unexpected test endpoint" }, 404);
   });
   await page.goto("/platform/leave");
-  await expect(page.getByRole("heading", { name: "Leave." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Leave", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add request" }).click();
-  await page.getByLabel("Employee").selectOption(employee.id);
+  await page.getByRole("combobox", { name: /^Employee/ }).selectOption(employee.id);
   await page.getByLabel("From").fill("2026-12-01");
   await page.getByLabel("Through").fill("2026-12-02");
   await page.getByLabel("Reason").fill("Annual leave");
@@ -1726,7 +1750,7 @@ test("HR can configure accrual rules and employee leave balances", async ({ page
   await page.getByLabel("Accrual mode").selectOption("annual");
   await page.getByLabel("Days per interval").fill("12");
   await page.getByRole("button", { name: "Create leave type" }).click();
-  await expect(page.getByRole("status")).toContainText("Leave type created");
+  await expect(page.locator(".success-banner[role='status']")).toContainText("Leave type created");
   await page.getByRole("tab", { name: "Balances" }).click();
   await expect(page.getByText("Jordan Lee", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Set up" }).click();
@@ -1774,12 +1798,12 @@ test("employees submit leave for their own profile, view history and cancel pend
   await page.getByLabel("Through").fill("2099-05-02");
   await page.getByLabel("Reason").fill("Family plans");
   await page.getByRole("button", { name: "Submit request" }).click();
-  await expect(page.getByRole("status")).toContainText("Leave request submitted");
+  await expect(page.getByRole("status").filter({ hasText: "Leave request submitted" })).toBeVisible();
   expect(submitted).not.toHaveProperty("employee_id");
   await page.getByRole("button", { name: "History" }).click();
   await expect(page.getByText("Request submitted", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel request" }).click();
-  await expect(page.getByRole("status")).toContainText("Leave request cancelled");
+  await expect(page.getByRole("status").filter({ hasText: "Leave request cancelled" })).toBeVisible();
   await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
 });
 
@@ -1854,7 +1878,7 @@ test("payroll administrators configure and archive employer-defined setup", asyn
   await page.getByRole("textbox",{name:"Name",exact:true}).fill("Operations");
   await page.getByLabel("Currency code").fill("INR");
   await page.getByRole("button",{name:"Create pay group"}).click();
-  await expect(page.getByRole("status")).toContainText("Pay group created");
+  await expect(page.getByRole("status").filter({ hasText: "Pay group created" })).toBeVisible();
   await expect(page.getByText("Operations",{exact:true})).toBeVisible();
   await page.goto("/platform/payroll/salary-components");
   await page.getByRole("link",{name:"Add salary component"}).click();

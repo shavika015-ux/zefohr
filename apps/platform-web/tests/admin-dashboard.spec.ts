@@ -56,4 +56,6 @@ test("Super Admin dashboard matches the supplied layout with saved records only"
   await expect(page.locator(".adm-card.is-attention tbody tr")).toHaveCount(9);
   await expect(page.getByRole("heading", { name: "Pending approvals, 31" })).toBeVisible();
   await expect(page.locator(".adm-row .adm-card")).toHaveCount(11);
+  await expect(page.getByRole("link", { name: "Invite user" })).toHaveAttribute("href", "/platform/team");
+  await expect(page.getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/platform/team");
 });

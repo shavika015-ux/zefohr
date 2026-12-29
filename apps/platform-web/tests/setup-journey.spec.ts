@@ -8,7 +8,7 @@ const user = {
   role: "owner",
   activeRoleCode: "super_admin",
   workspaceName: "Northwind India",
-  permissionCodes: ["hrms.masters.view", "hrms.masters.edit", "hrms.payroll.setup", "hrms.employees.view"],
+  permissionCodes: ["hrms.masters.view", "hrms.masters.edit", "hrms.payroll.setup", "hrms.employees.view", "hrms.employees.edit"],
   enabledModules: ["hrms_core", "attendance", "leave", "payroll"],
   availableRoles: [{ code: "super_admin", name: "Super Admin" }],
 };
@@ -161,6 +161,8 @@ async function configure(page: Page, requested: string[], ready = false, initial
       }));
       return json({ items, total: items.length });
     }
+    // No shared lists here, so the page uses the company's own geography masters.
+    if (path.startsWith("/hrms/core/locations/global-geography/")) return json({ items: [] });
     if (path === "/hrms/core/locations/extensions/meta") {
       return json({ ready: true, validation_date: "2026-12-25", can_seed: false });
     }
@@ -292,6 +294,26 @@ test("Super Admin can open the dashboard before setup is complete", async ({ pag
   await expect(page.locator(".sj-dashboard")).toBeVisible();
 });
 
+test("every admin tab keeps My Space in the top bar", async ({ page }, testInfo) => {
+  await configure(page, [], true);
+  await page.route("**/platform/api/v1/hrms/users/roles", (route) => route.fulfill({ json: { roles: [], permissions: [], assignable_user_permissions: [] } }));
+  await page.route(/\/platform\/api\/v1\/hrms\/.*approval-workflows/, (route) => route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 100 } }));
+  for (const path of ["", "team", "company-setup", "locations?setupReturn=locations&create=1", "locations", "masters/approval-workflows", "settings/more"]) {
+    await page.goto(`/platform/${path}`);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator(".topbar-space-tab")).toHaveText("My Space");
+    await expect(page.locator(".topbar-page-title")).toHaveCount(0);
+    await expect(page.locator(".module-page-tabs")).toHaveCount(0);
+    const tabs = page.getByRole("navigation", { name: "Admin pages" });
+    await expect(tabs).toHaveCount(1);
+    await expect(tabs.getByRole("link")).toHaveText(["Admin dashboard", "Users and roles", "Company setup", "Locations", "Workflows", "Settings"]);
+    await expect(tabs.locator("[aria-current=page]")).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath(`${path.replace(/\W+/g, "-") || "home"}.png`) });
+  }
+  await page.goto("/platform/employees");
+  await expect(page.locator(".topbar-page-title")).toHaveText("Employees");
+});
+
 test("completed setup shows a dashboard button and opens the dashboard", async ({ page }, testInfo) => {
   await configure(page, [], true);
   await page.goto("/platform/getting-started");
@@ -330,7 +352,7 @@ test("the PDF setup journey links to existing setup pages and reports unavailabl
     navigation: getComputedStyle(document.querySelector(".sidebar")!).backgroundColor,
   }));
   expect(shellColors.header).toBe(shellColors.navigation);
-  expect(shellColors.header).toBe("rgb(8, 28, 81)");
+  expect(shellColors.header).toBe("rgb(0, 41, 122)");
   await page.screenshot({ path: testInfo.outputPath("getting-started.png"), fullPage: true });
   await expect(page.getByRole("link", { name: "Continue setup" })).toHaveAttribute("href", "/platform/company-setup");
   await expect(page.getByRole("heading", { name: "Set up your company" })).toBeVisible();
@@ -338,7 +360,7 @@ test("the PDF setup journey links to existing setup pages and reports unavailabl
 
   await expect(page.getByRole("heading", { name: "Set up your company", exact: true })).toBeVisible();
   if (await page.evaluate(() => window.innerWidth > 960)) {
-    await expect(page.locator(".topbar-page-title")).toHaveText("Company setup");
+    await expect(page.getByRole("navigation", { name: "Workspace spaces" }).getByRole("link", { name: "My Space" })).toBeVisible();
   }
   await expect(page.locator(".module-page-tabs")).toHaveCount(0);
   const progressCount = await page.evaluate(() => window.innerWidth <= 800);
@@ -457,7 +479,7 @@ test("setup-return Add location uses master data and returns the saved location 
   });
   await page.goto("/platform/locations?create=1&setupReturn=locations&selected=location-1&company=company-1");
 
-  await expect(page.locator(".topbar-page-title")).toHaveText("Company setup");
+  await expect(page.locator(".topbar-page-title")).toHaveCount(0);
   await expect(page.locator(".module-page-tabs")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Locations and registrations" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Add location" })).toBeVisible();
@@ -714,11 +736,15 @@ test("salary component setup uses the master entries and saves rule changes ther
 test("save and next stores the step's choices and moves on; skip stores nothing", async ({ page }) => {
   const requested: string[] = [];
   await configure(page, requested);
+  const options = page.waitForResponse((response) => response.url().endsWith("/hrms/company-setup/options"));
   await page.goto("/platform/company-setup?step=11");
+  const { items } = await (await options).json() as { items: Array<{ id: string; master_key: string }> };
+  const sections = items.filter((option) => option.master_key === "company-setup:portal:sections").map((option) => option.id);
+  expect(sections).toHaveLength(2);
   await page.getByRole("button", { name: "80D" }).click();
   const saved = page.waitForRequest((request) => request.method() === "PUT" && request.url().endsWith("/hrms/company-setup/portal"));
   await page.getByRole("button", { name: "Save and next" }).click();
-  expect((await saved).postDataJSON().data.sections).toEqual(["setup-option-7", "setup-option-8"]);
+  expect((await saved).postDataJSON().data.sections).toEqual(sections);
   await expect(page).toHaveURL(/step=12$/);
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(page).toHaveURL(/step=13$/);
@@ -801,4 +827,46 @@ test("a user who cannot finish setup is not redirected to it", async ({ page }) 
   await page.route("**/platform/api/v1/auth/me", (route) => route.fulfill({ json: { user: { ...user, role: "hr_admin", activeRoleCode: "hr_admin" }, csrf_token: "csrf-test" } }));
   await page.goto("/platform/");
   await expect(page).toHaveURL(/\/platform\/organization$/);
+});
+
+test("YTD import takes its months, figures and mismatch rule from the masters", async ({ page }, testInfo) => {
+  await configure(page, []);
+  const option = (field: string, code: string, name: string, id = `ytd-${code}`) => ({
+    id, master_key: `company-setup:${field}`, code, name, description: null, sort_order: 1, is_active: true, is_system: true,
+  });
+  const month = (field: string, code: string, name: string) => option(field, code, name, `generated-${code}`);
+  await page.route("**/hrms/company-setup/options", (route) => route.fulfill({ json: { items: [
+    month("details:last_month_paid", "2026-06", "June 2026"),
+    month("ytd-import:covered_from", "2026-03", "March 2026"), month("ytd-import:covered_from", "2026-04", "April 2026"),
+    month("ytd-import:covered_from", "2026-05", "May 2026"), month("ytd-import:covered_from", "2026-06", "June 2026"),
+    month("ytd-import:covered_from", "2026-07", "July 2026"),
+    option("ytd-import:source", "previous_provider", "Previous provider"),
+    option("ytd-import:figures", "gross", "Gross"), option("ytd-import:figures", "tds", "TDS"), option("ytd-import:figures", "esi", "ESI"),
+    option("ytd-import:mismatch_rule", "block", "Stop the import until totals match"),
+    option("ytd-import:mismatch_rule", "warn", "Import and show a warning"),
+  ] } }));
+  await page.route("**/hrms/company-setup", (route) => route.fulfill({ json: {
+    ready: true, validatedSteps: [], sensitive: {}, sensitiveStorageReady: true,
+    items: { details: { payroll_history: "Already paid salaries this year", last_month_paid: "generated-2026-06" } },
+  } }));
+  await page.goto("/platform/company-setup?step=13");
+
+  const from = page.getByLabel("First month covered");
+  await expect(from.locator("option")).toHaveText(["April 2026", "May 2026", "June 2026"]);
+  await expect(from).toHaveValue("generated-2026-04");
+  await expect(page.getByLabel(/Last month covered/)).toHaveValue("June 2026");
+  const preview = page.getByRole("region", { name: "Preview" });
+  await expect(preview.locator("th")).toHaveText(["Employee", "Gross", "TDS", "ESI"]);
+  await page.getByRole("button", { name: "✓ ESI" }).click();
+  await expect(preview.locator("th")).toHaveText(["Employee", "Gross", "TDS"]);
+  await from.selectOption("generated-2026-05");
+  await page.getByLabel("If totals do not match").selectOption("ytd-warn");
+  await page.screenshot({ path: testInfo.outputPath("ytd-import.png"), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  const saved = page.waitForRequest((request) => request.method() === "PUT" && request.url().endsWith("/hrms/company-setup/ytd-import"));
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  expect((await saved).postDataJSON().data).toEqual({
+    covered_from: "generated-2026-05", source: "ytd-previous_provider", figures: ["ytd-gross", "ytd-tds"], mismatch_rule: "ytd-warn",
+  });
 });

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 // Synthetic fixtures only. Every API call is intercepted; nothing reaches a shared backend or persists.
-const user = { id: "u-fixture", tenantId: "t-fixture", fullName: "Fixture Admin", email: "hr@example.test", role: "hr_admin",
+const user = { id: "u-fixture", tenantId: "t-fixture", fullName: "Fixture Admin", email: "hr@example.test", role: "hr_admin", enabledModules: ["hrms_core"],
   permissionCodes: ["hrms.masters.view","hrms.masters.import","hrms.masters.create","hrms.masters.edit","hrms.masters.deactivate","hrms.masters.export"] };
 const allow = { view: true, create: true, edit: true, deactivate: true, import: true, export: true };
 const co = (id: string, code: string, status: string, extra: Record<string, unknown> = {}) => ({
@@ -79,15 +79,6 @@ async function mock(page: Page, opts: Opts = {}): Promise<Log> {
 }
 
 // Desktop shows the sidebar; narrow viewports need the topbar toggle and use the mobile nav.
-async function openMenu(page: Page) {
-  const toggle = page.getByRole("button", { name: "Open navigation" });
-  if (await toggle.isVisible()) {
-    await toggle.click();
-    return page.getByRole("navigation", { name: "Mobile workspace navigation" });
-  }
-  return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-}
-
 const configs = [
   { path: "business-units", title: "Business units", singular: "business unit", menu: "Business units" },
   { path: "job-families", title: "Job families", singular: "job family", menu: "Job families" },
@@ -100,10 +91,6 @@ test("Master Data menu links all four organisation reference screens", async ({ 
   await page.goto("/platform/masters/business-units");
   const nav=page.getByRole("navigation",{name:"Master Data pages"});
   for (const c of configs) {
-    if(!await nav.isVisible()){
-      const workspaceNav=await openMenu(page);
-      await workspaceNav.getByRole("button",{name:"Master Data",exact:true}).click();
-    }
     await nav.getByRole("link", { name: c.menu, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/platform/masters/${c.path}$`));
     await expect(page.getByRole("heading", { level: 1 })).toContainText(c.title);
@@ -247,7 +234,7 @@ test("missing usable company shows guidance to Companies and blocks create, impo
   const log = await mock(page, { noUsable: true });
   await page.goto("/platform/masters/business-units");
   await expect(page.getByText("No usable company yet.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Companies" })).toHaveAttribute("href", "/platform/masters/companies");
+  await expect(page.getByRole("link", { name: "Open Manage Account" })).toHaveAttribute("href", "/platform/settings/account");
   for (const name of ["Add business unit", "Import", "Top up from catalogue"]) {
     const buttons = page.getByRole("button", { name, exact: true });
     for (const b of await buttons.all()) await expect(b).toBeDisabled();

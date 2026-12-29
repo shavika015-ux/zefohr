@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, Pencil, Play } from "lucide-react";
-import { Link } from "wouter";
 import { LoadingState } from "../../../components/ui";
 import { api } from "../../../lib/api";
 import { useSession } from "../../../lib/session";
@@ -176,7 +175,7 @@ function Toggle({ label, checked, disabled, onChange }: { label: string; checked
   </label>;
 }
 
-export function ApprovalWorkflowsPage({ embedded = false }: { embedded?: boolean }) {
+export function ApprovalWorkflowsPage() {
   const { user } = useSession();
   const canCreate = Boolean(user?.permissionCodes?.includes("hrms.masters.create"));
   const canEdit = Boolean(user?.permissionCodes?.includes("hrms.masters.edit"));
@@ -423,16 +422,7 @@ export function ApprovalWorkflowsPage({ embedded = false }: { embedded?: boolean
     </section>}
   </div>;
 
-  if (embedded) return body;
   return <section className="adm wf-page" aria-label="Workflows">
-    <nav className="adm-subnav" aria-label="Admin pages">
-      <Link href="/">Admin dashboard</Link>
-      <Link href="/team">Users and roles</Link>
-      <Link href="/company-setup">Company setup</Link>
-      <Link href="/locations?setupReturn=locations&create=1">Locations</Link>
-      <Link href="/masters/approval-workflows" aria-current="page">Workflows</Link>
-      <Link href="/settings/more">Settings</Link>
-    </nav>
     <div className="adm-body">{body}</div>
   </section>;
 }

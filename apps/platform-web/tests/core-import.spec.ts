@@ -33,7 +33,9 @@ async function mockImports(page: Page) {
     if (path === "/readyz") return json({ status: "ready" });
     if (path === "/auth/me") return json({ user, csrf_token: "csrf-import" });
     if (path.endsWith("/fields") && request.method() === "GET") {
-      return json({ title: kind, fields, max_file_bytes: 2 * 1024 * 1024, max_rows: 500 });
+      return json(kind === "employees"
+        ? { title: kind, sheets: [{ name: "Employees", label: "Basic details", repeatable: false, fields }], max_file_bytes: 2 * 1024 * 1024, max_rows: 500, format: "xlsx" }
+        : { title: kind, fields, max_file_bytes: 2 * 1024 * 1024, max_rows: 500 });
     }
     if (path.endsWith("/template") && request.method() === "GET") {
       calls.push({ path, method: request.method() });
@@ -106,7 +108,7 @@ test("department, designation, location and employee masters expose import links
     { path: "/platform/departments", label: "Import" },
     { path: "/platform/designations", label: "Import" },
     { path: "/platform/locations", label: "Import" },
-    { path: "/platform/employees", label: "Import employees" },
+    { path: "/platform/employees", label: "Import" },
   ];
   for (const item of pages) {
     await page.goto(item.path);
@@ -118,6 +120,6 @@ test("employee import keeps sensitive fields out and requires a work email", asy
   await mockImports(page);
   await page.goto("/platform/upload");
   await expect(page.getByRole("heading", { name: "Import employees" })).toBeVisible();
-  await expect(page.getByText(/excludes salary, bank details, PAN, Aadhaar/)).toBeVisible();
+  await expect(page.getByText(/Sensitive values are deliberately excluded from the preview/)).toBeVisible();
   await expect(page.getByText("Work email", { exact: true })).toBeVisible();
 });

@@ -3,8 +3,6 @@ import { Link } from "wouter";
 import { api } from "../../../lib/api";
 import type { Payment, Subscription, User } from "../../../lib/types";
 import { buildGettingStartedSteps, buildGoLiveChecks, loadSnapshot, type GoLiveCheck } from "../../../pages/setup-journey";
-import { TeamUsersPage } from "../../../pages/team-users";
-import { ApprovalWorkflowsPage } from "../pages/approval-workflows";
 import {
   ActivityPanel, AttendancePanel, Donut, HeadcountPanel, Panel, PayrollPanel, PendingPanel, PlanPanel, Sparkline, StatutoryPanel, UpcomingPanel, type Figures,
 } from "./admin-charts";
@@ -101,12 +99,9 @@ function Metric({ tone, label, value, note, children }: { tone: string; label: s
 const Share = ({ percent }: { percent: number }) => <span className="adm-share" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>;
 const settled = (value: string) => value === "Done" || value === "Run" ? "is-good" : /gap/.test(value) ? "is-bad" : value === "Not run" ? "is-wait" : undefined;
 
-type AdminTab = "dashboard" | "users-roles" | "workflows";
-
 export function AdminDashboard({ user, ...own }: { user: User; subscription: Subscription; latest?: Payment }) {
   const [sample] = useState(() => showsSample() ? sampleDashboard : null);
   const { subscription, latest } = sample ?? own;
-  const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [summary, setSummary] = useState<Summary | null>(sample?.summary ?? null);
   const [failed, setFailed] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -171,24 +166,11 @@ export function AdminDashboard({ user, ...own }: { user: User; subscription: Sub
   const covered = statutory.length ? statutory.reduce((sum, row) => sum + row.percent, 0) / statutory.length : null;
 
   return <section className="adm" aria-label="Admin dashboard">
-    <nav className="adm-subnav" aria-label="Admin pages">
-      <button type="button" aria-current={activeTab === "dashboard" ? "page" : undefined} onClick={() => setActiveTab("dashboard")}>Admin dashboard</button>
-      <button type="button" aria-current={activeTab === "users-roles" ? "page" : undefined} onClick={() => setActiveTab("users-roles")}>Users and roles</button>
-      <Link href="/company-setup">Company setup</Link>
-      <Link href="/locations?setupReturn=locations&create=1">Locations</Link>
-      <button type="button" aria-current={activeTab === "workflows" ? "page" : undefined} onClick={() => setActiveTab("workflows")}>Workflows</button>
-      <Link href="/settings/more">Settings</Link>
-    </nav>
     <div className="adm-body">
-    {activeTab === "users-roles"
-      ? <TeamUsersPage />
-      : activeTab === "workflows"
-      ? <ApprovalWorkflowsPage embedded />
-      : <>
       <header className="adm-heading">
         <div><h1>Admin dashboard</h1><p>Company health at a glance. Fix the items below before the next payroll run.</p></div>
         <div className="adm-actions">
-          <button type="button" className="adm-button" onClick={() => setActiveTab("users-roles")}>Invite user</button>
+          <Link href="/team" className="adm-button">Invite user</Link>
           <Link href="/go-live-check" className="adm-button is-primary">Open go-live checklist</Link>
         </div>
       </header>
@@ -207,7 +189,7 @@ export function AdminDashboard({ user, ...own }: { user: User; subscription: Sub
 
       <div className={`adm-row${figures ? " is-top" : ""}`}>
         {figures && <HeadcountPanel figures={figures} />}
-        <Panel id="roles" title="Users by role" action={<button type="button" onClick={() => setActiveTab("users-roles")}>Manage</button>}>
+        <Panel id="roles" title="Users by role" action={<Link href="/team">Manage</Link>}>
           <div className="adm-split">
             <Donut label={`${users} users by role`} centre={summary ? users.toLocaleString("en-IN") : blank} note={users === 1 ? "user" : "users"}
               parts={roleParts.map(([name, value, tone]) => ({ name, value: value ?? 0, tone }))} />
@@ -249,9 +231,8 @@ export function AdminDashboard({ user, ...own }: { user: User; subscription: Sub
 
       <div className={`adm-row${figures ? " is-account" : ""}`}>
         <PlanPanel subscription={subscription} latest={latest} storage={figures?.storage_bytes ?? null} storageLimit={figures?.storage_limit_bytes} />
-        {figures && <><ActivityPanel data={figures.activity} action={<button type="button" onClick={() => setActiveTab("users-roles")}>Audit log</button>} /><UpcomingPanel data={figures.upcoming} subscription={subscription} /></>}
+        {figures && <><ActivityPanel data={figures.activity} action={<Link href="/team">Audit log</Link>} /><UpcomingPanel data={figures.upcoming} subscription={subscription} /></>}
       </div>
-    </>}
     </div>
   </section>;
 }

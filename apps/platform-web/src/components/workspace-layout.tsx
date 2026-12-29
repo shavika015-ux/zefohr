@@ -4,16 +4,16 @@ import {
   LogIn, LogOut, Menu, MoreHorizontal, PackageCheck, Plus, Search, SlidersHorizontal, X, UsersRound, Building2,
   CalendarCheck2, ClipboardList, WalletCards, ChartNoAxesCombined,
   BriefcaseBusiness, MapPin, Network, UserRoundX, Settings2, ChevronLeft, ChevronRight, Database, Landmark, Boxes, FolderTree, Layers, Medal, CircleDollarSign,
-  UserPlus, FileBarChart, FileUp, FileText, UserRound, Bell, ShieldCheck, House, Umbrella,
+  UserPlus, FileBarChart, FileUp, FileText, UserRound, Bell, ShieldCheck,
 } from "lucide-react";
-import { Link, useLocation, useSearch } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useSession } from "../lib/session";
 import { apiResponse, setActiveRolePreference } from "../lib/api";
 import { imageDataUrl } from "../lib/image-data-url";
 import { canViewBilling, effectiveRole, titleCase } from "../lib/types";
 import { api } from "../lib/api";
 import { RightUtilityRail } from "./right-utility-rail";
-import { pageTitles, sectionFor } from "./section-nav";
+import { adminTabs, pageTitles, sectionFor } from "./section-nav";
 import { SetupReturnBar } from "./setup-return";
 import "./../pages/organisation-features.css";
 import { COMPANY_UPDATED_EVENT, SetupProgress } from "./setup-progress";
@@ -92,11 +92,8 @@ const plannedNavigation = [
 export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const session = useSession();
   const [location, navigate] = useLocation();
-  const routeSearch = useSearch();
   // Create and edit pages stay highlighted under their salary master.
   const navPath = location.replace(/^(\/payroll\/salary-(?:components|structures))\/.*$/, "$1");
-  const isLocationSetupReturn = location === "/locations"
-    && new URLSearchParams(routeSearch).get("setupReturn") === "locations";
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -434,13 +431,12 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
     { label: "Employees", paths: ["/employees"], icon: UsersRound },
     { label: "Recruitment", paths: ["/recruitment"], icon: BriefcaseBusiness },
     { label: "Onboarding", paths: ["/onboarding", "/my-onboarding"], icon: ClipboardList },
-    { label: "Leave Tracker", paths: ["/leave", "/my-leave", "/team-leave"], icon: CalendarDays },
+    { label: "Leave Tracker", paths: ["/leave", "/my-leave", "/team-leave", "/leave-policies"], icon: CalendarDays },
     { label: "Attendance", paths: ["/attendance", "/team-attendance", "/my-attendance"], icon: CalendarCheck2 },
   ].flatMap((shortcut) => {
     const item = shortcut.paths.map((path) => links.find((link) => link.path === path)).find(Boolean);
     if (!item) return [];
-    const icon = !isAdminHome ? shortcut.icon : shortcut.label === "Home" ? House : shortcut.label === "Leave Tracker" ? Umbrella : shortcut.icon;
-    return [{ ...shortcut, icon, item }];
+    return [{ ...shortcut, item }];
   });
   const pinnedShortcuts = [
     { label: "Payroll", item: links.find((item) => item.path === "/payroll") ?? links.find((item) => item.path === "/my-payslips"), icon: WalletCards },
@@ -478,32 +474,49 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const tabs: Array<readonly [string, string]> = masterTabs.length
     ? masterTabs.map((item) => [item.path, item.label] as const)
     : section?.tabs.filter(([path]) => canViewPath(path)) ?? [];
-  // Employee screens (list, add, view, edit) have no tab bar and keep Employees selected in the left menu.
-  const isEmployeeScreen = navPath === "/employees" || navPath.startsWith("/employees/");
+  // Employee screens (list, add, view, edit) keep Employees selected in the left menu.
+  const isEmployeeScreen = navPath === "/employees" || navPath === "/employee-details" || navPath.startsWith("/employees/");
+  // Every employee screen other than Add Employee belongs to the Employee Detail tab.
+  const tabPath = isEmployeeScreen && navPath !== "/employees/new" ? "/employees" : navPath;
   // The salary masters stand on their own, without the Payroll tab bar.
   const isSalaryMaster = /^\/payroll\/salary-(?:components|structures)$/.test(navPath);
-  // Workflows brings its own admin tab bar, the same one as the admin dashboard.
-  const isWorkflows = navPath === "/masters/approval-workflows";
-  const modulePageTabs = !isLocationSetupReturn && !isWorkflows && !isSalaryMaster && !isEmployeeScreen && tabs.length > 1 ? <nav className="module-page-tabs" aria-label={`${masterTabs.length ? "Master Data" : section!.title} pages`}>
-    {tabs.map(([path, tabLabel]) => <Link
+  // The dashboard and its five screens share one tab row, limited to what this person can open.
+  const isAdminScreen = navPath === "/" ? isAdminHome : adminTabs.some(([path]) => path === navPath);
+  const visibleAdminTabs = isAdminScreen ? adminTabs.filter(([path]) =>
+    path === "/" ? isSuperAdmin : path === "/settings/more" || canViewPath(path)) : [];
+  const adminPageTabs = visibleAdminTabs.length > 1 ? <nav className="adm-subnav" aria-label="Admin pages">
+    {visibleAdminTabs.map(([path, tabLabel, href]) => <Link
       key={path}
-      href={path}
-      className={`module-page-tab ${navPath === path ? "is-active" : ""}`}
+      href={href ?? path}
       aria-current={navPath === path ? "page" : undefined}
       onClick={() => { setMobileOpen(false); setMoreOpen(false); }}
     >{tabLabel}</Link>)}
   </nav> : null;
-  // Home and space screens show the space switcher; every other screen shows its title.
-  const pageTitle = isLocationSetupReturn ? "Company setup" : pageTitles[navPath] ?? section?.title ??
-    (["/", "/my-space", "/organization", "/profile", "/login", "/set-password"].includes(location)
-      ? null
-      : masterTabs.length ? "Master data" : label);
+  // Only Overview is ready; the other My profile tabs are shown but switched off for now.
+  const profilePageTabs = navPath === "/profile" && session.user ? <nav className="adm-subnav" aria-label="My profile pages">
+    <Link href="/profile" aria-current="page">Overview</Link>
+    {["Dashboard", "Calendar", "Delegation"].map((tabLabel) =>
+      <button type="button" key={tabLabel} disabled title={`${tabLabel} is not available yet`}>{tabLabel}</button>)}
+  </nav> : null;
+  const modulePageTabs = !adminPageTabs && !isSalaryMaster && tabs.length > 1 ? <nav className="module-page-tabs" aria-label={`${masterTabs.length ? "Master Data" : section!.title} pages`}>
+    {tabs.map(([path, tabLabel]) => <Link
+      key={path}
+      href={path}
+      className={`module-page-tab ${tabPath === path ? "is-active" : ""}`}
+      aria-current={tabPath === path ? "page" : undefined}
+      onClick={() => { setMobileOpen(false); setMoreOpen(false); }}
+    >{tabLabel}</Link>)}
+  </nav> : null;
+  // Home, space and admin tab screens show the space switcher; every other screen shows its title.
+  const showsSpaces = ["/my-space", "/organization", "/profile", "/login", "/set-password"].includes(navPath) ||
+    adminTabs.some(([path]) => path === navPath);
+  const pageTitle = showsSpaces ? null : pageTitles[navPath] ?? section?.title ?? (masterTabs.length ? "Master data" : label);
 
   if (session.user?.role === "platform_admin" && session.user.tenantId === null && location.startsWith("/owner-admin")) {
     return <>{children}</>;
   }
 
-  return <div className={`workspace${isAdminHome ? " is-admin-home" : ""}`}>
+  return <div className={`workspace${isAdminHome ? " is-admin-home" : ""}${adminPageTabs ? " has-admin-tabs" : ""}`}>
     <a href="#workspace-content" className="skip-link">Skip to content</a>
     <aside id="workspace-sidebar" className={`sidebar ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <div className="sidebar-header">
@@ -514,7 +527,8 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
       </div>
       <nav className="rail-shortcuts" aria-label="Workspace shortcuts">
         {railShortcuts.map(({ label: shortcutLabel, paths, item, icon: Icon }) => {
-          const selected = paths.includes(location) || (isEmployeeScreen && paths.includes("/employees"));
+          // All the admin tabs and My profile belong to Home.
+          const selected = paths.includes(location) || (Boolean(adminPageTabs ?? profilePageTabs) && shortcutLabel === "Home") || (isEmployeeScreen && paths.includes("/employees"));
           return <Link
           key={`${shortcutLabel}-${item.path}`} href={item.path}
           className={`rail-shortcut ${selected ? "selected" : ""}`}
@@ -523,7 +537,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
           onClick={() => { setMoreOpen(false); setMobileOpen(false); }}
         ><span className="rail-shortcut-icon"><Icon size={19} strokeWidth={1.8} /></span><span>{shortcutLabel}</span></Link>;
         })}
-        <button type="button" className={`rail-shortcut rail-more-button ${moreOpen || location.startsWith("/settings/") ? "selected" : ""}`}
+        <button type="button" className={`rail-shortcut rail-more-button ${moreOpen || (!adminPageTabs && location.startsWith("/settings/")) ? "selected" : ""}`}
           aria-expanded={moreOpen} aria-controls="workspace-more-panel" onClick={() => {
             setMoreOpen((open) => !open);
           }}>
@@ -600,6 +614,8 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
                   className="topbar-space-tab is-active"
                   aria-current="page"
                 >My Space</Link>}
+                {profilePageTabs && ["Team", "Organization"].map((tabLabel) =>
+                  <button type="button" key={tabLabel} className="topbar-space-tab" disabled title={`${tabLabel} is not available yet`}>{tabLabel}</button>)}
               </nav>
             )}
           </div>
@@ -775,7 +791,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
         </div>
          {mobileOpen && <div id="mobile-nav" className="mobile-nav"><div className="mobile-nav-layout">{nav(true)}</div></div>}
       </header>
-      {modulePageTabs}
+      {adminPageTabs ?? profilePageTabs ?? modulePageTabs}
       <SetupReturnBar />
       <div id="workspace-content" className="content-wrap" tabIndex={-1}>
         {logoutError && <p className="error-banner" role="alert">{logoutError}</p>}

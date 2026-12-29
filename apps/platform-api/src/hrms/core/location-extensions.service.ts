@@ -105,6 +105,9 @@ export class LocationExtensionsService {
       throw new BadRequestException("Select a country before loading this geography list.");
     if((kind==="cities"||kind==="zones")&&!stateName?.trim())
       throw new BadRequestException("Select a state or region before loading this geography list.");
+    // Countries and time zones are requested without a country, and states without a state name.
+    const country=countryCode?.trim().toUpperCase()??"";
+    const state=stateName?.trim()??"";
     const queries:Record<typeof kind,{sql:string;values:unknown[]}>={
       countries:{
         sql:"SELECT id,code,name,status FROM platform_geo_countries WHERE status='active' ORDER BY name,code",
@@ -114,7 +117,7 @@ export class LocationExtensionsService {
         sql:`SELECT s.id,s.code,s.name,s.status,c.code AS country_code
              FROM platform_geo_states s JOIN platform_geo_countries c ON c.id=s.country_id
              WHERE c.code=$1 AND c.status='active' AND s.status='active' ORDER BY s.name,s.code`,
-        values:[countryCode!.trim().toUpperCase()],
+        values:[country],
       },
       cities:{
         sql:`SELECT c.id,c.code,c.name,c.status,s.name AS state_name,s.code AS state_code
@@ -123,7 +126,7 @@ export class LocationExtensionsService {
              WHERE p.code=$1 AND p.status='active' AND s.status='active' AND c.status='active'
                AND lower(regexp_replace(btrim(s.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($2),'\\s+',' ','g'))
              ORDER BY c.name,c.code`,
-        values:[countryCode!.trim().toUpperCase(),stateName!.trim()],
+        values:[country,state],
       },
       zones:{
         sql:`SELECT z.id,z.code,z.name,z.status,s.name AS state_name,s.code AS state_code
@@ -132,7 +135,7 @@ export class LocationExtensionsService {
              WHERE p.code=$1 AND p.status='active' AND s.status='active' AND z.status='active'
                AND lower(regexp_replace(btrim(s.name),'\\s+',' ','g'))=lower(regexp_replace(btrim($2),'\\s+',' ','g'))
              ORDER BY z.name,z.code`,
-        values:[countryCode!.trim().toUpperCase(),stateName!.trim()],
+        values:[country,state],
       },
       time_zones:{
         sql:"SELECT id,code,name,status FROM platform_time_zones WHERE status='active' ORDER BY name,code",

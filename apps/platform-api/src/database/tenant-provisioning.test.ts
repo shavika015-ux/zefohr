@@ -22,7 +22,7 @@ test("dedicated database provisioner receives the complete ordered tenant migrat
     "040_company_basic_details","041_company_setup_settings","042_pay_component_master_details",
     "043_company_setup_sensitive_fields","044_company_setup_option_masters","045_pay_component_reimbursements",
      "046_company_setup_validation_state","047_minimum_wage_rate_master","048_pay_cycle_option_choices",
-     "049_pay_component_master_controls",
+     "049_pay_component_master_controls","058_ytd_import_option_masters",
   ])assert.ok(migration(version),`Missing migration ${version}`);
   assert.ok(tables.includes("core_employee_pay_ctc"));
   assert.ok(tables.includes("core_employee_payroll_adjustments"));
@@ -51,6 +51,8 @@ test("dedicated database provisioner receives the complete ordered tenant migrat
   assert.match(migration("049_pay_component_master_controls")?.sql??"",/max_amount_per_month/);
   assert.match(migration("049_pay_component_master_controls")?.sql??"",/counts_for_overtime_rate/);
   assert.match(migration("049_pay_component_master_controls")?.sql??"",/tax_exemption_section/);
+  assert.match(migration("058_ytd_import_option_masters")?.sql??"",/ytd-import:figures/);
+  assert.match(migration("058_ytd_import_option_masters")?.sql??"",/ytd-import:mismatch_rule/);
   assert.ok(tables.includes("core_company_setup_option_masters"));
   assert.ok(tables.includes("core_minimum_wage_rates"));
 });

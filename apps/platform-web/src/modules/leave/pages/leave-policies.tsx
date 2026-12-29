@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Archive, CalendarDays, CirclePlus, RotateCcw, Save, Settings2, Wallet, X } from "lucide-react";
+import { Archive, CirclePlus, RotateCcw, Save, Wallet, X } from "lucide-react";
 import { ApiError, api } from "../../../lib/api";
 import { EmptyState, LoadingState } from "../../../components/ui";
-import { PageHeading } from "../../../components/workspace-layout";
+import { dateLabel, LeaveCard, LeaveHeading, LeaveMessages, Person, StatusPill } from "./leave-ui";
 
 type LeaveType = {
   id: string; code: string; name: string; description: string | null;
@@ -46,9 +46,6 @@ const emptyBalance: BalanceForm = {
   employee_id: "", accrual_start_on: "", opening_balance: "0",
   amount: "", effective_on: "", reason: "",
 };
-const dateLabel = (value: string) => new Intl.DateTimeFormat("en-IN", {
-  year: "numeric", month: "short", day: "numeric", timeZone: "UTC",
-}).format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
 const amountLabel = (value: number | string | null) => value == null ? "—" : Number(value).toFixed(2);
 const scopeLabel=(item:LeaveType,options:SetupOptions)=>{
   const parts:string[]=[];
@@ -58,6 +55,24 @@ const scopeLabel=(item:LeaveType,options:SetupOptions)=>{
   return parts.length?parts.join(" · "):"Available to all employees";
 };
 
+const employmentTypes = [["full_time", "Full time"], ["part_time", "Part time"], ["contractor", "Contractor"], ["intern", "Intern"]] as const;
+const templates: Array<[string, string, LeaveType["accrual_mode"]]> = [
+  ["cl", "Casual Leave (CL)", "monthly"], ["sl", "Sick Leave (SL)", "monthly"], ["el", "Earned / Privilege Leave (EL / PL)", "monthly"],
+  ["maternity", "Maternity Leave (ML)", "manual"], ["comp_off", "Comp-off", "manual"], ["lop", "Loss of Pay (LOP)", "none"],
+];
+
+function ScopeChips({ label, options, value, disabled, onChange }: {
+  label: string; options: Array<{ id: string; name: string }>; value: string[]; disabled: boolean; onChange: (value: string[]) => void;
+}) {
+  // A saved choice that is no longer in the list stays visible, so it can be removed.
+  const missing = value.filter((id) => !options.some((option) => option.id === id)).map((id) => ({ id, name: "No longer available" }));
+  return <div className="lv-chips" role="group" aria-label={label}><span>{label}</span><div>
+    {[...options, ...missing].map((option) => <button type="button" key={option.id} disabled={disabled} aria-pressed={value.includes(option.id)}
+      onClick={() => onChange(value.includes(option.id) ? value.filter((id) => id !== option.id) : [...value, option.id])}>{option.name}</button>)}
+    {!options.length && !missing.length && <small>None set up yet</small>}
+  </div></div>;
+}
+
 export function LeavePoliciesPage() {
   const [tab, setTab] = useState<"types" | "balances">("types");
   const [types, setTypes] = useState<LeaveType[]>([]);
@@ -66,6 +81,8 @@ export function LeavePoliciesPage() {
   const [balances, setBalances] = useState<BalancesResponse | null>(null);
   const [form, setForm] = useState<PolicyForm>(emptyPolicy);
   const [editing, setEditing] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [balanceAction, setBalanceAction] = useState<"setup" | "adjustment" | "">("");
   const [balanceForm, setBalanceForm] = useState<BalanceForm>(emptyBalance);
   const [loading, setLoading] = useState(true);
@@ -88,7 +105,7 @@ export function LeavePoliciesPage() {
     } catch (problem) {
       if (problem instanceof ApiError && problem.code === "MODULE_NOT_ENABLED") setNotEnabled(true);
       else setError(problem instanceof Error ? problem.message : "Could not load leave types.");
-    } finally { setLoading(false); }
+    } finally { setLoading(false); setLoaded(true); }
   };
 
   const loadBalances = async (typeId = selectedType) => {
@@ -136,7 +153,7 @@ export function LeavePoliciesPage() {
           employee_types:payload.employee_types,grade_ids:payload.grade_ids,location_ids:payload.location_ids,
         }) })
         : await api<LeaveType>("/hrms/leave/types", { method: "POST", body: JSON.stringify(payload) });
-      setSelectedType(result.id); setForm(emptyPolicy); setEditing("");
+      setSelectedType(result.id); setForm(emptyPolicy); setEditing(""); setAdding(false);
       setNotice(editing ? "Leave policy updated." : "Leave type created.");
       await loadTypes();
       if (tab === "balances") await loadBalances(result.id);
@@ -228,121 +245,122 @@ export function LeavePoliciesPage() {
     } finally { setBusy(false); }
   };
 
-  if (notEnabled) return <>
-    <PageHeading title="Leave policies" description="Configure workspace leave types, accrual rules, and employee balances." />
-    <section className="state-panel"><span className="state-icon"><CalendarDays size={25} /></span><h2>Leave isn’t enabled</h2><p>Ask your workspace owner to enable the Leave module.</p></section>
-  </>;
+  if (notEnabled) return <div className="lv">
+    <LeaveHeading title="Leave policies" description="Configure workspace leave types, accrual rules, and employee balances." />
+    <section className="lv-card"><EmptyState title="Leave isn’t enabled">Ask your workspace owner to enable the Leave module.</EmptyState></section>
+  </div>;
 
-  return <>
-    <PageHeading title="Leave policies" description="Create leave types and configure monthly or annual accrual without prefilled company rules." />
-    {notice && <p className="success-banner" role="status">{notice}</p>}
-    {error && <p className="error-banner" role="alert">{error}</p>}
-    <div className="policy-tabs" role="tablist" aria-label="Leave policy sections">
-      <button role="tab" aria-selected={tab === "types"} className={tab === "types" ? "active" : ""} onClick={() => setTab("types")}><Settings2 size={14} />Leave types</button>
-      <button role="tab" aria-selected={tab === "balances"} className={tab === "balances" ? "active" : ""} onClick={() => setTab("balances")}><Wallet size={14} />Balances</button>
+  const closeForm = () => { setAdding(false); setEditing(""); setForm(emptyPolicy); };
+  // With no leave types yet, the form is the only thing to do here.
+  const formOpen = adding || Boolean(editing) || (loaded && !types.length);
+  return <div className="lv">
+    <LeaveHeading title="Leave policies" description="Create leave types and set how they accrue. No company rules are prefilled.">
+      {tab === "types" && !formOpen && loaded && <button className="lv-button is-primary" onClick={() => { closeForm(); setAdding(true); setError(""); setNotice(""); }}><CirclePlus size={15} />Add leave type</button>}
+    </LeaveHeading>
+    <LeaveMessages notice={notice} error={error} />
+    <div className="lv-card lv-tabs" role="tablist" aria-label="Leave policy sections">
+      <button role="tab" aria-selected={tab === "types"} onClick={() => setTab("types")}>Leave types</button>
+      <button role="tab" aria-selected={tab === "balances"} onClick={() => setTab("balances")}>Balances</button>
     </div>
 
     {tab === "types" && <>
-      <section className="panel leave-policy-form">
-        <div className="section-heading"><div><h2>{editing ? "Edit leave type" : "Add a leave type"}</h2><p>Accrual rates and carry-forward limits are not prefilled. Saved carry-forward and encashment rules are configuration only; year-end processing and payroll payout remain manual.</p></div>{editing ? <button className="icon-button" aria-label="Cancel editing" onClick={() => { setEditing(""); setForm(emptyPolicy); }}><X size={16} /></button> : <CirclePlus size={18} />}</div>
-        <form className="hr-form-grid" onSubmit={(event) => void saveType(event)}>
-          {!editing&&<div className="hr-full-field leave-type-templates"><span>Start from a common leave type</span>{[
-            ["cl","Casual Leave (CL)","monthly"],["sl","Sick Leave (SL)","monthly"],["el","Earned / Privilege Leave (EL / PL)","monthly"],
-            ["maternity","Maternity Leave (ML)","manual"],["comp_off","Comp-off","manual"],["lop","Loss of Pay (LOP)","none"],
-          ].map(([code,name,mode])=><button className="secondary-button compact-button" key={code} type="button" onClick={()=>useTemplate(code,name,mode as LeaveType["accrual_mode"])}>{name}</button>)}</div>}
-          <label>Code<input required minLength={2} maxLength={40} pattern="[a-z0-9][a-z0-9_-]{1,39}" disabled={Boolean(editing)} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toLowerCase().replace(/\s+/g, "_") })} placeholder="e.g. annual_leave" /></label>
-          <label>Display name<input required minLength={2} maxLength={100} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-          <label>Accrual mode<select value={form.accrual_mode} onChange={(event) => {const mode=event.target.value as PolicyForm["accrual_mode"];setForm({ ...form, accrual_mode: mode, accrual_amount: ["none","manual"].includes(mode)?"0":"" });}}><option value="none">No accrual</option><option value="manual">Manual balance credits</option><option value="monthly">Monthly accrual</option><option value="annual">Annual grant</option></select></label>
-          {["monthly","annual"].includes(form.accrual_mode)
-            ? <label>Days per interval<input required type="number" min="0.01" max="500" step="0.01" value={form.accrual_amount} onChange={(event) => setForm({ ...form, accrual_amount: event.target.value })} /></label>
-            : <p className="policy-note">This type does not accrue automatically. Balance is zero unless HR adds a manual credit.</p>}
-          <label>Maximum carry-forward days<input type="number" min="0" max="3650" step="0.5" value={form.carry_forward_limit} onChange={(event) => setForm({ ...form, carry_forward_limit: event.target.value })} placeholder="No carry-forward limit" /></label>
-          <label>Carry-forward expiry (months)<input type="number" min="1" max="60" value={form.carry_forward_expiry_months} onChange={(event) => setForm({ ...form, carry_forward_expiry_months: event.target.value })} placeholder="No expiry configured" /></label>
-          <label>Encashment timing<select value={form.encashment_timing} onChange={(event) => setForm({ ...form, encashment_timing: event.target.value as PolicyForm["encashment_timing"] })}><option value="never">Not allowed</option><option value="year_end">Year end</option><option value="exit">On exit</option><option value="both">Year end and exit</option></select></label>
-          <label>Encashment limit (days)<input type="number" min="0.5" max="3650" step="0.5" value={form.encashment_limit} onChange={(event) => setForm({ ...form, encashment_limit: event.target.value })} placeholder="No limit configured" /></label>
-          <label>Encashment salary basis<select value={form.encashment_basis} onChange={(event) => setForm({ ...form, encashment_basis: event.target.value as PolicyForm["encashment_basis"] })}><option value="">Not set</option><option value="basic">Basic</option><option value="basic_plus_da">Basic + DA</option><option value="gross">Gross</option></select></label>
-           <div className="hr-full-field leave-scope-fields">
-             <strong>Who can use this leave type?</strong>
-             {!setupOptions.ready&&<p className="policy-note">Employee-group assignments are waiting for the approved database migration. Leave these blank to keep the existing workspace-wide behavior.</p>}
-              <button className="secondary-button compact-button" type="button" onClick={() => setForm({...form,employee_types:[],grade_ids:[],location_ids:[]})}>
-                Clear all eligibility filters
-              </button>
-             <div className="hr-form-grid">
-               <label>Employment types<select multiple size={4} disabled={!setupOptions.ready} value={form.employee_types} onChange={event=>setForm({...form,employee_types:Array.from(event.target.selectedOptions,item=>item.value)})}>
-                 <option value="full_time">Full time</option><option value="part_time">Part time</option><option value="contractor">Contractor</option><option value="intern">Intern</option>
-               </select></label>
-               <label>Grades<select multiple size={4} disabled={!setupOptions.ready} value={form.grade_ids} onChange={event=>setForm({...form,grade_ids:Array.from(event.target.selectedOptions,item=>item.value)})}>
-                 {setupOptions.grades.map(item=><option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
-               </select></label>
-               <label>Locations<select multiple size={4} disabled={!setupOptions.ready} value={form.location_ids} onChange={event=>setForm({...form,location_ids:Array.from(event.target.selectedOptions,item=>item.value)})}>
-                 {setupOptions.locations.map(item=><option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
-               </select></label>
-             </div>
-              <p className="policy-help">Leave all three selections empty to make the leave type available to everyone. Any selected value within a list matches; when multiple lists are set, the employee must match each list.</p>
-           </div>
-          <label className="hr-full-field">Description (optional)<textarea rows={2} maxLength={500} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-          <label className="policy-checkbox"><input type="checkbox" checked={form.prorate_partial_periods} onChange={(event) => setForm({ ...form, prorate_partial_periods: event.target.checked })} />Prorate an incomplete interval</label>
-          <p className="policy-help hr-full-field">Each employee’s accrual interval starts on the date set in their balance. No sample rates or expiry rules are assumed.</p>
-          <div className="hr-form-actions"><button className="primary-button" disabled={busy}><Save size={14} />{busy ? "Saving…" : editing ? "Save changes" : "Create leave type"}</button></div>
+      {formOpen && <LeaveCard title={editing ? "Edit leave type" : "Add a leave type"} hint="Saved carry-forward and encashment rules are configuration only; year-end processing and payroll payout remain manual."
+        action={types.length > 0 && <button className="lv-icon-button" aria-label={editing ? "Cancel editing" : "Close leave type form"} onClick={closeForm}><X size={16} /></button>}>
+        <form className="lv-policy" onSubmit={(event) => void saveType(event)}>
+          {!editing && <div className="lv-chips" role="group" aria-label="Start from a common leave type"><span>Start from a common leave type</span><div>{templates.map(([code, name, mode]) =>
+            <button key={code} type="button" aria-pressed={form.code === code} onClick={() => useTemplate(code, name, mode)}>{name}</button>)}</div></div>}
+          <h3>Leave type</h3>
+          <div className="lv-fields">
+            <label>Code<input required minLength={2} maxLength={40} pattern="[a-z0-9][a-z0-9_-]{1,39}" disabled={Boolean(editing)} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toLowerCase().replace(/\s+/g, "_") })} placeholder="e.g. annual_leave" /></label>
+            <label>Display name<input required minLength={2} maxLength={100} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+            <label className="is-wide">Description (optional)<textarea rows={2} maxLength={500} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+          </div>
+          <h3>Accrual</h3>
+          <div className="lv-fields">
+            <label>Accrual mode<select value={form.accrual_mode} onChange={(event) => { const mode = event.target.value as PolicyForm["accrual_mode"]; setForm({ ...form, accrual_mode: mode, accrual_amount: ["none", "manual"].includes(mode) ? "0" : "" }); }}><option value="none">No accrual</option><option value="manual">Manual balance credits</option><option value="monthly">Monthly accrual</option><option value="annual">Annual grant</option></select></label>
+            {["monthly", "annual"].includes(form.accrual_mode)
+              ? <label>Days per interval<input required type="number" min="0.01" max="500" step="0.01" value={form.accrual_amount} onChange={(event) => setForm({ ...form, accrual_amount: event.target.value })} /></label>
+              : <p className="lv-note">This type does not accrue automatically. Balance is zero unless HR adds a manual credit.</p>}
+            <label className="lv-check"><input type="checkbox" checked={form.prorate_partial_periods} onChange={(event) => setForm({ ...form, prorate_partial_periods: event.target.checked })} />Prorate an incomplete interval</label>
+          </div>
+          <p className="lv-note">Each employee’s accrual interval starts on the date set in their balance.</p>
+          <h3>Carry forward and encashment</h3>
+          <div className="lv-fields">
+            <label>Maximum carry-forward days<input type="number" min="0" max="3650" step="0.5" value={form.carry_forward_limit} onChange={(event) => setForm({ ...form, carry_forward_limit: event.target.value })} placeholder="No carry-forward limit" /></label>
+            <label>Carry-forward expiry (months)<input type="number" min="1" max="60" value={form.carry_forward_expiry_months} onChange={(event) => setForm({ ...form, carry_forward_expiry_months: event.target.value })} placeholder="No expiry configured" /></label>
+            <label>Encashment timing<select value={form.encashment_timing} onChange={(event) => setForm({ ...form, encashment_timing: event.target.value as PolicyForm["encashment_timing"] })}><option value="never">Not allowed</option><option value="year_end">Year end</option><option value="exit">On exit</option><option value="both">Year end and exit</option></select></label>
+            <label>Encashment limit (days)<input type="number" min="0.5" max="3650" step="0.5" value={form.encashment_limit} onChange={(event) => setForm({ ...form, encashment_limit: event.target.value })} placeholder="No limit configured" /></label>
+            <label>Encashment salary basis<select value={form.encashment_basis} onChange={(event) => setForm({ ...form, encashment_basis: event.target.value as PolicyForm["encashment_basis"] })}><option value="">Not set</option><option value="basic">Basic</option><option value="basic_plus_da">Basic + DA</option><option value="gross">Gross</option></select></label>
+          </div>
+          <h3>Who can use this leave type?</h3>
+          {!setupOptions.ready && <p className="lv-note">Employee-group assignments are waiting for the approved database migration. Leave these blank to keep the existing workspace-wide behavior.</p>}
+          <ScopeChips label="Employment types" options={employmentTypes.map(([id, name]) => ({ id, name }))} value={form.employee_types} disabled={!setupOptions.ready} onChange={(employee_types) => setForm({ ...form, employee_types })} />
+          <ScopeChips label="Grades" options={setupOptions.grades} value={form.grade_ids} disabled={!setupOptions.ready} onChange={(grade_ids) => setForm({ ...form, grade_ids })} />
+          <ScopeChips label="Locations" options={setupOptions.locations} value={form.location_ids} disabled={!setupOptions.ready} onChange={(location_ids) => setForm({ ...form, location_ids })} />
+          <p className="lv-note">Choose nothing to make the leave type available to everyone. Any choice within a group matches; when several groups are set, the employee must match each one.
+            {[form.employee_types, form.grade_ids, form.location_ids].some((list) => list.length) && <button className="lv-link" type="button" onClick={() => setForm({ ...form, employee_types: [], grade_ids: [], location_ids: [] })}>Clear all eligibility filters</button>}</p>
+          <div className="lv-form-foot"><div className="lv-actions">{types.length > 0 && <button type="button" className="lv-button" onClick={closeForm}>Cancel</button>}<button className="lv-button is-primary" disabled={busy}><Save size={14} />{busy ? "Saving…" : editing ? "Save changes" : "Create leave type"}</button></div></div>
         </form>
-      </section>
-      <section className="panel leave-policy-list">
-        <div className="section-heading"><div><h2>Configured leave types</h2><p>{types.filter((item) => !item.archived_at).length} active · {types.filter((item) => item.archived_at).length} archived</p></div></div>
-        {loading ? <LoadingState label="Loading leave types…" /> : types.length === 0
+      </LeaveCard>}
+      <LeaveCard title="Configured leave types" hint={`${types.filter((item) => !item.archived_at).length} active · ${types.filter((item) => item.archived_at).length} archived`}>
+        {loading && !loaded ? <LoadingState label="Loading leave types…" /> : types.length === 0
           ? <EmptyState title="No leave types configured">Create a leave type to set its monthly or annual accrual rule.</EmptyState>
-          : <div className="policy-type-list">{types.map((item) => <article className={`policy-type-row ${item.archived_at ? "archived" : ""}`} key={item.id}>
-             <div className="policy-type-copy"><strong>{item.name} <code>{item.code}</code></strong><small>{item.description || "No description"}</small><small>{scopeLabel(item,setupOptions)}</small></div>
-            <div className="policy-type-meta"><span>{item.accrual_mode === "monthly" ? "Monthly" : item.accrual_mode === "annual" ? "Annual" : item.accrual_mode === "manual" ? "Manual" : "No accrual"}</span><strong>{["monthly","annual"].includes(item.accrual_mode) ? `${amountLabel(item.accrual_amount)} days / ${item.accrual_mode==="monthly"?"month":"year"}` : "Manual balance"}</strong><small>{item.carry_forward_limit==null?"No carry-forward cap":`Carry forward up to ${amountLabel(item.carry_forward_limit)} days`} · Encashment: {item.encashment_timing.replace("_"," ")}</small></div>
-            <span className={`hr-status ${item.archived_at ? "archived" : "active"}`}>{item.archived_at ? "Archived" : "Active"}</span>
-            <div className="policy-type-actions">{!item.archived_at && <button className="secondary-button" onClick={() => editType(item)}>Edit</button>}<button className="icon-button" aria-label={`${item.archived_at ? "Restore" : "Archive"} ${item.name}`} disabled={busy} onClick={() => void archiveType(item)}>{item.archived_at ? <RotateCcw size={14} /> : <Archive size={14} />}</button></div>
-          </article>)}</div>}
-      </section>
+          : <div className="lv-table-wrap"><table className="lv-table"><thead><tr><th>Leave type</th><th>Accrual</th><th>Carry forward</th><th>Encashment</th><th>Available to</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+            {types.map((item) => <tr key={item.id} className={item.archived_at ? "is-archived" : undefined}>
+              <td><strong>{item.name}</strong><small>{item.code}{item.description ? ` · ${item.description}` : ""}</small></td>
+              <td>{["monthly", "annual"].includes(item.accrual_mode) ? `${amountLabel(item.accrual_amount)} days / ${item.accrual_mode === "monthly" ? "month" : "year"}` : item.accrual_mode === "manual" ? "Manual credits" : "No accrual"}</td>
+              <td>{item.carry_forward_limit == null ? "No cap" : `Up to ${amountLabel(item.carry_forward_limit)} days`}</td>
+              <td>{{ never: "Not allowed", year_end: "Year end", exit: "On exit", both: "Year end and exit" }[item.encashment_timing] ?? "Not allowed"}</td>
+              <td className="is-wrapping">{scopeLabel(item, setupOptions)}</td>
+              <td><StatusPill status={item.archived_at ? "archived" : "active"} label={item.archived_at ? "Archived" : "Active"} /></td>
+              <td><div className="lv-actions">{!item.archived_at && <button className="lv-button" onClick={() => editType(item)}>Edit</button>}<button className="lv-icon-button" title={item.archived_at ? "Restore" : "Archive"} aria-label={`${item.archived_at ? "Restore" : "Archive"} ${item.name}`} disabled={busy} onClick={() => void archiveType(item)}>{item.archived_at ? <RotateCcw size={14} /> : <Archive size={14} />}</button></div></td>
+            </tr>)}
+          </tbody></table></div>}
+      </LeaveCard>
     </>}
 
     {tab === "balances" && <>
-      <section className="panel leave-balance-toolbar">
-        <label>Leave type<select aria-label="Balance leave type" value={selectedType} onChange={(event) => setSelectedType(event.target.value)}><option value="">Select leave type</option>{types.map((type) => <option key={type.id} value={type.id}>{type.name}{type.archived_at ? " (archived)" : ""}</option>)}</select></label>
+      <div className="lv-toolbar">
+        <label className="lv-filter">Leave type<select aria-label="Balance leave type" value={selectedType} onChange={(event) => setSelectedType(event.target.value)}><option value="">Select leave type</option>{types.map((type) => <option key={type.id} value={type.id}>{type.name}{type.archived_at ? " (archived)" : ""}</option>)}</select></label>
         <span>{balances ? `As of ${dateLabel(balances.as_of)} · ${balances.timezone}` : "Opening balances are assigned per employee."}</span>
-      </section>
-      {balanceAction && balances && <section className="panel leave-balance-form">
-        <div className="section-heading"><div><h2>{balanceAction === "setup" ? "Configure employee balance" : "Record a balance adjustment"}</h2><p>{balances.items.find((item) => item.employee_id === balanceForm.employee_id)?.full_name}</p></div><button className="icon-button" aria-label="Close balance form" onClick={() => setBalanceAction("")}><X size={16} /></button></div>
-        <form className="hr-form-grid" onSubmit={(event) => void saveBalanceAction(event)}>
+      </div>
+      {balanceAction && balances && <LeaveCard title={balanceAction === "setup" ? "Configure employee balance" : "Record a balance adjustment"} hint={`For ${balances.items.find((item) => item.employee_id === balanceForm.employee_id)?.full_name ?? "this employee"}`}
+        action={<button className="lv-icon-button" aria-label="Close balance form" onClick={() => setBalanceAction("")}><X size={16} /></button>}>
+        <form className="lv-fields" onSubmit={(event) => void saveBalanceAction(event)}>
           {balanceAction === "setup" ? <>
             <label>Accrual starts on<input required type="date" value={balanceForm.accrual_start_on} onChange={(event) => setBalanceForm({ ...balanceForm, accrual_start_on: event.target.value })} /></label>
             <label>Opening balance (days)<input required type="number" min="-3650" max="3650" step="0.01" value={balanceForm.opening_balance} onChange={(event) => setBalanceForm({ ...balanceForm, opening_balance: event.target.value })} /></label>
           </> : <>
             <label>Adjustment (days)<input required type="number" min="-365" max="365" step="0.01" value={balanceForm.amount} onChange={(event) => setBalanceForm({ ...balanceForm, amount: event.target.value })} /></label>
             <label>Effective date<input required type="date" value={balanceForm.effective_on} onChange={(event) => setBalanceForm({ ...balanceForm, effective_on: event.target.value })} /></label>
-            <label className="hr-full-field">Reason<textarea required maxLength={1000} rows={2} value={balanceForm.reason} onChange={(event) => setBalanceForm({ ...balanceForm, reason: event.target.value })} /></label>
+            <label className="is-wide">Reason<textarea required maxLength={1000} rows={2} value={balanceForm.reason} onChange={(event) => setBalanceForm({ ...balanceForm, reason: event.target.value })} /></label>
           </>}
-          <div className="hr-form-actions"><button className="primary-button" disabled={busy}><Save size={14} />{busy ? "Saving…" : "Save balance"}</button></div>
+          <div className="lv-form-foot"><div className="lv-actions"><button type="button" className="lv-button" onClick={() => setBalanceAction("")}>Cancel</button><button className="lv-button is-primary" disabled={busy}><Save size={14} />{busy ? "Saving…" : "Save balance"}</button></div></div>
         </form>
-      </section>}
+      </LeaveCard>}
       {balanceLoading ? <LoadingState label="Calculating balances…" /> : !selectedType
-        ? <section className="panel"><EmptyState title="Choose a leave type">Balances are calculated separately for each leave policy.</EmptyState></section>
-        : balances && <section className="panel leave-balance-list">
-          <div className="section-heading"><div><h2>{balances.type.name} balances</h2><p>Accrual is calculated from each employee’s configured start date.</p></div></div>
-          <p className="policy-help">Running balance = opening balance + accrual + adjustments − approved working days. Workspace holidays and working days are respected; no expiry or cap is assumed.</p>
+        ? <section className="lv-card"><EmptyState title="Choose a leave type">Balances are calculated separately for each leave policy.</EmptyState></section>
+        : balances && <LeaveCard title={`${balances.type.name} balances`} hint="Running balance = opening balance + accrual + adjustments − approved working days. Holidays and weekly offs are respected; no expiry or cap is assumed.">
           {!balances.items.length ? <EmptyState title="No employees match this leave type">
             Review the leave type’s employment type, grade, and location filters. An employee must match every selected group.{" "}
-            <button className="secondary-button compact-button" onClick={() => {
-              const item=types.find(value=>value.id===balances.type.id);
-              if(item){setTab("types");editType(item);}
+            <button className="lv-link" onClick={() => {
+              const item = types.find((value) => value.id === balances.type.id);
+              if (item) { setTab("types"); editType(item); }
             }}>Review eligibility filters</button>
           </EmptyState>
-            : <div className="leave-balance-table-wrap"><table className="leave-balance-table"><thead><tr><th>Employee</th><th>Starts</th><th>Opening</th><th>Accrued</th><th>Used</th><th>Adjustments</th><th>Running balance</th><th>Actions</th></tr></thead><tbody>
+            : <div className="lv-table-wrap"><table className="lv-table"><thead><tr><th>Employee</th><th>Starts</th><th>Opening</th><th>Accrued</th><th>Used</th><th>Adjustments</th><th>Running balance</th><th>Actions</th></tr></thead><tbody>
               {balances.items.map((item) => <tr key={item.employee_id}>
-                <td><strong>{item.full_name}</strong><small>{item.employee_code}{item.department_name ? ` · ${item.department_name}` : ""}</small></td>
+                <td><Person name={item.full_name} detail={`${item.employee_code}${item.department_name ? ` · ${item.department_name}` : ""}`} /></td>
                 <td>{item.accrual_start_on ? dateLabel(item.accrual_start_on) : "Not set"}</td>
                 <td>{item.configured ? amountLabel(item.opening_balance) : "—"}</td>
                 <td>{item.configured ? amountLabel(item.accrued_days) : "—"}</td>
                 <td>{amountLabel(item.used_days)}</td>
                 <td>{item.configured ? amountLabel(item.adjustments) : "—"}</td>
                 <td><strong>{item.available_days == null ? "Not configured" : amountLabel(item.available_days)}</strong></td>
-                <td><div className="balance-actions">{!balances.type.archived_at && <><button className="secondary-button" onClick={() => openBalanceAction(item,"setup")}>{item.configured ? "Edit" : "Set up"}</button>{item.configured && <button className="icon-button" aria-label={`Adjust balance for ${item.full_name}`} onClick={() => openBalanceAction(item,"adjustment")}><Wallet size={14} /></button>}</>}</div></td>
+                <td>{!balances.type.archived_at && <div className="lv-actions"><button className="lv-button" onClick={() => openBalanceAction(item, "setup")}>{item.configured ? "Edit" : "Set up"}</button>{item.configured && <button className="lv-icon-button" title="Adjust balance" aria-label={`Adjust balance for ${item.full_name}`} onClick={() => openBalanceAction(item, "adjustment")}><Wallet size={14} /></button>}</div>}</td>
               </tr>)}
             </tbody></table></div>}
-        </section>}
+        </LeaveCard>}
     </>}
-  </>;
+  </div>;
 }

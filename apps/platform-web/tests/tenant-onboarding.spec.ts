@@ -15,8 +15,8 @@ test("company subdomain resolution labels the HRMS sign-in page", async ({ page 
   );
 
   await page.goto("/platform/login");
-  await expect(page.getByRole("heading", { name: "Welcome to Northwind Works" })).toBeVisible();
-  await expect(page.getByText("Company workspace: Northwind Works.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByText("Company workspace: Northwind Works")).toBeVisible();
 });
 
 test("signed-in owners see the workspace name and initial draft company guidance", async ({ page }) => {
@@ -50,6 +50,6 @@ test("signed-in owners see the workspace name and initial draft company guidance
 
   await page.goto("/platform/");
   await expect(page.getByRole("heading", { name: "Northwind Works", exact: true })).toBeVisible();
-  await expect(page.getByText("The company record starts as a draft using the signup name only.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Review initial company record" })).toHaveAttribute("href", "/platform/masters/companies");
+  await expect(page.getByText(/^The company record is a draft using the signup name only\./)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Review company" })).toHaveAttribute("href", "/platform/settings/account");
 });

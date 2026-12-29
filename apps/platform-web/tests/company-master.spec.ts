@@ -116,7 +116,8 @@ test("list sends server sort direction and filters", async ({ page }, testInfo) 
   expect(body).toBe(true);
 });
 
-test("workspace sidebar shows the saved tenant logo when available", async ({ page }) => {
+test("workspace sidebar shows the saved tenant logo when available", async ({ page, isMobile }) => {
+  test.skip(isMobile, "The sidebar is hidden on phones.");
   await mock(page, { workspaceLogo: true });
   await blockBlobImages(page);
   await open(page);
@@ -126,7 +127,8 @@ test("workspace sidebar shows the saved tenant logo when available", async ({ pa
   await expect.poll(() => logo.evaluate((element) => (element instanceof HTMLImageElement ? element : element.querySelector("img"))?.getAttribute("src") ?? "")).toMatch(/^data:image\/png;base64,/);
 });
 
-test("workspace sidebar keeps the ZefoHR logo when no company logo is available", async ({ page }) => {
+test("workspace sidebar keeps the ZefoHR logo when no company logo is available", async ({ page, isMobile }) => {
+  test.skip(isMobile, "The sidebar is hidden on phones.");
   await mock(page);
   await open(page);
   await expect(page.getByRole("img", { name: "ZefoHR" })).toBeVisible();

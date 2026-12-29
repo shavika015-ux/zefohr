@@ -204,14 +204,6 @@ export function CompanySetupFlowPage() {
   </aside>;
 
   return <main className="company-setup">
-    <nav className="adm-subnav" aria-label="Admin pages">
-      <Link href="/">Admin dashboard</Link>
-      <Link href="/team">Users and roles</Link>
-      <Link href="/company-setup" aria-current="page">Company setup</Link>
-      <Link href="/locations?setupReturn=locations&create=1">Locations</Link>
-      <Link href="/masters/approval-workflows">Workflows</Link>
-      <Link href="/settings/more">Settings</Link>
-    </nav>
     <section className="cs-progress-card">
       <div className="cs-progress-row">
         <button type="button" className="cs-title" onClick={() => open(done[0] ? null : 0)}><h1>Company setup</h1></button>

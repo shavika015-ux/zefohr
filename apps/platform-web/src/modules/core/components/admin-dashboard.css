@@ -6,10 +6,13 @@
 @media (min-width: 961px) { .workspace.is-admin-home .right-utility-rail { display: flex; } }
 .workspace.is-admin-home .topbar-quick-add { background: #0a8fd6; border-color: #0a8fd6; }
 
+.workspace.has-admin-tabs:not(.is-admin-home) .content-wrap:not(:has(.wf-page, .setup-location-page)) { padding-top: 16px; }
+
 .adm { color: #0f1b3d; }
 .adm-subnav { display: flex; gap: 26px; overflow-x: auto; padding: 0 19px; border-bottom: 1px solid #dde4ef; background: #fff; }
 .adm-subnav a, .adm-subnav button { flex: 0 0 auto; padding: 12px 0 11px; border: none; border-bottom: 3px solid transparent; background: none; color: #55627a; font-size: 12.5px; cursor: pointer; font-family: inherit; }
 .adm-subnav a[aria-current="page"], .adm-subnav button[aria-current="page"] { border-bottom-color: #0a8fd6; color: #00297a; font-weight: 600; }
+.adm-subnav button:disabled { opacity: .55; cursor: not-allowed; }
 .adm-body { padding: 14px 20px 20px 8px; background: #f4f7fb; }
 .adm-body:has(> .adm-metrics) { padding: 14px 19px 24px; }
 .adm-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 9px; }

@@ -342,14 +342,6 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
   </div>;
 
   if(setupReturn&&showForm)return <div className="locations-page setup-location-page">
-    <nav className="adm-subnav locations-subnav" aria-label="Admin pages">
-      <Link href="/">Admin dashboard</Link>
-      <Link href="/team">Users and roles</Link>
-      <Link href="/company-setup">Company setup</Link>
-      <Link href="/locations?setupReturn=locations&create=1" aria-current="page">Locations</Link>
-      <Link href="/masters/approval-workflows">Workflows</Link>
-      <Link href="/settings/more">Settings</Link>
-    </nav>
     <nav className="setup-location-breadcrumb" aria-label="Breadcrumb">
       <Link href="/company-setup?step=3">← Locations and registrations</Link>
     </nav>
@@ -524,14 +516,6 @@ export function LocationsPage({embedded=false}:{embedded?:boolean}) {
   </>;
 
   return <div className="locations-page">
-    {!embedded && <nav className="adm-subnav locations-subnav" aria-label="Admin pages">
-      <Link href="/">Admin dashboard</Link>
-      <Link href="/team">Users and roles</Link>
-      <Link href="/company-setup">Company setup</Link>
-      <Link href="/locations?setupReturn=locations&create=1" aria-current="page">Locations</Link>
-      <Link href="/masters/approval-workflows">Workflows</Link>
-      <Link href="/settings/more">Settings</Link>
-    </nav>}
     <PageHeading title="Work locations" description="Manage company locations, local tax references, and office details." action={<div className="core-master-actions">{session.user?.permissionCodes?.includes("hrms.masters.import")&&session.user?.permissionCodes?.includes("hrms.masters.create")&&<Link className="secondary-button" href="/imports/locations">Import</Link>}<button className="primary-button" onClick={()=>start()}><CirclePlus size={16}/>Add location</button></div>} />
     {notice&&<p className="success-banner" role="status">{notice}</p>}
     {error&&<p className="error-banner" role="alert">{error}</p>}

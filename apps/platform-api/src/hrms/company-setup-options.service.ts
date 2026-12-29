@@ -213,9 +213,12 @@ export class CompanySetupOptionsService {
     const ranges: Array<[string, number, number]> = [
       ["details", -9, 6],
       ["pay-cycle", -2, 8],
+      // Reaches back to April of the tax year for any month offered as the last month paid.
+      ["ytd-import", -20, 6],
     ];
     for (const [step, from, to] of ranges) {
-      const fields = step === "details" ? ["last_month_paid", "first_pay_run"] : ["first_pay_run"];
+      const fields = step === "details" ? ["last_month_paid", "first_pay_run"]
+        : step === "ytd-import" ? ["covered_from"] : ["first_pay_run"];
       for (const field of fields) {
         for (let offset = from; offset <= to; offset++) {
           const date = new Date(now.getFullYear(), now.getMonth() + offset, 1);

@@ -32,7 +32,7 @@ test("option catalogue reads only global and current-tenant records", async () =
   });
   const result = await options.options(owner);
   assert.equal(result.items.filter((item) => item.id === optionId).length, 1);
-  assert.equal(result.items.filter((item) => String(item.id).startsWith("generated-")).length, 43);
+  assert.equal(result.items.filter((item) => String(item.id).startsWith("generated-")).length, 70);
   assert.deepEqual(calls[1]?.params, [tenantId]);
   assert.match(calls[1]?.sql ?? "", /tenant_id IS NULL OR tenant_id=\$1/);
 });
